@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo Kaki Lima Indonesia v4</title>
+  <title>Roujiamo Kaki Lima Indonesia v5</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -14,7 +14,7 @@
 </head>
 <body>
   <div id="app-shell">
-    <canvas id="game-canvas" aria-label="Roujiamo Kaki Lima Indonesia"></canvas>
+    <canvas id="game-canvas" aria-label="Roujiamo Kaki Lima Indonesia v5"></canvas>
 
     <!-- Compact Top HUD Bar -->
     <header id="hud-bar" class="hidden">
@@ -31,10 +31,10 @@
       </div>
       <div class="hud-right">
         <button id="btn-wallet" class="hud-pill hud-money" title="Tunai & Saldo DANA">
-          <span id="hud-money-text">Rp 255.000</span>
+          <span id="hud-money-text">Rp 310.000</span>
         </button>
-        <button id="btn-shop" class="hud-icon-btn" title="Belanja, SPBU & Upgrade" aria-label="Belanja">🛒<span id="shop-badge" class="badge hidden">!</span></button>
-        <button id="btn-close-early" class="hud-icon-btn" title="Tutup Awal" aria-label="Tutup Awal">🚪</button>
+        <button id="btn-shop" class="hud-icon-btn" title="Pasar, Lapak & Properti" aria-label="Belanja">🛒<span id="shop-badge" class="badge hidden">!</span></button>
+        <button id="btn-close-store" class="hud-icon-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪</button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>
@@ -42,29 +42,32 @@
 
     <div id="event-toast" class="event-toast hidden"></div>
 
-    <!-- Start Overlay (Includes Link to Preserved v3!) -->
+    <!-- Start Overlay (Preserves links to BOTH v4 and v3!) -->
     <section id="start-overlay" class="overlay">
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">ROUJIAMO KAKI LIMA v4</span>
+          <span class="signboard-cn">ROUJIAMO KAKI LIMA v5</span>
           <span class="mini-lantern">🏮</span>
         </div>
-        <h1 class="game-title">ROUJIAMO<br/><span>Indonesia Street Food</span></h1>
+        <h1 class="game-title">ROUJIAMO<br/><span>Realistis Street Food ID</span></h1>
         <p class="game-subtitle">
-          Jualan gerobak wide-angle <strong>15.00 – 01.00 WIB</strong>.<br/>
-          Cincang daging &amp; telur <strong>2 pisau</strong>, pembayaran <strong>QRIS DANA</strong> total di akhir, atur listrik gerobak &amp; kontrakan, hingga beli <strong>Yamaha RX-King</strong>!
+          Makanan &amp; bahan <strong>asli fotorealistis</strong>: cincang <strong>Daging Sapi &amp; Ayam</strong> + <strong>Telur, Cumi, Tahu</strong>.<br/>
+          Jam buka <strong>bebas</strong>, tutup sendiri, kumpulkan uang buat <strong>Sewa Lapak, HP, RX-King, hingga Beli Rumah!</strong>
         </p>
 
         <div class="title-actions">
           <button id="btn-start-play" class="btn-primary">🔥 Mulai Persiapan &amp; Jualan</button>
           <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjut Hari <span id="continue-day">1</span> • <span id="continue-money">Rp 0</span></button>
-          <a href="./v3/" class="btn-link-muted">🕰️ Mainkan Versi Lama (v3)</a>
+          <div style="display:flex; gap:6px;">
+            <a href="./v4/" class="btn-link-muted" style="flex:1;">🕰️ Versi v4</a>
+            <a href="./v3/" class="btn-link-muted" style="flex:1;">🕰️ Versi v3</a>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Pre-Shift Shopping, Vehicle/SPBU, Electricity & Bumbu Prep (13.30 - 15.00 WIB) -->
+    <!-- Pre-Shift Preparation: Free Open Hour Picker + Shopping + Lapak/Rumah/HP/RX-King -->
     <section id="prep-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
@@ -75,8 +78,15 @@
           <span class="prep-badge" id="prep-status-badge">0/3</span>
         </div>
 
+        <!-- Free Open Hour Picker (Jam Buka Bebas!) -->
         <div class="prep-checklist">
-          <div class="prep-section-title">Persiapan Bumbu Segar (+Rp 1.000/porsi)</div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px;">
+            <span class="prep-section-title" style="margin:0;">🕐 Jam Buka Bebas: <strong class="gold-text" id="prep-open-hour-label">15.00 WIB</strong></span>
+            <div style="display:flex; gap:4px;">
+              <button id="btn-hour-minus" class="shop-buy-btn" style="padding:4px 9px;">-1j</button>
+              <button id="btn-hour-plus" class="shop-buy-btn" style="padding:4px 9px;">+1j</button>
+            </div>
+          </div>
           <div class="prep-btn-grid">
             <button id="prep-veggies" class="prep-task-btn">🔪 Iris Sayur</button>
             <button id="prep-broth" class="prep-task-btn">🍲 Rebus Kaldu</button>
@@ -86,26 +96,26 @@
 
         <div class="shop-tabs">
           <button class="prep-tab-btn active" data-tab="restock">📦 Bahan</button>
-          <button class="prep-tab-btn" data-tab="motor">🏍️ Motor/Lokasi</button>
-          <button class="prep-tab-btn" data-tab="living">⚡ Listrik/Makan</button>
-          <button class="prep-tab-btn" data-tab="upgrades">🔧 Upgrade</button>
+          <button class="prep-tab-btn" data-tab="lapak_motor">📍 Lapak/Motor</button>
+          <button class="prep-tab-btn" data-tab="aset">🏠 Rumah/HP</button>
+          <button class="prep-tab-btn" data-tab="upgrades">🔧 Gerobak</button>
         </div>
 
         <div id="prep-shop-content" class="shop-content"></div>
 
         <div class="modal-footer">
           <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja Cepat</button>
-          <button id="btn-open-cart" class="btn-primary">🔥 Buka 15.00 WIB</button>
+          <button id="btn-open-cart" class="btn-primary">🔥 Buka Toko (<span id="btn-open-hour-txt">15.00</span>)</button>
         </div>
       </div>
     </section>
 
-    <!-- In-Shift Quick Shop Modal -->
+    <!-- In-Shift Shop Modal -->
     <section id="shop-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2>🛒 Pasar, SPBU &amp; Upgrade</h2>
+            <h2>🛒 Pasar, Aset &amp; Gerobak</h2>
             <p class="modal-sub">💵 <strong class="green-text" id="shop-cash">Rp 0</strong> • 💙 DANA <strong class="dana-text" id="shop-dana">Rp 0</strong></p>
           </div>
           <button id="btn-close-shop" class="btn-close" aria-label="Tutup">✕</button>
@@ -113,9 +123,9 @@
 
         <div class="shop-tabs">
           <button class="tab-btn active" data-tab="restock">📦 Bahan</button>
-          <button class="tab-btn" data-tab="motor">🏍️ Motor/SPBU</button>
-          <button class="tab-btn" data-tab="living">⚡ Token/Makan</button>
-          <button class="tab-btn" data-tab="upgrades">🔧 Upgrade</button>
+          <button class="tab-btn" data-tab="lapak_motor">🏍️ Motor/SPBU</button>
+          <button class="tab-btn" data-tab="aset">🏠 Rumah/HP/Token</button>
+          <button class="tab-btn" data-tab="upgrades">🔧 Gerobak</button>
         </div>
 
         <div id="shop-content" class="shop-content"></div>
@@ -127,7 +137,7 @@
       </div>
     </section>
 
-    <!-- Quick Eat Modal (Tombol Makan di Sela Jualan) -->
+    <!-- Quick Eat Modal -->
     <section id="eat-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
@@ -141,7 +151,7 @@
       </div>
     </section>
 
-    <!-- Dual Wallet & DANA QRIS Mutasi Modal -->
+    <!-- Dual Wallet & DANA Mutasi Modal -->
     <section id="wallet-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
@@ -153,46 +163,47 @@
         </div>
         <div class="wallet-cards">
           <div class="wallet-box cash-box">
-            <span>💵 Uang Tunai (Laci)</span>
+            <span>💵 Uang Tunai</span>
             <strong id="wallet-cash">Rp 0</strong>
           </div>
           <div class="wallet-box dana-box">
-            <span>💙 Saldo DANA (QRIS)</span>
+            <span>💙 Saldo DANA</span>
             <strong id="wallet-dana">Rp 0</strong>
           </div>
         </div>
         <div class="wallet-actions-row">
-          <button id="btn-withdraw-dana" class="btn-secondary">💸 Tarik Semua Saldo DANA → Tunai</button>
+          <button id="btn-withdraw-dana" class="btn-secondary">💸 Tarik Saldo DANA → Tunai</button>
         </div>
         <div class="mutasi-title">Mutasi Hari Ini</div>
         <div id="wallet-tx-list" class="shop-content"></div>
       </div>
     </section>
 
-    <!-- Confirm Close Early Modal -->
-    <section id="close-early-modal" class="overlay hidden">
+    <!-- Manual Close Store Modal (Tutup TIDAK OTOMATIS — hanya jika ditutup di sini!) -->
+    <section id="close-store-modal" class="overlay hidden">
       <div class="modal-sheet eod-sheet">
         <div class="eod-banner">
-          <span class="eod-cn">TUTUP LEBIH AWAL</span>
-          <h2>Tutup Gerobak Sekarang?</h2>
+          <span class="eod-cn">TUTUP TOKO</span>
+          <h2>Mau Tutup Gerobak?</h2>
         </div>
         <div class="eod-stats">
           <p style="font-size:13px; color:var(--muted); text-align:center; line-height:1.45;">
-            Tutup lebih awal membantu hemat listrik gerobak &amp; gas LPG.
+            Toko tidak tutup otomatis — kamu bebas memilih selesaikan sisa antrean dulu atau langsung tutup sekarang.
           </p>
         </div>
         <div class="eod-actions">
-          <button id="btn-confirm-close-early" class="btn-primary">🚪 Ya, Tutup Sekarang</button>
-          <button id="btn-cancel-close-early" class="btn-secondary">Batal, Lanjut Jualan</button>
+          <button id="btn-close-after-queue" class="btn-primary">⏳ Selesaikan Sisa Antrean Lalu Tutup</button>
+          <button id="btn-close-immediately" class="btn-secondary">🚪 Tutup Langsung Sekarang</button>
+          <button id="btn-cancel-close" class="btn-danger-outline" style="width:100%;">Batal, Lanjut Jualan</button>
         </div>
       </div>
     </section>
 
-    <!-- End of Day Profit Report Modal (Full Itemized Living + Electricity + DANA vs Tunai) -->
+    <!-- End of Day Balanced Profit Report -->
     <section id="eod-modal" class="overlay hidden">
       <div class="modal-sheet eod-sheet">
         <div class="eod-banner">
-          <span class="eod-cn" id="eod-subtitle">TUTUP GEROBAK</span>
+          <span class="eod-cn" id="eod-subtitle">TUTUP TOKO</span>
           <h2>Laporan Hari <span id="eod-day">1</span></h2>
         </div>
 
@@ -202,9 +213,9 @@
           <hr class="eod-divider" />
           <div class="eod-row"><span>💵 Penjualan Tunai</span><strong class="green-text">+<span id="eod-cash-sales">Rp 0</span></strong></div>
           <div class="eod-row"><span>💙 Penjualan QRIS DANA</span><strong class="dana-text">+<span id="eod-dana-sales">Rp 0</span></strong></div>
-          <div class="eod-row"><span>Belanja, LPG, Bensin &amp; Upgrade</span><strong class="red-text">-<span id="eod-shop-exp">Rp 0</span></strong></div>
-          <div class="eod-row"><span>Konsumsi Makan &amp; Biaya Hidup</span><strong class="red-text">-<span id="eod-living-exp">Rp 0</span></strong></div>
-          <div class="eod-row"><span>Listrik Gerobak &amp; Lapak/Ongkos</span><strong class="red-text">-<span id="eod-elec-exp">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Belanja Bahan, LPG &amp; Aset</span><strong class="red-text">-<span id="eod-shop-exp">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Sewa Kamar &amp; Biaya Hidup/Makan</span><strong class="red-text">-<span id="eod-living-exp">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Listrik Gerobak &amp; Sewa Lapak</span><strong class="red-text">-<span id="eod-elec-exp">Rp 0</span></strong></div>
           <div class="eod-row eod-total"><span>Laba Bersih</span><strong id="eod-profit">Rp 0</strong></div>
           <div class="eod-row"><span>💵 Tunai • 💙 DANA</span><strong><span id="eod-cash-bal" class="green-text">Rp 0</span> • <span id="eod-dana-bal" class="dana-text">Rp 0</span></strong></div>
         </div>
@@ -219,15 +230,14 @@
     <section id="help-modal" class="overlay hidden">
       <div class="modal-sheet help-sheet">
         <div class="modal-header">
-          <h2>📖 Panduan v4</h2>
+          <h2>📖 Panduan v5</h2>
           <button id="btn-close-help" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>Cincang Banyak (2 Pisau):</strong> Ketuk <strong>+Daging</strong>, tambah <strong>Telur</strong> &amp; bumbu lokal, ketuk botol minyak untuk ekstra desis, lalu cincang pakai 2 pisau hingga halus.</li>
-            <li><strong>Pembayaran Total &amp; QRIS DANA:</strong> Pembeli 2–4 porsi membayar <strong>sekaligus saat porsi terakhir masuk kantong</strong>. Pembeli QRIS &amp; Ojol otomatis masuk ke <strong>Saldo DANA</strong> (ketuk stand QRIS atau saldo untuk lihat mutasi &amp; tarik tunai).</li>
-            <li><strong>Listrik Gerobak &amp; Kontrakan:</strong> Ketuk <strong>💡 ON/OFF</strong> di tiang kiri gerobak (matikan sore hari biar hemat listrik, nyalakan saat gelap!). Isi Token kWh kontrakan &amp; jaga rasa kenyang lewat tombol <strong>🍽️ Makan</strong>.</li>
-            <li><strong>Yamaha RX-King &amp; Bensin:</strong> Beli <strong>RX-King</strong> di tab Motor untuk diskon pasar induk 15%, gratis ongkos pasar, dan buka lokasi <em>Kampus</em> &amp; <em>Alun-Alun</em>!</li>
+            <li><strong>Cincang Sapi &amp; Ayam (2 Pisau):</strong> Ketuk <strong>+Sapi</strong> dan/atau <strong>+Ayam</strong>, tambahkan <strong>Telur, Cumi, Tahu</strong> &amp; bumbu lokal, lalu cincang 2 pisau hingga halus!</li>
+            <li><strong>Jam Buka Bebas &amp; Tutup Manual:</strong> Atur jam buka sesukamu sebelum mulai. Toko <strong>tidak pernah tutup otomatis</strong> — ketuk tombol <strong>🚪</strong> kapan pun kamu mau tutup.</li>
+            <li><strong>Tujuan Keuangan Nyata:</strong> Kumpulkan hasil Tunai &amp; QRIS DANA untuk <strong>Sewa Lapak strategis</strong>, beli <strong>HP Android/Flagship</strong> (ramai Ojol), <strong>Kulkas &amp; AC</strong>, <strong>Yamaha RX-King</strong>, hingga <strong>Beli Rumah Sendiri</strong> agar bebas biaya sewa harian!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>

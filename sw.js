@@ -1,4 +1,4 @@
-const CACHE_NAME = 'roujiamo-sim-v4';
+const CACHE_NAME = 'roujiamo-sim-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,23 @@ const ASSETS = [
   './js/game.js',
   './img/kendaraan/rxking.webp',
   './img/lingkungan/ruko_indo.png',
-  './img/lingkungan/ruko_indo_modern.png'
+  './img/lingkungan/ruko_indo_modern.png',
+  './img/sprites/bunWhole.png',
+  './img/sprites/bunSliced.png',
+  './img/sprites/bunStuffed.png',
+  './img/sprites/packedRoujiamo.png',
+  './img/sprites/beefChunks.png',
+  './img/sprites/chickenChunks.png',
+  './img/sprites/mixedMinced.png',
+  './img/sprites/tray_cumi.png',
+  './img/sprites/tray_telur.png',
+  './img/sprites/tray_tahu.png',
+  './img/sprites/basin_cabai_rawit.png',
+  './img/sprites/basin_daun_bawang.png',
+  './img/sprites/basin_bawang_goreng.png',
+  './img/sprites/basin_acar_timun.png',
+  './img/sprites/basin_sambal_cabai.png',
+  './img/sprites/basin_kecap_kaldu.png'
 ];
 
 self.addEventListener('install', (event) => {

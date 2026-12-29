@@ -555,12 +555,17 @@ export class FirstPersonHands {
 
   _drawHeldWrappedBun(ctx, s) {
     ctx.save();
-    ctx.translate(-6 * s, -40 * s);
-    const bunImg = sprites.get('bunWhole');
-    const wrapImg = sprites.get('wrapper');
-    if (bunImg && wrapImg) {
-      ctx.drawImage(bunImg, -34 * s, -36 * s, 68 * s, 54 * s);
-      ctx.drawImage(wrapImg, -35 * s, -16 * s, 70 * s, 74 * s);
+    ctx.translate(-6 * s, -42 * s);
+    const packed = sprites.get('packedRoujiamo');
+    if (packed) {
+      ctx.drawImage(packed, -36 * s, -36 * s, 72 * s, 72 * s);
+    } else {
+      const bunImg = sprites.get('bunWhole');
+      const wrapImg = sprites.get('wrapper');
+      if (bunImg && wrapImg) {
+        ctx.drawImage(bunImg, -34 * s, -36 * s, 68 * s, 54 * s);
+        ctx.drawImage(wrapImg, -35 * s, -16 * s, 70 * s, 74 * s);
+      }
     }
     ctx.restore();
   }
