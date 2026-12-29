@@ -828,50 +828,95 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== HIRED EMPLOYEE STANDBY ASSISTANT ====================
+  // ==================== HIRED EMPLOYEE WITH SIDE FRYING STOVE & WOK ====================
   _drawEmployeeAssistant(ctx, L, state) {
     const emp = state.save.employee;
     if (!emp || !emp.hired) return;
-    const ex = L.w * 0.13;
+    const ex = L.w * 0.14;
     const ey = L.streetH - 2;
-    const bob = Math.sin(this.time * 3.1) * 1.3;
+    const isFrying = !!(state.employeeStove && state.employeeStove.frying);
+    const bob = Math.sin(this.time * (isFrying ? 7.5 : 3.1)) * (isFrying ? 1.8 : 1.2);
 
     ctx.save();
-    ctx.translate(ex, ey + bob);
-    // Apron & torso
+    ctx.translate(ex, ey);
+
+    // 1. Employee Character (behind the side frying stove!)
+    ctx.save();
+    ctx.translate(0, bob);
     ctx.fillStyle = '#1e3a5f';
-    ctx.beginPath(); ctx.roundRect(-16, -42, 32, 44, 8); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-16, -44, 32, 46, 8); ctx.fill();
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(-10, -34, 20, 32);
-    // Head
+    ctx.fillRect(-10, -36, 20, 34);
     ctx.fillStyle = '#d5a179';
-    ctx.beginPath(); ctx.arc(0, -52, 11.5, 0, Math.PI * 2); ctx.fill();
-    // Chef/street cap
+    ctx.beginPath(); ctx.arc(0, -54, 11.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#b91c1c';
-    ctx.beginPath(); ctx.arc(0, -56, 12, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillRect(-12, -57, 25, 3.5);
-    // Eyes & smile
+    ctx.beginPath(); ctx.arc(0, -58, 12, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-12, -59, 25, 3.5);
     ctx.fillStyle = '#1c1917';
-    ctx.beginPath(); ctx.arc(-4, -52, 1.3, 0, Math.PI * 2); ctx.arc(4, -52, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-4, -54, 1.3, 0, Math.PI * 2); ctx.arc(4, -54, 1.3, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(0, -48, 3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -50, 3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+
+    // Animated spatula arm stirring the side frying wok when frying!
+    const stir = isFrying ? Math.sin(this.time * 14) * 6 : 0;
+    ctx.strokeStyle = '#d5a179'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(12, -30); ctx.lineTo(18 + stir * 0.4, -18); ctx.stroke();
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(18 + stir * 0.4, -18); ctx.lineTo(24 + stir, -12); ctx.stroke();
+    ctx.restore();
+
+    // 2. Side Frying Stove & Wok right beside the employee!
+    const sx = 22, sy = -12;
+    // Stove body
+    ctx.fillStyle = '#27272a'; ctx.strokeStyle = '#71717a'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.roundRect(sx - 16, sy + 4, 32, 11, 3); ctx.fill(); ctx.stroke();
+
+    // Glowing blue/orange gas flame underneath wok when actively frying!
+    if (isFrying) {
+      const flick = Math.sin(this.time * 24) * 1.4;
+      ctx.fillStyle = 'rgba(251, 146, 60, 0.92)';
+      ctx.beginPath(); ctx.ellipse(sx, sy + 4, 10 + flick, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.95)';
+      ctx.beginPath(); ctx.ellipse(sx, sy + 5, 6.5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Cast-iron frying pan / wok filled with sizzling golden food!
+    ctx.fillStyle = '#18181b'; ctx.strokeStyle = '#52525b'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(sx, sy - 1, 15, 0.08 * Math.PI, 0.92 * Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = isFrying ? '#f59e0b' : '#78350f';
+    ctx.beginPath(); ctx.ellipse(sx, sy - 1, 12.5, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Sizzling golden morsels & rising cooking steam when frying!
+    if (isFrying) {
+      for (let k = -1; k <= 1; k++) {
+        const hop = Math.abs(Math.sin(this.time * 12 + k * 2)) * 2.5;
+        ctx.fillStyle = k === 0 ? '#fde047' : '#d97706';
+        ctx.beginPath(); ctx.ellipse(sx + k * 5.2, sy - 2.5 - hop, 3.2, 2.0, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      const stRise = (this.time * 22) % 18;
+      ctx.fillStyle = `rgba(255, 248, 232, ${0.42 * (1 - stRise / 18)})`;
+      ctx.beginPath();
+      ctx.arc(sx - 4, sy - 8 - stRise, 3.5 + stRise * 0.16, 0, Math.PI * 2);
+      ctx.arc(sx + 5, sy - 11 - ((stRise + 9) % 18), 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Name tag
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
-    ctx.beginPath(); ctx.roundRect(-24, -14, 48, 12, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath(); ctx.roundRect(-24, -13, 48, 12, 4); ctx.fill();
     ctx.fillStyle = '#fde047';
     ctx.font = '800 7.5px -apple-system, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(emp.name.slice(0, 9), 0, -8);
+    ctx.fillText(emp.name.slice(0, 9), 0, -7);
 
-    // Action bubble when employee serves display / cleans griddle!
+    // Action bubble when employee fries or serves!
     if (state.employeeBubble) {
       ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
-      ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.roundRect(-34, -84, 72, 18, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#166534';
-      ctx.font = '800 8.5px -apple-system, sans-serif';
-      ctx.fillText(state.employeeBubble.text, 2, -75);
+      ctx.strokeStyle = isFrying ? '#f97316' : '#16a34a'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(-34, -88, 84, 18, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isFrying ? '#c2410c' : '#166534';
+      ctx.font = '800 8.2px -apple-system, sans-serif';
+      ctx.fillText(state.employeeBubble.text, 8, -79);
     }
     ctx.restore();
   }

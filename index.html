@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo Kaki Lima Indonesia v8</title>
+  <title>Roujiamo Kaki Lima — Simulasi Kuliner Dunia</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -47,30 +47,23 @@
     <div id="event-banner" class="event-banner hidden"></div>
     <div id="event-toast" class="event-toast hidden"></div>
 
-    <!-- Start Overlay (Preserves links to v5, v4, and v3!) -->
+    <!-- Start Overlay (Save-protected: existing players continue seamlessly!) -->
     <section id="start-overlay" class="overlay">
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">ROUJIAMO WORLD EMPIRE v8</span>
+          <span class="signboard-cn">ROUJIAMO WORLD EMPIRE</span>
           <span class="mini-lantern">🏮</span>
         </div>
         <h1 class="game-title">ROUJIAMO<br/><span>Simulasi Kuliner Dunia</span></h1>
         <p class="game-subtitle" id="start-rt-info">
-          Jam, matahari, kalender &amp; cuaca <strong>real-time WIB</strong>.<br/>
-          Masak <strong>Menu Display</strong> di plat panas, rekrut <strong>Karyawan UMR 2026</strong> yang tetap jualan saat kamu logout, dan kejar <strong>Upgrade Lv 10</strong>!
+          Jam, matahari, kalender &amp; cuaca <strong>real-time</strong>.<br/>
+          Masak <strong>Menu Display</strong> di plat panas, rekrut <strong>Karyawan UMR 2026</strong> yang menggoreng &amp; jualan saat logout, jelajahi <strong>Peta Dunia</strong>!
         </p>
 
         <div class="title-actions">
+          <button id="btn-continue-play" class="btn-primary hidden">▶ Lanjut Jualan • <span id="continue-money">Rp 0</span></button>
           <button id="btn-start-play" class="btn-primary">🔥 Buka Lapak Real-Time</button>
-          <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjut Jualan • <span id="continue-money">Rp 0</span></button>
-          <div style="display:flex; gap:4px;">
-            <a href="./v7/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v7</a>
-            <a href="./v6/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v6</a>
-            <a href="./v5/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v5</a>
-            <a href="./v4/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v4</a>
-            <a href="./v3/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v3</a>
-          </div>
         </div>
       </div>
     </section>

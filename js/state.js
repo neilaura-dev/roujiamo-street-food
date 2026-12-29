@@ -196,8 +196,9 @@ export class GameState {
     this.qrisFlashTimer = 0;
     this.oilDrizzleAnim = 0;
     this.eatingTimer = 0;
-    this.employeeActionTimer = 4.2;
+    this.employeeActionTimer = 1.6;
     this.employeeBubble = null; // { text, timer }
+    this.employeeStove = { frying: false, itemShort: '', timer: 0 };
     this.worldEventTimer = 75 + Math.random() * 55;
     this.blackoutTimer = 0; // PLN blackout event (Genset protects!)
     this.vloggerBoostTimer = 0; // Viral Food Vlogger boost!
@@ -326,16 +327,27 @@ export class GameState {
 
   load() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      let raw = localStorage.getItem(SAVE_KEY);
+      let migratedFromOld = false;
+      // Protect existing players: auto-migrate from older save keys (v5/v4) if v6 key not yet created!
+      if (!raw) {
+        const legacy = localStorage.getItem('roujiamo_indo_save_v5') || localStorage.getItem('roujiamo_indo_save_v4');
+        if (legacy) {
+          raw = legacy;
+          migratedFromOld = true;
+        }
+      }
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.cash === 'number') {
         const base = createInitialSave();
+        const mergedUpgrades = { ...base.upgrades, ...(parsed.upgrades || {}) };
+        delete mergedUpgrades.cleaver; // Removed chop-speed upgrade
         this.save = {
           ...base,
           ...parsed,
           geo: { ...base.geo, ...(parsed.geo || {}) },
-          upgrades: { ...base.upgrades, ...(parsed.upgrades || {}) },
+          upgrades: mergedUpgrades,
           stock: { ...base.stock, ...(parsed.stock || {}) },
           displayStock: { ...base.displayStock, ...(parsed.displayStock || {}) },
           prices: { ...base.prices, ...(parsed.prices || {}) },
@@ -351,6 +363,7 @@ export class GameState {
           ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki']
         };
         this.hasSavedProgress = true;
+        if (migratedFromOld) this.persist();
       }
     } catch {
       this.save = createInitialSave();
@@ -668,8 +681,8 @@ export class GameState {
     const priceFactor = this.getPriceDemandFactor();
     const moodEff = umrRatio >= 1.0 ? 1.0 : (umrRatio >= 0.78 ? 0.72 : 0.45);
 
-    // Realistic hourly portions employee can sell while you're offline
-    const baseRatePerHour = 4.2 * loc.crowdMult * spandukMult * priceFactor * moodEff * this.rt.events.crowdMult;
+    // Realistic hourly portions employee can sell while you're offline (balanced so you don't get rich too fast!)
+    const baseRatePerHour = 2.1 * Math.min(1.8, loc.crowdMult) * Math.min(1.5, spandukMult) * priceFactor * moodEff * Math.min(1.6, this.rt.events.crowdMult);
     const desiredPortions = Math.max(1, Math.floor(simHours * baseRatePerHour));
 
     let soldRoujiamo = 0;
@@ -820,7 +833,7 @@ export class GameState {
     this.mode = 'playing';
     this.closingQueueMode = false;
     this.customers = [];
-    this.spawnTimer = 1.4;
+    this.spawnTimer = 3.8;
     this.assembly = this._emptyAssembly();
 
     this.cartLightOn = this.rt.sun.isDark;
@@ -950,14 +963,19 @@ export class GameState {
     return Math.round((base * power) / 500) * 500;
   }
 
-  // Cook/Restock a Display Food item directly onto the hot griddle / drink dispenser!
-  cookDisplayItem(displayId) {
+  // Cook/Restock a Display Food item directly onto the hot griddle / employee side frying stove / drink dispenser!
+  cookDisplayItem(displayId, useEmployeeStove = false) {
     const item = DISPLAY_BY_ID[displayId];
     if (!item) return { ok: false, reason: 'Menu tidak ada' };
     const maxCap = this.getDisplayMax(item);
     const cur = this.save.displayStock[displayId] || 0;
     if (cur >= maxCap) return { ok: false, reason: `Rak ${item.short} penuh (${maxCap}p)` };
-    if (item.needsHeat && this.griddle.temp < 56) return { ok: false, reason: 'Nyalakan api kompor dulu!' };
+    if (item.needsHeat && !useEmployeeStove && this.griddle.temp < 56) {
+      return { ok: false, reason: 'Nyalakan api kompor dulu!' };
+    }
+    if (item.needsHeat && useEmployeeStove && this.save.lpgPercent <= 1) {
+      return { ok: false, reason: 'Gas LPG habis!' };
+    }
 
     for (const [key, need] of Object.entries(item.ingredients)) {
       if ((this.save.stock[key] || 0) < need) {
@@ -968,9 +986,13 @@ export class GameState {
       this.save.stock[key] -= need;
     }
 
+    if (item.needsHeat && useEmployeeStove) {
+      this.save.lpgPercent = Math.max(0, this.save.lpgPercent - 0.8);
+    }
+
     const added = Math.min(item.cookBatchQty, maxCap - cur);
     this.save.displayStock[displayId] = cur + added;
-    if (item.needsHeat) this.save.hygiene = Math.max(0, this.save.hygiene - 1.2);
+    if (item.needsHeat && !useEmployeeStove) this.save.hygiene = Math.max(0, this.save.hygiene - 1.2);
     this.persist();
     return { ok: true, item, added };
   }
@@ -1040,32 +1062,32 @@ export class GameState {
     const displayBias = this.rt.events.displayBonusMult;
 
     if (isOjol) {
-      qtyWanted = 1 + Math.floor(Math.random() * 3);
-      if (Math.random() < 0.65 * displayBias) {
+      qtyWanted = Math.random() < 0.65 ? 1 : 2;
+      if (Math.random() < 0.52 * Math.min(1.4, displayBias)) {
         const pick = this._pickPreferredDisplayItem();
-        displayWanted[pick.id] = 1 + (Math.random() < 0.35 ? 1 : 0);
+        displayWanted[pick.id] = 1;
         displayReceived[pick.id] = 0;
       }
-      if (Math.random() < 0.50) {
+      if (Math.random() < 0.42) {
         displayWanted.es_teh = (displayWanted.es_teh || 0) + 1;
         displayReceived.es_teh = 0;
       }
     } else {
       // 25% chance walk-in customer ONLY buys fast display food/drink!
-      const displayOnly = hasAnyDisplay && Math.random() < Math.min(0.36, 0.22 * displayBias);
+      const displayOnly = hasAnyDisplay && Math.random() < Math.min(0.32, 0.22 * displayBias);
       if (displayOnly) {
         qtyWanted = 0;
         const pick = this._pickPreferredDisplayItem();
-        displayWanted[pick.id] = 1 + (Math.random() < 0.4 ? 1 : 0);
+        displayWanted[pick.id] = 1;
         displayReceived[pick.id] = 0;
-        if (pick.id !== 'es_teh' && Math.random() < 0.55) {
+        if (pick.id !== 'es_teh' && Math.random() < 0.45) {
           displayWanted.es_teh = 1;
           displayReceived.es_teh = 0;
         }
       } else {
         const roll = Math.random();
-        qtyWanted = roll < 0.62 ? 1 : (roll < 0.90 ? 2 : 3);
-        if (Math.random() < Math.min(0.75, 0.46 * displayBias)) {
+        qtyWanted = roll < 0.76 ? 1 : (roll < 0.96 ? 2 : 3);
+        if (Math.random() < Math.min(0.65, 0.42 * displayBias)) {
           const pick = this._pickPreferredDisplayItem();
           displayWanted[pick.id] = 1;
           displayReceived[pick.id] = 0;
@@ -1248,7 +1270,7 @@ export class GameState {
   // ==================== EMPLOYEE MANAGEMENT (UMR 2026!) ====================
   hireEmployee(candidateId, monthlySalary) {
     const cand = EMPLOYEE_CANDIDATES.find((c) => c.id === candidateId) || EMPLOYEE_CANDIDATES[0];
-    const salary = Math.max(1000000, Math.round((monthlySalary || this.getUmr2026()) / 100000) * 100000);
+    const salary = Math.max(1000000, Math.round((monthlySalary || this.getUmr2026()) / 10000) * 10000);
     const ratio = salary / this.getUmr2026();
     this.save.employee = {
       hired: true,
@@ -1257,21 +1279,22 @@ export class GameState {
       avatar: cand.avatar,
       monthlySalary: salary,
       standbyOffline: true,
-      mood: ratio >= 1.0 ? 92 : ratio >= 0.8 ? 72 : 48,
+      mood: ratio >= 0.98 ? 94 : ratio >= 0.8 ? 72 : 48,
       unpaidSalary: 0,
       totalOfflineSales: 0,
       daysWorked: 0
     };
+    this.employeeActionTimer = 0.8; // Start helping right away!
     this.persist();
     return true;
   }
 
   setEmployeeSalary(newSalary) {
     if (!this.save.employee.hired) return false;
-    const salary = Math.max(1000000, Math.min(25000000, Math.round(newSalary / 100000) * 100000));
+    const salary = Math.max(1000000, Math.min(25000000, Math.round(newSalary / 10000) * 10000));
     this.save.employee.monthlySalary = salary;
     const ratio = salary / this.getUmr2026();
-    this.save.employee.mood = ratio >= 1.0 ? Math.max(this.save.employee.mood, 88) : ratio >= 0.8 ? Math.min(78, this.save.employee.mood) : Math.min(45, this.save.employee.mood);
+    this.save.employee.mood = ratio >= 0.98 ? Math.max(this.save.employee.mood, 90) : ratio >= 0.8 ? Math.min(78, this.save.employee.mood) : Math.min(45, this.save.employee.mood);
     this.persist();
     return true;
   }
@@ -1318,6 +1341,13 @@ export class GameState {
     if (this.employeeBubble) {
       this.employeeBubble.timer -= dt;
       if (this.employeeBubble.timer <= 0) this.employeeBubble = null;
+    }
+    if (this.employeeStove.timer > 0) {
+      this.employeeStove.timer -= dt;
+      if (this.employeeStove.timer <= 0) {
+        this.employeeStove.frying = false;
+        this.employeeStove.itemShort = '';
+      }
     }
     if (this.blackoutTimer > 0) this.blackoutTimer = Math.max(0, this.blackoutTimer - dt);
     if (this.vloggerBoostTimer > 0) this.vloggerBoostTimer = Math.max(0, this.vloggerBoostTimer - dt);
@@ -1449,13 +1479,13 @@ export class GameState {
       }
     }
 
-    // Online Employee Assistant (serves display orders & cleans griddle automatically based on UMR 2026!)
+    // Fast & Proactive Online Employee Assistant (serves display swiftly + FRIES display food on side stove!)
     if (this.save.employee.hired) {
       const umrRatio = this.save.employee.monthlySalary / this.getUmr2026();
-      const speedMult = umrRatio >= 1.0 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38;
+      const speedMult = umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.40;
       this.employeeActionTimer -= dt * speedMult;
       if (this.employeeActionTimer <= 0) {
-        this.employeeActionTimer = 3.6 + Math.random() * 2.2;
+        this.employeeActionTimer = 1.35 + Math.random() * 0.55; // Snappy 1.35-1.9s reaction at UMR 2026!
         this._runOnlineEmployeeAssist(callbacks, umrRatio);
       }
     }
@@ -1483,21 +1513,23 @@ export class GameState {
       }
     }
 
-    // Spawn customers based on Real-Time WIB demand, location, spanduk Lv1-10, phone, vlogger & events!
+    // Realistic Real-Time Customer Pacing (balanced so real-time WIB doesn't print money too fast!)
     const activeCustomers = this.customers.filter((c) => !c.leaving);
     if (!this.closingQueueMode && activeCustomers.length < 4) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnCustomer();
         const isBlackoutDark = this.blackoutTimer > 0 && !this.save.ownedHousehold.includes('genset');
-        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.65 : 1.0;
-        const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.09;
-        const phoneBonus = 1 + (this.getPhoneObj().crowdBonus || 0);
-        const hygieneMult = this.save.hygiene < 30 ? 0.72 : 1.0;
-        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.85 : 1.0;
-        const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.78 : 1.0;
-        const demand = Math.max(0.35, this.getHourlyDemandMult() * loc.crowdMult * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult);
-        this.spawnTimer = ((9.8 + Math.random() * 3.8) * darkPenalty) / demand;
+        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.70 : 1.0;
+        const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.055;
+        const phoneBonus = 1 + (this.getPhoneObj().crowdBonus || 0) * 0.65;
+        const hygieneMult = this.save.hygiene < 30 ? 0.70 : 1.0;
+        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.55 : 1.0;
+        const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.75 : 1.0;
+        const rawDemand = this.getHourlyDemandMult() * Math.min(1.85, loc.crowdMult) * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult;
+        const demand = Math.max(0.35, Math.min(2.6, rawDemand));
+        // Real-time balanced interval: ~24-38s normal, ~12-18s at peak/events (never spams every 3 seconds!)
+        this.spawnTimer = Math.max(11.0, ((26.0 + Math.random() * 14.0) * darkPenalty) / demand);
       }
     }
 
@@ -1540,26 +1572,61 @@ export class GameState {
 
   _runOnlineEmployeeAssist(callbacks, umrRatio) {
     const front = this.getFrontCustomer();
+    // 1. Instantly serve any requested display item that is in stock!
     if (front) {
       const remDisp = this.getCustomerRemainingDisplay(front);
       for (const req of remDisp) {
         if ((this.save.displayStock[req.id] || 0) > 0 && this.save.stock.wrappers > 0) {
           const res = this.serveDisplayToCustomer(req.id, callbacks, true);
           if (res.ok) {
-            this.employeeBubble = { text: `✓ ${req.item.short}`, timer: 2.2 };
-            callbacks.onEmployeeAssist?.(req.item.short);
+            this.employeeBubble = { text: `✓ ${req.item.short}`, timer: 1.8 };
+            callbacks.onEmployeeAssist?.(req.item.short, false);
+            return;
+          }
+        }
+      }
+      // 2. If customer wants a display item that is OUT OF STOCK -> employee immediately FRIES/COOKS it on the side stove!
+      for (const req of remDisp) {
+        if ((this.save.displayStock[req.id] || 0) <= 0) {
+          const cook = this.cookDisplayItem(req.id, true);
+          if (cook.ok) {
+            if (req.item.needsHeat) {
+              this.employeeStove = { frying: true, itemShort: req.item.short, timer: 2.6 };
+              this.employeeBubble = { text: `🍳 Goreng ${req.item.short}`, timer: 2.2 };
+            } else {
+              this.employeeBubble = { text: `🧋 Isi ${req.item.short}`, timer: 2.0 };
+            }
+            callbacks.onEmployeeAssist?.(req.item.short, req.item.needsHeat);
             return;
           }
         }
       }
     }
-    // If UMR-compliant employee has free time, auto-clean dirty griddle or refill Es Teh!
-    if (umrRatio >= 0.95 && this.save.hygiene < 72) {
-      this.save.hygiene = Math.min(100, this.save.hygiene + 22);
-      this.employeeBubble = { text: '🧹 Bersihkan plat', timer: 2.0 };
-    } else if (umrRatio >= 0.95 && (this.save.displayStock.es_teh || 0) < 3 && this.save.stock.drinks >= 6) {
-      const r = this.cookDisplayItem('es_teh');
-      if (r.ok) this.employeeBubble = { text: '🧋 Isi Es Teh', timer: 2.0 };
+
+    // 3. Proactive frying on the side stove whenever any display item drops below 4 portions!
+    const fryPriority = ['kuotie', 'martabak_mini', 'sate_bakar', 'es_teh'];
+    for (const id of fryPriority) {
+      const item = DISPLAY_BY_ID[id];
+      if (!item) continue;
+      if ((this.save.displayStock[id] || 0) < 4) {
+        const cook = this.cookDisplayItem(id, true);
+        if (cook.ok) {
+          if (item.needsHeat) {
+            this.employeeStove = { frying: true, itemShort: item.short, timer: 2.8 };
+            this.employeeBubble = { text: `🍳 Goreng ${item.short}`, timer: 2.2 };
+          } else {
+            this.employeeBubble = { text: `🧋 Isi ${item.short}`, timer: 2.0 };
+          }
+          callbacks.onEmployeeAssist?.(item.short, item.needsHeat);
+          return;
+        }
+      }
+    }
+
+    // 4. Clean griddle when UMR-compliant employee has free hands!
+    if (umrRatio >= 0.9 && this.save.hygiene < 78) {
+      this.save.hygiene = Math.min(100, this.save.hygiene + 26);
+      this.employeeBubble = { text: '🧹 Bersihkan plat', timer: 1.9 };
     }
   }
 
@@ -1836,8 +1903,8 @@ export class GameState {
       return { ok: false, reason: `Modal buka cabang butuh ${formatRp(cost)}` };
     }
     this.save.dailyStats.shopExpenses += cost;
-    // Balanced hourly net profit after branch employee UMR 2026 & ingredients!
-    const hourlyNet = Math.round((spot.isInternational ? 165000 : 48000) * (spot.pricePower || 1.0));
+    // Realistic hourly net profit after branch employee UMR 2026 & ingredients (long-term balanced ROI!)
+    const hourlyNet = Math.round((spot.isInternational ? 72000 : 22000) * (spot.pricePower || 1.0));
     this.save.branches.push({
       id: spot.id,
       district: spot.district,

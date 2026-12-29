@@ -220,14 +220,16 @@ function syncStartOverlay() {
   const evLine = ev ? `<br/><strong style="color:#fde047;">${ev.icon} ${ev.title}</strong>` : '';
   startRtInfo.innerHTML = `
     <strong>${state.rt.dateShort} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> (${state.liveWeather.icon} ${state.liveWeather.tempC}°C)${evLine}<br/>
-    Masak <strong>Menu Display</strong> di plat panas, rekrut <strong>Karyawan UMR 2026</strong> yang jualan saat logout, &amp; kejar <strong>Upgrade Lv 10</strong>!
+    Masak <strong>Menu Display</strong>, rekrut <strong>Karyawan UMR 2026</strong> yang menggoreng &amp; jualan saat logout, jelajahi <strong>464 Wilayah Dunia</strong>!
   `;
-  if (state.hasSavedProgress && (state.save.totalServed > 0 || state.save.employee.hired)) {
+  // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
+  if (state.hasSavedProgress) {
     btnContinuePlay.classList.remove('hidden');
     continueMoneySpan.textContent = formatRp(state.getTotalMoney());
-    btnStartPlay.textContent = '✨ Mulai Baru';
+    btnStartPlay.classList.add('hidden');
   } else {
     btnContinuePlay.classList.add('hidden');
+    btnStartPlay.classList.remove('hidden');
     btnStartPlay.textContent = '🔥 Mulai Persiapan & Jualan';
   }
   sound.setMuted(!!state.save.muted);
@@ -1711,14 +1713,30 @@ btnHelp.addEventListener('click', () => { if (state.mode === 'playing') state.mo
 function closeHelp() { helpModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; }
 btnCloseHelp.addEventListener('click', closeHelp);
 btnCloseHelp2.addEventListener('click', closeHelp);
-btnResetSave.addEventListener('click', () => { helpModal.classList.add('hidden'); openPrepPhase(true); });
+let resetConfirmArmed = false;
+btnResetSave.addEventListener('click', () => {
+  if (!resetConfirmArmed) {
+    resetConfirmArmed = true;
+    btnResetSave.textContent = '⚠️ Yakin Reset? Ketuk Lagi';
+    setTimeout(() => { resetConfirmArmed = false; btnResetSave.textContent = '🗑️ Reset'; }, 4000);
+    return;
+  }
+  resetConfirmArmed = false;
+  btnResetSave.textContent = '🗑️ Reset';
+  helpModal.classList.add('hidden');
+  openPrepPhase(true);
+});
 
 const stateCallbacks = {
   onToast: (msg) => showToast(msg),
   onGlassAutoClose: () => sound.playGlassSlide(false),
-  onEmployeeAssist: (itemName) => {
-    sound.playDrinkServe();
-    showToast(`👷 ${state.save.employee.name} bantu sajikan ${itemName}!`, 1700);
+  onEmployeeAssist: (itemName, isFrying = false) => {
+    if (isFrying) {
+      sound.playSizzleBoost(0.65);
+    } else {
+      sound.playDrinkServe();
+      showToast(`👷 ${state.save.employee.name} cepat sajikan ${itemName}!`, 1500);
+    }
   },
   onHandoverComplete: (res) => {
     const L = renderer.layout;
