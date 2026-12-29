@@ -1150,10 +1150,9 @@ export class GameState {
   }
 
   getPriceDemandFactor(variant = null) {
-    const power = this.save.geo?.pricePower || 1.0;
     const score = (v) => {
       const fair = this.getFairRoujiamoPrice(v);
-      const cur = (v === 'lamb' ? (this.save.prices.lamb || 26000) : v === 'chicken' ? (this.save.prices.chicken || 18000) : (this.save.prices.beef || 22000)) * power;
+      const cur = v === 'lamb' ? (this.save.prices.lamb || 26000) : v === 'chicken' ? (this.save.prices.chicken || 18000) : (this.save.prices.beef || 22000);
       const ratio = cur / Math.max(12000, fair);
       if (ratio <= 0.85) return 1.28;
       if (ratio <= 1.05) return 1.06;
@@ -1165,31 +1164,34 @@ export class GameState {
     return (score('beef') + score('chicken') + score('lamb')) / 3;
   }
 
-  estimateCurrentPortionPrice(meatOrHasBeef, hasChicken = false, seasonings = [], extras = []) {
-    const power = this.save.geo?.pricePower || 1.0;
-    let variant = 'beef';
-    if (typeof meatOrHasBeef === 'string') variant = meatOrHasBeef;
-    else variant = meatOrHasBeef ? 'beef' : 'chicken';
+  getBaseMenuPrice(variant = 'beef') {
+    if (variant === 'lamb') return this.save.prices.lamb || 26000;
+    if (variant === 'chicken') return this.save.prices.chicken || 18000;
+    return this.save.prices.beef || 22000;
+  }
 
-    let base = variant === 'lamb'
-      ? (this.save.prices.lamb || 26000)
-      : variant === 'chicken'
-        ? (this.save.prices.chicken || 18000)
-        : (this.save.prices.beef || 22000);
-
-    let spiceBonus = 0;
+  getExtraToppingsCost(seasonings = [], extras = []) {
+    let extraCost = 0;
     const counted = new Set();
     for (const id of [...seasonings, ...extras]) {
       if (counted.has(id)) continue;
       counted.add(id);
       const ing = INGREDIENT_BY_ID[id];
-      if (!ing) continue;
-      if (ing.flavorValue) spiceBonus += ing.flavorValue;
-      if (ing.priceBonus) base += ing.priceBonus;
+      if (ing && ing.priceBonus) extraCost += ing.priceBonus;
     }
-    base += Math.min(6000, spiceBonus);
-    if (this.isPrepAllDone()) base += 1000;
-    return Math.round((base * power) / 500) * 500;
+    return extraCost;
+  }
+
+  // EXACT transparent selling price = your exact Menu Price + only paid Extra Toppings (Telur/Cumi/Tahu/Keju)!
+  // (No hidden spice markup, no hidden prep markup, no hidden city multiplier!)
+  estimateCurrentPortionPrice(meatOrHasBeef, hasChicken = false, seasonings = [], extras = []) {
+    let variant = 'beef';
+    if (typeof meatOrHasBeef === 'string') variant = meatOrHasBeef;
+    else variant = meatOrHasBeef ? 'beef' : 'chicken';
+
+    const base = this.getBaseMenuPrice(variant);
+    const extraCost = this.getExtraToppingsCost(seasonings, extras);
+    return base + extraCost;
   }
 
   // Place a freshly wrapped Roujiamo onto its matching Sapi / Ayam / Kambing section of the Warm Display Rack!
@@ -1203,9 +1205,11 @@ export class GameState {
     if (curSlot >= slotCap) {
       return { ok: false, reason: `Etalase ${vName} penuh (${slotCap}/${slotCap})` };
     }
-    const price = this.estimateCurrentPortionPrice(variant, false, a.seasonings, a.extras);
+    const extraCost = this.getExtraToppingsCost(a.seasonings, a.extras);
+    const price = this.getBaseMenuPrice(variant) + extraCost;
     this.save.displayRoujiamo.push({
       variant,
+      extraCost,
       price,
       temp: Math.max(68, a.serveTemp || Math.round(this.griddle.temp)),
       chopQuality: Math.max(70, a.chopQuality || 85),
@@ -1213,7 +1217,7 @@ export class GameState {
     });
     this.assembly = this._emptyAssembly();
     this.persist();
-    return { ok: true, variant, count: curSlot + 1, price, label: vName };
+    return { ok: true, variant, count: curSlot + 1, price, extraCost, label: vName };
   }
 
   // Smart Employee fries meat on SIDE STOVE -> prioritizes whichever of Sapi / Ayam / Kambing display is lowest or requested!
@@ -1277,7 +1281,8 @@ export class GameState {
     const isPipingHot = rackTemp >= 64;
     const isWellChopped = (pack.chopQuality || 85) >= 68;
     const matchedVariant = !front.wantedVariant || (pack.variant || 'beef') === front.wantedVariant;
-    const portionPrice = rackTemp >= 44 ? pack.price : Math.round(pack.price * 0.85);
+    // Always charge EXACT active menu price + paid extra toppings (no silent inflation or random discount!)
+    const portionPrice = this.getBaseMenuPrice(pack.variant || 'beef') + (pack.extraCost || 0);
 
     front.qtyReceived++;
     front.pendingTotal += portionPrice;
@@ -1920,10 +1925,9 @@ export class GameState {
     const servedVar = a.meatType || (a.hasChicken && !a.hasBeef ? 'chicken' : 'beef');
     const basePrice = this.estimateCurrentPortionPrice(servedVar, false, a.seasonings, a.extras);
     const isPipingHot = a.serveTemp >= 68;
-    const isWarm = a.serveTemp >= 46;
     const isWellChopped = a.chopQuality >= 68;
     const matchedVariant = !customer.wantedVariant || servedVar === customer.wantedVariant;
-    const portionPrice = isWarm ? basePrice : Math.round(basePrice * 0.85);
+    const portionPrice = basePrice;
 
     customer.qtyReceived++;
     customer.pendingTotal += portionPrice;

@@ -399,7 +399,7 @@ function actionTapDisplayRack(variant = 'beef') {
       sound.playPaperWrap();
       const targetRack = (L.displayRacks && L.displayRacks[put.variant]) || L.displayRack;
       const ic = put.variant === 'lamb' ? '🐐' : put.variant === 'chicken' ? '🍗' : '🥩';
-      particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} Dipajang (${put.count}/${state.getDisplaySlotCap()})`, '#fde047', 12);
+      particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} ${put.count}/${state.getDisplaySlotCap()} • ${formatRpShort(put.price)}`, '#fde047', 11.5);
     } else {
       sound.playError();
       particles.spawnPopup(rack.cx, rack.y - 4, put.reason, '#fca5a5', 11);
@@ -2259,14 +2259,15 @@ const stateCallbacks = {
       particles.spawnPopup(px, py, `${res.customer.qtyReceived}/${res.customer.qtyWanted} masuk`, '#fde047', 12);
       return;
     }
+    const qTag = `${res.customer.qtyWanted}p`;
     if (res.isQRIS) {
       sound.playDanaQris();
-      const label = res.isOjol ? `${res.customer.platform.brand} → DANA +${formatRp(res.paidTotal)}` : `DANA +${formatRp(res.paidTotal)}`;
-      particles.spawnPopup(px, py, label, '#7dd3fc', 14);
-      showToast(`💙 DANA: ${formatRp(res.paidTotal)} diterima${res.commissionCut > 0 ? ` (-18% Ojol)` : ''}!`, 2300);
+      const label = res.isOjol ? `${res.customer.platform.brand} (${qTag}) → DANA +${formatRp(res.paidTotal)}` : `DANA +${formatRp(res.paidTotal)} (${qTag})`;
+      particles.spawnPopup(px, py, label, '#7dd3fc', 13.5);
+      showToast(`💙 DANA (${qTag}): ${formatRp(res.paidTotal)}${res.commissionCut > 0 ? ` (-18% Ojol)` : ''}`, 2300);
     } else {
       sound.playPayment(false, res.isPipingHot);
-      particles.spawnPopup(px, py, `Tunai +${formatRp(res.paidTotal)}`, '#86efac', 15);
+      particles.spawnPopup(px, py, `Tunai +${formatRp(res.paidTotal)} (${qTag})`, '#86efac', 14.5);
     }
     updateHud();
   },
@@ -2324,7 +2325,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=23').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=24').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
