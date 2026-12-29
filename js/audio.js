@@ -1,4 +1,4 @@
-// Procedural Web Audio API ASMR Sound Engine (Zero external audio files!)
+// Procedural Web Audio API ASMR Sound Engine (Dual Cleavers on Hot Zinc Plate, LPG Flame, Sliding Glass, Realistic Rain)
 
 class SoundEngine {
   constructor() {
@@ -6,9 +6,8 @@ class SoundEngine {
     this.master = null;
     this.muted = false;
     this.noiseBuffer = null;
-    this.sizzleNode = null;
     this.sizzleGain = null;
-    this.rainNode = null;
+    this.flameGain = null;
     this.rainGain = null;
     this.started = false;
   }
@@ -25,10 +24,9 @@ class SoundEngine {
 
     this.ctx = new AudioCtx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.72;
+    this.master.gain.value = this.muted ? 0 : 0.74;
     this.master.connect(this.ctx.destination);
 
-    // Pre-generate 2 seconds of white noise buffer for sizzling, paper, bag, rain, slice
     const sampleRate = this.ctx.sampleRate;
     const len = sampleRate * 2;
     this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
@@ -44,119 +42,204 @@ class SoundEngine {
   _startAmbientLoops() {
     if (!this.ctx || !this.noiseBuffer) return;
 
-    // 1. Gentle continuous meat warmer sizzle bed
+    // 1. Hot aluminum/zinc griddle sizzle bed (scales with plate temperature & meat on plate)
     const sizzleSrc = this.ctx.createBufferSource();
     sizzleSrc.buffer = this.noiseBuffer;
     sizzleSrc.loop = true;
-
     const sizzleBP = this.ctx.createBiquadFilter();
     sizzleBP.type = 'bandpass';
-    sizzleBP.frequency.value = 4600;
-    sizzleBP.Q.value = 1.2;
-
-    const sizzleHP = this.ctx.createBiquadFilter();
-    sizzleHP.type = 'highpass';
-    sizzleHP.frequency.value = 2600;
-
+    sizzleBP.frequency.value = 4800;
+    sizzleBP.Q.value = 1.1;
     this.sizzleGain = this.ctx.createGain();
-    this.sizzleGain.gain.value = 0.028;
-
+    this.sizzleGain.gain.value = 0.0;
     sizzleSrc.connect(sizzleBP);
-    sizzleBP.connect(sizzleHP);
-    sizzleHP.connect(this.sizzleGain);
+    sizzleBP.connect(this.sizzleGain);
     this.sizzleGain.connect(this.master);
     sizzleSrc.start();
-    this.sizzleNode = sizzleSrc;
 
-    // 2. Rain ambient loop (volume adjusted dynamically by weather)
+    // 2. LPG Gas burner low rushing hiss (scales with flame level 0..3)
+    const flameSrc = this.ctx.createBufferSource();
+    flameSrc.buffer = this.noiseBuffer;
+    flameSrc.loop = true;
+    const flameLP = this.ctx.createBiquadFilter();
+    flameLP.type = 'bandpass';
+    flameLP.frequency.value = 520;
+    flameLP.Q.value = 0.9;
+    this.flameGain = this.ctx.createGain();
+    this.flameGain.gain.value = 0.0;
+    flameSrc.connect(flameLP);
+    flameLP.connect(this.flameGain);
+    this.flameGain.connect(this.master);
+    flameSrc.start();
+
+    // 3. Rain on corrugated zinc cart roof (muffled when glass window closed!)
     const rainSrc = this.ctx.createBufferSource();
     rainSrc.buffer = this.noiseBuffer;
     rainSrc.loop = true;
-
-    const rainFilter = this.ctx.createBiquadFilter();
-    rainFilter.type = 'lowpass';
-    rainFilter.frequency.value = 1650;
-
+    this.rainFilter = this.ctx.createBiquadFilter();
+    this.rainFilter.type = 'lowpass';
+    this.rainFilter.frequency.value = 1800;
     this.rainGain = this.ctx.createGain();
     this.rainGain.gain.value = 0.0;
-
-    rainSrc.connect(rainFilter);
-    rainFilter.connect(this.rainGain);
+    rainSrc.connect(this.rainFilter);
+    this.rainFilter.connect(this.rainGain);
     this.rainGain.connect(this.master);
     rainSrc.start();
-    this.rainNode = rainSrc;
   }
 
   setMuted(flag) {
     this.muted = !!flag;
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.74, this.ctx.currentTime, 0.03);
     }
   }
 
-  updateAmbience(warmerHeat, isRaining, isPlaying) {
-    if (!this.ctx || !this.sizzleGain || !this.rainGain) return;
+  updateAmbience(plateTemp, hasMeatOnPlate, flameLevel, isRaining, glassOpenRatio, isPlaying) {
+    if (!this.ctx || !this.sizzleGain || !this.rainGain || !this.flameGain) return;
     const now = this.ctx.currentTime;
-    const sizzleVol = isPlaying ? Math.max(0.008, (warmerHeat / 100) * 0.042) : 0.005;
+
+    const heatFactor = Math.max(0, (plateTemp - 55) / 75);
+    const sizzleVol = isPlaying && hasMeatOnPlate ? heatFactor * 0.052 : (isPlaying ? heatFactor * 0.012 : 0);
     this.sizzleGain.gain.setTargetAtTime(sizzleVol, now, 0.2);
 
-    const rainVol = isPlaying && isRaining ? 0.055 : 0.0;
-    this.rainGain.gain.setTargetAtTime(rainVol, now, 0.4);
+    const flameVol = isPlaying && flameLevel > 0 ? 0.012 + flameLevel * 0.014 : 0;
+    this.flameGain.gain.setTargetAtTime(flameVol, now, 0.15);
+
+    // Rain sounds clearer when sliding glass is open, cozy muffled when closed!
+    const rainVol = isPlaying && isRaining ? (0.045 + glassOpenRatio * 0.04) : 0;
+    this.rainGain.gain.setTargetAtTime(rainVol, now, 0.35);
+    if (this.rainFilter) {
+      this.rainFilter.frequency.setTargetAtTime(1150 + glassOpenRatio * 1400, now, 0.25);
+    }
   }
 
-  // ASMR: Heavy Chinese cleaver chopping on thick wooden butcher block (tok-tok-tok!)
-  playCleaverChop(comboStep = 0) {
+  // ASMR: Dual Cleavers alternating on hot aluminum/zinc griddle ("TAK-TAK-TAK!")
+  playDualCleaverChop(handSide = 0, comboStep = 0) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    const pitchJitter = 0.92 + Math.random() * 0.16 + Math.min(comboStep * 0.015, 0.12);
+    // Slight tonal difference between left cleaver and right cleaver!
+    const sideTone = handSide === 0 ? 0.96 : 1.07;
+    const pitch = sideTone * (0.95 + Math.random() * 0.1 + Math.min(comboStep * 0.008, 0.08));
 
-    // 1. Woody butcher block knock ("TOK!")
-    const woodOsc = this.ctx.createOscillator();
-    const woodGain = this.ctx.createGain();
-    woodOsc.type = 'triangle';
-    woodOsc.frequency.setValueAtTime(215 * pitchJitter, now);
-    woodOsc.frequency.exponentialRampToValueAtTime(78, now + 0.068);
-    woodGain.gain.setValueAtTime(0.42, now);
-    woodGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-    woodOsc.connect(woodGain);
-    woodGain.connect(this.master);
-    woodOsc.start(now);
-    woodOsc.stop(now + 0.08);
+    // 1. Metallic zinc sheet thump + resonance
+    const plateOsc = this.ctx.createOscillator();
+    const plateGain = this.ctx.createGain();
+    plateOsc.type = 'triangle';
+    plateOsc.frequency.setValueAtTime(265 * pitch, now);
+    plateOsc.frequency.exponentialRampToValueAtTime(98, now + 0.055);
+    plateGain.gain.setValueAtTime(0.36, now);
+    plateGain.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
+    plateOsc.connect(plateGain);
+    plateGain.connect(this.master);
+    plateOsc.start(now);
+    plateOsc.stop(now + 0.075);
 
-    // 2. Crisp impact transient + meaty chop snap
+    // 2. Crisp steel-on-aluminum clack + juicy meat chop snap
     const snapSrc = this.ctx.createBufferSource();
     snapSrc.buffer = this.noiseBuffer;
-    const snapFilter = this.ctx.createBiquadFilter();
-    snapFilter.type = 'bandpass';
-    snapFilter.frequency.value = 1250 * pitchJitter;
-    snapFilter.Q.value = 2.0;
+    const snapBP = this.ctx.createBiquadFilter();
+    snapBP.type = 'bandpass';
+    snapBP.frequency.value = 1850 * pitch;
+    snapBP.Q.value = 2.4;
     const snapGain = this.ctx.createGain();
     snapGain.gain.setValueAtTime(0.32, now);
-    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-    snapSrc.connect(snapFilter);
-    snapFilter.connect(snapGain);
+    snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
+    snapSrc.connect(snapBP);
+    snapBP.connect(snapGain);
     snapGain.connect(this.master);
-    snapSrc.start(now, Math.random() * 0.8, 0.055);
+    snapSrc.start(now, Math.random() * 0.7, 0.05);
 
-    // 3. Subtle steel cleaver shimmer
-    const steelOsc = this.ctx.createOscillator();
-    const steelGain = this.ctx.createGain();
-    steelOsc.type = 'sine';
-    steelOsc.frequency.setValueAtTime(2480 * pitchJitter, now);
-    steelGain.gain.setValueAtTime(0.032, now);
-    steelGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.04);
-    steelOsc.connect(steelGain);
-    steelGain.connect(this.master);
-    steelOsc.start(now);
-    steelOsc.stop(now + 0.045);
+    // 3. Twin steel blade ring harmonic
+    const ringOsc = this.ctx.createOscillator();
+    const ringGain = this.ctx.createGain();
+    ringOsc.type = 'sine';
+    ringOsc.frequency.setValueAtTime(3100 * pitch, now);
+    ringGain.gain.setValueAtTime(0.045, now);
+    ringGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.05);
+    ringOsc.connect(ringGain);
+    ringGain.connect(this.master);
+    ringOsc.start(now);
+    ringOsc.stop(now + 0.055);
   }
 
-  // ASMR: Crispy toasted Baiji Mo flatbread being sliced open
+  // ASMR: LPG stove knob click + gas flame ignition whoosh
+  playStoveKnob(newLevel) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    // Mechanical piezo click
+    const clickOsc = this.ctx.createOscillator();
+    const clickG = this.ctx.createGain();
+    clickOsc.type = 'square';
+    clickOsc.frequency.setValueAtTime(950, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(220, now + 0.025);
+    clickG.gain.setValueAtTime(0.18, now);
+    clickG.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+    clickOsc.connect(clickG);
+    clickG.connect(this.master);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.035);
+
+    // Gas ignition WHOOSH when turning flame up
+    if (newLevel > 0) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(420 + newLevel * 180, now + 0.02);
+      bp.frequency.exponentialRampToValueAtTime(180, now + 0.24);
+      bp.Q.value = 1.2;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + 0.02);
+      g.gain.linearRampToValueAtTime(0.14 + newLevel * 0.05, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(now + 0.02, Math.random() * 0.5, 0.28);
+    }
+  }
+
+  // ASMR: Sliding glass window on aluminum track ("SSSHHH-KLAK!")
+  playGlassSlide(opening = true) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(opening ? 1500 : 2100, now);
+    bp.frequency.linearRampToValueAtTime(opening ? 2300 : 1300, now + 0.18);
+    bp.Q.value = 3.2;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.16, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.master);
+    src.start(now, Math.random() * 0.5, 0.22);
+
+    // Subtle glass latch clack at end
+    const clack = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    clack.type = 'triangle';
+    clack.frequency.setValueAtTime(opening ? 580 : 420, now + 0.16);
+    clack.frequency.exponentialRampToValueAtTime(160, now + 0.20);
+    cg.gain.setValueAtTime(0.12, now + 0.16);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    clack.connect(cg);
+    cg.connect(this.master);
+    clack.start(now + 0.16);
+    clack.stop(now + 0.22);
+  }
+
   playBreadSlice() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-
-    // Serrated crunchy crust scrape in 2 quick sawing motions
     [0, 0.09].forEach((offset, idx) => {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
@@ -165,12 +248,10 @@ class SoundEngine {
       bp.frequency.setValueAtTime(2900 + idx * 500, now + offset);
       bp.frequency.linearRampToValueAtTime(4300, now + offset + 0.08);
       bp.Q.value = 1.6;
-
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.001, now + offset);
       gain.gain.linearRampToValueAtTime(0.26, now + offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
-
       src.connect(bp);
       bp.connect(gain);
       gain.connect(this.master);
@@ -178,29 +259,23 @@ class SoundEngine {
     });
   }
 
-  // ASMR: Hot oil & meat sizzle burst (stirring / refilling / scooping hot meat)
   playSizzleBoost(intensity = 1) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
     const dur = 0.28 + intensity * 0.16;
-
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
-
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'highpass';
     hp.frequency.value = 3200;
-
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.setValueAtTime(7500, now);
     lp.frequency.exponentialRampToValueAtTime(3800, now + dur);
-
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.22 * intensity, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
     src.connect(hp);
     hp.connect(lp);
     lp.connect(gain);
@@ -208,12 +283,9 @@ class SoundEngine {
     src.start(now, Math.random() * 0.5, dur + 0.02);
   }
 
-  // ASMR: Ladle pouring glossy broth (lu shui) or chili oil
   playLiquidPour() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-
-    // Filtered noise splash
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = this.ctx.createBiquadFilter();
@@ -221,32 +293,17 @@ class SoundEngine {
     bp.frequency.setValueAtTime(850, now);
     bp.frequency.exponentialRampToValueAtTime(2100, now + 0.16);
     bp.Q.value = 2.6;
-
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(0.2, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-
     src.connect(bp);
     bp.connect(gain);
     gain.connect(this.master);
     src.start(now, Math.random() * 0.5, 0.22);
-
-    // Subtle droplet plop
-    const osc = this.ctx.createOscillator();
-    const oGain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(340, now + 0.02);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 0.09);
-    oGain.gain.setValueAtTime(0.09, now + 0.02);
-    oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-    osc.connect(oGain);
-    oGain.connect(this.master);
-    osc.start(now + 0.02);
-    osc.stop(now + 0.11);
+    this.playSizzleBoost(0.55);
   }
 
-  // ASMR: Spice powder / sesame sprinkle rustle
   playSpiceSprinkle() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
@@ -267,7 +324,6 @@ class SoundEngine {
     });
   }
 
-  // ASMR: Fresh veggies / tongs grab crunch
   playVeggieGrab() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
@@ -286,7 +342,6 @@ class SoundEngine {
     src.start(now, Math.random() * 0.7, 0.1);
   }
 
-  // ASMR: Stuffing juicy meat into warm flatbread
   playStuffBun() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
@@ -301,10 +356,9 @@ class SoundEngine {
     g.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.11);
-    this.playSizzleBoost(0.45);
+    this.playSizzleBoost(0.4);
   }
 
-  // ASMR: Crisp street-food oil-proof wax paper folding around the Roujiamo
   playPaperWrap() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
@@ -326,7 +380,6 @@ class SoundEngine {
     });
   }
 
-  // ASMR: Plastic shopping bag "KRESEK" rustle as wrapped bun slides into customer's bag!
   playPlasticBag() {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
@@ -340,12 +393,10 @@ class SoundEngine {
       bp.type = 'bandpass';
       bp.frequency.value = 5200 + i * 420;
       bp.Q.value = 2.4;
-
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.001, now + offset);
       gain.gain.linearRampToValueAtTime(0.26 - i * 0.03, now + offset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.085);
-
       src.connect(hp);
       hp.connect(bp);
       bp.connect(gain);
@@ -354,13 +405,11 @@ class SoundEngine {
     });
   }
 
-  // ASMR: Cash coin clink or Chinese QR payment chime (WeChat/Alipay style)
-  playPayment(isQR = false, isPerfect = true) {
+  playPayment(isQRIS = false, isHot = true) {
     if (!this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
-    if (isQR) {
-      // Pleasant 2-note digital chime
-      const notes = isPerfect ? [880, 1174.66, 1567.98] : [783.99, 1046.5];
+    if (isQRIS) {
+      const notes = isHot ? [880, 1174.66, 1567.98] : [783.99, 1046.5];
       notes.forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
@@ -375,7 +424,6 @@ class SoundEngine {
         osc.stop(now + i * 0.08 + 0.28);
       });
     } else {
-      // Metallic coin clinks
       [0, 0.07, 0.14].forEach((offset, i) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();

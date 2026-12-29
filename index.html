@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo (肉夹馍) Street Food Simulator</title>
+  <title>Roujiamo Kaki Lima Indonesia — Street Food Simulator</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -15,16 +15,16 @@
 <body>
   <div id="app-shell">
     <!-- Full-viewport interactive First-Person POV Canvas -->
-    <canvas id="game-canvas" aria-label="Roujiamo Street Food Simulator"></canvas>
+    <canvas id="game-canvas" aria-label="Roujiamo Kaki Lima Street Food Simulator"></canvas>
 
-    <!-- Compact Top HUD Bar (No scroll, sits cleanly over top sky edge) -->
+    <!-- Compact Top HUD Bar (Rupiah & WIB Clock) -->
     <header id="hud-bar" class="hidden">
       <div class="hud-left">
         <div class="hud-pill hud-day">
           <span id="hud-day-text">Hari 1</span>
           <span class="hud-dot">•</span>
-          <span id="hud-clock-text">17:00</span>
-          <span id="hud-weather-icon" title="Cuaca">🌙</span>
+          <span id="hud-clock-text">17.00 WIB</span>
+          <span id="hud-weather-icon" title="Cuaca">🌇</span>
         </div>
         <div class="hud-pill hud-rating">
           <span>★</span><span id="hud-rating-text">4.8</span>
@@ -32,15 +32,15 @@
       </div>
       <div class="hud-right">
         <div class="hud-pill hud-money">
-          <span class="yen-sym">¥</span><span id="hud-money-text">120</span>
+          <span id="hud-money-text">Rp 220.000</span>
         </div>
-        <button id="btn-shop" class="hud-icon-btn" title="Toko & Upgrade" aria-label="Toko & Upgrade">🛒<span id="shop-badge" class="badge hidden">!</span></button>
+        <button id="btn-shop" class="hud-icon-btn" title="Belanja & Upgrade" aria-label="Belanja & Upgrade">🛒<span id="shop-badge" class="badge hidden">!</span></button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara ASMR" aria-label="Suara ASMR">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>
     </header>
 
-    <!-- Rush Hour / Weather Banner Toast -->
+    <!-- Event Banner Toast (Positioned cleanly above bottom step pill) -->
     <div id="event-toast" class="event-toast hidden"></div>
 
     <!-- Title / Start Overlay -->
@@ -48,43 +48,78 @@
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">正宗老潼关肉夹馍</span>
+          <span class="signboard-cn">ROUJIAMO KAKI LIMA ID</span>
           <span class="mini-lantern">🏮</span>
         </div>
-        <h1 class="game-title">ROUJIAMO<br/><span>Street Food Simulator</span></h1>
+        <h1 class="game-title">ROUJIAMO<br/><span>Gerobak Street Food Indonesia</span></h1>
         <p class="game-subtitle">
-          First-Person POV Pasar Malam China.<br/>
-          Belah roti <em>Baiji Mo</em> garing, cincang daging semur panas <em>tok-tok-tok</em>, siram kuah kaldu &amp; chili oil, bungkus, lalu masukkan langsung ke kantong plastik pelanggan!
+          First-Person POV jualan malam <strong>17.00 – 02.00 WIB</strong>.<br/>
+          Cincang banyak daging sekaligus pakai <strong>dua pisau kembar</strong> di atas meja seng panas bertenaga <strong>LPG</strong>, atur kaca geser saat hujan, dan layani pembeli sabar!
         </p>
 
         <div class="quick-steps">
-          <div class="q-step"><span>1</span>Ambil &amp; belah roti</div>
-          <div class="q-step"><span>2</span>Cincang daging panas</div>
-          <div class="q-step"><span>3</span>Bumbu &amp; sayur</div>
-          <div class="q-step"><span>4</span>Isi, bungkus &amp; serahkan</div>
+          <div class="q-step"><span>1</span>Belanja &amp; siapkan bumbu</div>
+          <div class="q-step"><span>2</span>Cincang banyak (2 pisau)</div>
+          <div class="q-step"><span>3</span>Atur api LPG &amp; kaca hujan</div>
+          <div class="q-step"><span>4</span>Kemas &amp; serahkan Rp</div>
         </div>
 
         <div class="title-actions">
-          <button id="btn-start-play" class="btn-primary">🔥 Buka Gerobak Sekarang</button>
-          <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjutkan (Hari <span id="continue-day">1</span> • ¥<span id="continue-money">0</span>)</button>
+          <button id="btn-start-play" class="btn-primary">🔥 Mulai Persiapan &amp; Jualan</button>
+          <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjutkan (Hari <span id="continue-day">1</span> • <span id="continue-money">Rp 0</span>)</button>
         </div>
-        <p class="audio-note">🎧 Aktifkan suara untuk efek ASMR golok, desis daging &amp; kresek kantong plastik</p>
+        <p class="audio-note">🎧 Aktifkan suara untuk efek ASMR dua golok di meja seng, api LPG &amp; hujan</p>
       </div>
     </section>
 
-    <!-- Shop, Restock & Upgrade Modal -->
+    <!-- Pre-Shift Shopping & Bumbu Preparation Phase (15.00 - 17.00 WIB) -->
+    <section id="prep-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>🌅 Persiapan &amp; Belanja — Hari <span id="prep-day">1</span></h2>
+            <p class="modal-sub">Jam 15.00 – 17.00 WIB • Kas: <strong class="gold-text"><span id="prep-money">Rp 220.000</span></strong></p>
+          </div>
+          <span class="prep-badge" id="prep-status-badge">0/3 Bumbu</span>
+        </div>
+
+        <div class="prep-checklist">
+          <div class="prep-section-title">1. Siapkan Bumbu Segar Hari Ini (+Rp 1.000/porsi jika lengkap!)</div>
+          <div class="prep-btn-grid">
+            <button id="prep-veggies" class="prep-task-btn">🔪 Iris Sayur Segar</button>
+            <button id="prep-broth" class="prep-task-btn">🍲 Rebus Kuah Kaldu</button>
+            <button id="prep-chili" class="prep-task-btn">🌶️ Racik Chili Oil</button>
+          </div>
+        </div>
+
+        <div class="shop-tabs">
+          <button class="prep-tab-btn active" data-tab="restock">📦 Belanja &amp; LPG</button>
+          <button class="prep-tab-btn" data-tab="upgrades">🔧 Upgrade Gerobak</button>
+          <button class="prep-tab-btn" data-tab="menu">🥩 Menu Baru</button>
+        </div>
+
+        <div id="prep-shop-content" class="shop-content"></div>
+
+        <div class="modal-footer">
+          <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja Cepat</button>
+          <button id="btn-open-cart" class="btn-primary">🔥 Buka Gerobak (17.00 WIB)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- In-Shift Quick Shop / Emergency LPG & Upgrade Modal -->
     <section id="shop-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2>🏮 Kelola Gerobak &amp; Stok</h2>
-            <p class="modal-sub">Saldo Kas: <strong class="gold-text">¥<span id="shop-money">0</span></strong> • Hari <span id="shop-day">1</span></p>
+            <h2>🛒 Belanja Stok, LPG &amp; Upgrade</h2>
+            <p class="modal-sub">Saldo Kas: <strong class="gold-text"><span id="shop-money">Rp 0</span></strong> • Hari <span id="shop-day">1</span></p>
           </div>
           <button id="btn-close-shop" class="btn-close" aria-label="Tutup">✕</button>
         </div>
 
         <div class="shop-tabs">
-          <button class="tab-btn active" data-tab="restock">📦 Stok Bahan</button>
+          <button class="tab-btn active" data-tab="restock">📦 Stok &amp; LPG</button>
           <button class="tab-btn" data-tab="upgrades">🔧 Upgrade</button>
           <button class="tab-btn" data-tab="menu">🥩 Menu Baru</button>
         </div>
@@ -92,35 +127,34 @@
         <div id="shop-content" class="shop-content"></div>
 
         <div class="modal-footer">
-          <button id="btn-restock-all" class="btn-accent">⚡ Restock Cepat Semua</button>
+          <button id="btn-restock-all" class="btn-accent">⚡ Restock Cepat</button>
           <button id="btn-resume-from-shop" class="btn-primary">Lanjut Jualan</button>
         </div>
       </div>
     </section>
 
-    <!-- End of Day Profit Report Modal -->
+    <!-- End of Day Profit Report Modal (02.00 WIB) -->
     <section id="eod-modal" class="overlay hidden">
       <div class="modal-sheet eod-sheet">
         <div class="eod-banner">
-          <span class="eod-cn">今日打烊 • TUTUP GEROBOK</span>
+          <span class="eod-cn">02.00 WIB • TUTUP GEROBAK</span>
           <h2>Laporan Laba Hari <span id="eod-day">1</span></h2>
         </div>
 
         <div class="eod-stats">
-          <div class="eod-row"><span>Pelanggan Dilayani</span><strong id="eod-served">0</strong></div>
-          <div class="eod-row"><span>Pesanan Sempurna</span><strong id="eod-perfect">0</strong></div>
-          <div class="eod-row"><span>Rating Harian</span><strong id="eod-rating" class="gold-text">★ 5.0</strong></div>
+          <div class="eod-row"><span>Pembeli Dilayani</span><strong id="eod-served">0 orang</strong></div>
+          <div class="eod-row"><span>Total Roujiamo Terjual</span><strong id="eod-portions">0 porsi</strong></div>
+          <div class="eod-row"><span>Rating Pembeli</span><strong id="eod-rating" class="gold-text">★ 5.0</strong></div>
           <hr class="eod-divider" />
-          <div class="eod-row"><span>Penjualan Roujiamo</span><strong class="green-text">+¥<span id="eod-sales">0</span></strong></div>
-          <div class="eod-row"><span>Tip Pelanggan</span><strong class="green-text">+¥<span id="eod-tips">0</span></strong></div>
-          <div class="eod-row"><span>Biaya Restock &amp; Upgrade</span><strong class="red-text">-¥<span id="eod-expenses">0</span></strong></div>
-          <div class="eod-row eod-total"><span>Laba Bersih Hari Ini</span><strong id="eod-profit">¥0</strong></div>
-          <div class="eod-row"><span>Total Saldo Kas</span><strong class="gold-text">¥<span id="eod-balance">0</span></strong></div>
+          <div class="eod-row"><span>Omzet Penjualan</span><strong class="green-text">+<span id="eod-sales">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Tip Pembeli Puas</span><strong class="green-text">+<span id="eod-tips">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Belanja Bahan, LPG &amp; Upgrade</span><strong class="red-text">-<span id="eod-expenses">Rp 0</span></strong></div>
+          <div class="eod-row eod-total"><span>Laba Bersih Hari Ini</span><strong id="eod-profit">Rp 0</strong></div>
+          <div class="eod-row"><span>Total Saldo Kas</span><strong class="gold-text"><span id="eod-balance">Rp 0</span></strong></div>
         </div>
 
         <div class="eod-actions">
-          <button id="btn-eod-shop" class="btn-secondary">🛒 Belanja Stok &amp; Upgrade</button>
-          <button id="btn-next-day" class="btn-primary">🌅 Mulai Hari Berikutnya</button>
+          <button id="btn-next-day" class="btn-primary">🌅 Lanjut Hari Berikutnya (Belanja &amp; Siapkan Bumbu)</button>
         </div>
       </div>
     </section>
@@ -129,21 +163,19 @@
     <section id="help-modal" class="overlay hidden">
       <div class="modal-sheet help-sheet">
         <div class="modal-header">
-          <h2>📖 Cara Meracik Roujiamo</h2>
+          <h2>📖 Panduan Jualan Roujiamo</h2>
           <button id="btn-close-help" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>Ambil &amp; Belah Roti:</strong> Ketuk <em>Panggangan Roti</em> (kanan atas) untuk ambil Baiji Mo panas, lalu ketuk/geser roti di talenan untuk <strong>membelah dua</strong>.</li>
-            <li><strong>Ambil &amp; Cincang Daging:</strong> Ketuk <em>Pemanas Daging</em> (kiri) untuk menaruh daging ke talenan. Ketuk talenan berulang kali untuk mencincang <em>tok-tok-tok</em> hingga halus! (Klik 2x daging jika pelanggan minta <em>Ekstra Daging</em>).</li>
-            <li><strong>Jaga Daging Tetap Panas:</strong> Jika suhu turun atau daging hampir habis, ketuk tombol <strong>🔥 Aduk</strong> atau <strong>+ Batch</strong> di pinggir pemanas daging.</li>
-            <li><strong>Tambah Sayur &amp; Bumbu:</strong> Ketuk wadah stainless baris depan (cabai hijau, ketumbar, daun bawang, bawang, acar, kaldu, chili oil, jintan, mala, wijen) sesuai balon pesanan. Sayur bisa dicincang bareng daging!</li>
-            <li><strong>Isi &amp; Bungkus:</strong> Ketuk roti yang sudah terbelah (atau geser daging ke roti) untuk mengisi, lalu ketuk <strong>Kertas Bungkus</strong> (kanan bawah).</li>
-            <li><strong>Serahkan ke Kantong Plastik:</strong> Ketuk atau geser bungkusan ke atas menuju <strong>kantong plastik yang dipegang pelanggan</strong>!</li>
+            <li><strong>Cincang Banyak Sekaligus (2 Pisau):</strong> Ketuk <strong>+Daging</strong> di meja seng panas, tambahkan sayur &amp; bumbu dari wadah depan biar makin nikmat &amp; bernilai jual tinggi, lalu ketuk tumpukan daging berulang kali untuk mencincang pakai <strong>dua pisau kembar</strong> sampai halus!</li>
+            <li><strong>Atur Api Kompor &amp; Hemat Gas LPG:</strong> Gunakan tombol <strong>Mati / Kecil / Sedang / Besar</strong> di bawah meja seng. Api mati/kecil menghemat gas LPG (makanan perlahan dingin), besarkan lagi saat ramai agar panas &amp; berasap kembali! Ketuk <strong>Tabung LPG Hijau</strong> untuk ganti tabung cadangan.</li>
+            <li><strong>Pembeli Sabar &amp; Tanpa Request Ribet:</strong> Pembeli tinggal beli 1–3 porsi dari racikan yang kamu jual! Ambil roti hangat (kanan atas) → belah → isi dari stok cincangan → bungkus → serahkan ke kantong plastik pembeli.</li>
+            <li><strong>Kaca Etalase Anti-Bias Hujan:</strong> Saat hujan turun, ketuk tombol <strong>Kaca</strong> (atau geser kacanya) ke <em>Tertutup</em> atau <em>Buka Sedikit</em> biar bias hujan tidak mendinginkan meja seng. Saat menyerahkan makanan, kaca otomatis terbuka lalu menutup kembali!</li>
           </ol>
           <div class="help-footer-actions">
-            <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset Data Permainan</button>
-            <button id="btn-close-help-2" class="btn-primary">Mengerti!</button>
+            <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset Data</button>
+            <button id="btn-close-help-2" class="btn-primary">Siap Jualan!</button>
           </div>
         </div>
       </div>

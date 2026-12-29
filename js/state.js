@@ -1,44 +1,48 @@
-// Game state, persistence (localStorage), daily cycle, order generation & scoring
+// Indonesian Roujiamo Cart Simulation State:
+// Rupiah Economy, 17:00-02:00 WIB, Pre-Shift Shopping & Bumbu Prep, Hot Zinc Plate + LPG Flame,
+// Bulk Dual-Cleaver Batch Chopping, Patient Buyers (No Requests!), Sliding Rain Glass
 
 import {
   MEAT_TYPES,
-  VEGGIE_TOPPINGS,
-  SAUCE_SPICES,
   EXTRA_ADDINS,
   INGREDIENT_BY_ID,
   MEAT_BY_ID,
   STOCK_ITEMS,
   UPGRADES,
   CUSTOMER_STYLES,
+  CUSTOMER_GREETINGS,
   DAY_DURATION_SEC,
   START_HOUR,
-  END_HOUR
+  TOTAL_SHIFT_HOURS,
+  FLAME_LEVELS
 } from './config.js';
 
-const SAVE_KEY = 'roujiamo_street_food_save_v1';
+const SAVE_KEY = 'roujiamo_indo_save_v2';
 
 export function createInitialSave() {
   return {
     day: 1,
-    money: 120,
+    money: 220000, // Modal awal Rp 220.000
     rating: 4.8,
     totalServed: 0,
-    unlockedMeats: ['pork_braised'],
+    unlockedMeats: ['semur_klasik'],
     unlockedExtras: [],
     upgrades: {
-      warmer: 1,
+      burner: 1,
       cleaver: 1,
-      grill: 1,
+      lpg_tank: 1,
       decor: 1
     },
     stock: {
-      buns: 20,
-      meat: 24,
-      veggies: 45,
-      spices: 50,
-      wrappers: 25,
+      buns: 25,
+      meat: 30,
+      veggies: 35,
+      spices: 40,
+      wrappers: 30,
+      lpg: 2, // 2 tabung cadangan LPG 3kg
       extras: 10
     },
+    lpgPercent: 100, // Tabung yang sedang terpasang di kompor (0..100%)
     muted: false
   };
 }
@@ -49,47 +53,73 @@ export class GameState {
     this.hasSavedProgress = false;
     this.load();
 
-    // Runtime shift state
-    this.mode = 'title'; // title | playing | paused | eod
-    this.dayTime = 0; // seconds elapsed in current shift
+    // Modes: title | prep (belanja & siapkan bumbu 15:00-17:00) | playing (17:00-02:00) | paused | eod
+    this.mode = 'title';
+    this.dayTime = 0;
     this.weather = 'clear'; // clear | rain
-    this.weatherTimer = 35;
+    this.weatherTimer = 32;
     this.isRushHour = false;
     this.rushAnnounced = false;
+    this.rainWarnCooldown = 0;
 
-    // Daily stats
+    // Morning/Afternoon Prep Checklist (before opening at 17:00 WIB)
+    this.prepTasks = {
+      veggies: false, // Iris cabai, ketumbar & daun bawang
+      broth: false,   // Rebus kuah kaldu kecap
+      chili: false    // Siapkan minyak cabai & rempah
+    };
+
     this.dayStats = this._emptyDayStats();
 
-    // Cooking station state
-    this.activeMeatId = 'pork_braised';
-    this.warmer = {
-      fill: 85, // 0..100 meat pile in warmer
-      heat: 92, // 0..100 temperature
-      stirAnim: 0
+    // Hot Aluminum/Zinc Griddle Plate + LPG Gas Burner
+    this.activeMeatId = 'semur_klasik';
+    this.griddle = {
+      flameLevel: 2, // 0=Mati, 1=Kecil, 2=Sedang, 3=Besar
+      temp: 88,      // 28°C .. 132°C (cools when flame low/off, heats up when flame raised!)
+      bunTemp: 82    // Temperature of buns warming on right side of hot aluminum plate
     };
+
+    // Bulk Meat Batch on the Hot Zinc Plate (chop MANY portions at once!)
+    this.batch = {
+      meatId: 'semur_klasik',
+      portions: 0,      // Total portions piled on hot plate (up to 12..18)
+      chopProgress: 0,  // 0..100% minced fineness of the entire batch!
+      chopCount: 0,
+      temp: 82,         // Tracks griddle temp (cools when flame off, heats back up when flame on!)
+      seasonings: []    // Veggies & sauces/spices mixed into the big batch!
+    };
+
+    // Warming Baiji Mo buns on the right section of the hot aluminum plate
     this.grill = {
       readyBuns: 4,
-      maxBuns: 4,
+      maxBuns: 5,
       bakeTimer: 0
     };
 
-    // Active assembly workspace
-    this.prep = this._emptyPrep();
+    // Active single-portion assembly (Bun -> Slice -> Scoop from ready batch -> Wrap -> Deliver)
+    this.assembly = this._emptyAssembly();
 
-    // Customer queue (max 4 visible in front of cart)
+    // Sliding Rain-Shield Glass Window (0 = Tertutup, 0.32 = Buka Sedikit, 1 = Terbuka Penuh)
+    this.glass = {
+      userTarget: 1.0,  // User-chosen setting (0, 0.32, or 1.0)
+      target: 1.0,      // Current target (temporarily opens to 1.0 during handover!)
+      pos: 1.0,         // Smoothly animated 0..1 position
+      autoReturn: false
+    };
+
+    // Patient Customer Queue (No custom requests — they buy whatever we make!)
     this.customers = [];
-    this.spawnTimer = 1.5;
+    this.spawnTimer = 1.6;
     this.customerIdSeq = 1;
-    this.combo = 0;
     this.screenShake = 0;
 
-    // Ambient pedestrians walking in the background night market
+    // Background Indonesian night-street pedestrians
     this.pedestrians = [];
     for (let i = 0; i < 6; i++) {
       this.pedestrians.push({
         x: Math.random(),
         dir: Math.random() > 0.5 ? 1 : -1,
-        speed: 0.025 + Math.random() * 0.03,
+        speed: 0.024 + Math.random() * 0.028,
         scale: 0.65 + Math.random() * 0.35,
         hue: Math.floor(Math.random() * 360)
       });
@@ -99,8 +129,7 @@ export class GameState {
   _emptyDayStats() {
     return {
       served: 0,
-      perfect: 0,
-      missed: 0,
+      portionsSold: 0,
       sales: 0,
       tips: 0,
       expenses: 0,
@@ -109,25 +138,18 @@ export class GameState {
     };
   }
 
-  _emptyPrep() {
+  _emptyAssembly() {
     return {
-      // Flatbread stage: none | whole | sliced | stuffed | wrapped | delivering
-      bunStage: 'none',
-      // Meat & veggies currently on the chopping board
-      boardMeatId: null,
-      boardMeatPortions: 0, // 0, 1 (normal), 2 (extra)
-      boardMeatHeat: 90,
-      chopProgress: 0, // 0..100
-      chopCount: 0,
-      // Ingredients applied (either chopped on board or added to bun)
-      ingredients: [], // array of ingredient IDs
-      stuffedMeatId: null,
-      stuffedPortions: 0,
-      stuffedChop: 0,
-      stuffedHeat: 0,
-      // Delivery flight state
+      // none | whole | sliced | stuffed | wrapped | delivering
+      stage: 'none',
+      meatId: null,
+      chopQuality: 0,
+      serveTemp: 0,
+      seasonings: [],
+      extras: [],
       deliverAnim: 0,
-      deliverTargetCustomerId: null
+      deliverTargetCustomerId: null,
+      handoverOpenedGlass: false
     };
   }
 
@@ -143,7 +165,7 @@ export class GameState {
           ...parsed,
           upgrades: { ...base.upgrades, ...(parsed.upgrades || {}) },
           stock: { ...base.stock, ...(parsed.stock || {}) },
-          unlockedMeats: Array.isArray(parsed.unlockedMeats) && parsed.unlockedMeats.length ? parsed.unlockedMeats : ['pork_braised'],
+          unlockedMeats: Array.isArray(parsed.unlockedMeats) && parsed.unlockedMeats.length ? parsed.unlockedMeats : ['semur_klasik'],
           unlockedExtras: Array.isArray(parsed.unlockedExtras) ? parsed.unlockedExtras : []
         };
         this.hasSavedProgress = true;
@@ -158,7 +180,7 @@ export class GameState {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save));
       this.hasSavedProgress = true;
     } catch {
-      // Ignore storage quota errors
+      // ignore
     }
   }
 
@@ -166,33 +188,56 @@ export class GameState {
     localStorage.removeItem(SAVE_KEY);
     this.save = createInitialSave();
     this.hasSavedProgress = false;
-    this.startDay(true);
+    this.enterPrepPhase();
   }
 
-  startDay(resetToDayOne = false) {
-    if (resetToDayOne) {
-      this.save = createInitialSave();
-    }
+  // Phase 1 of every day: 15:00 - 17:00 WIB Shopping & Bumbu Preparation
+  enterPrepPhase() {
+    this.mode = 'prep';
+    this.dayStats = this._emptyDayStats();
+    this.prepTasks = { veggies: false, broth: false, chili: false };
+    this.persist();
+  }
+
+  isPrepAllDone() {
+    return this.prepTasks.veggies && this.prepTasks.broth && this.prepTasks.chili;
+  }
+
+  // Phase 2: Open Street Cart from 17:00 WIB -> 02:00 WIB!
+  openCartShift() {
     this.mode = 'playing';
     this.dayTime = 0;
     this.isRushHour = false;
     this.rushAnnounced = false;
-    this.weather = Math.random() < 0.28 && this.save.day >= 2 ? 'rain' : 'clear';
-    this.weatherTimer = 38 + Math.random() * 45;
-    this.dayStats = this._emptyDayStats();
+    this.weather = Math.random() < 0.32 ? 'rain' : 'clear';
+    this.weatherTimer = 34 + Math.random() * 44;
     this.customers = [];
-    this.spawnTimer = 0.8;
-    this.combo = 0;
-    this.prep = this._emptyPrep();
-    this.activeMeatId = this.save.unlockedMeats[0] || 'pork_braised';
-    this.warmer = {
-      fill: Math.min(100, 65 + this.save.upgrades.warmer * 10),
-      heat: 94,
-      stirAnim: 0
+    this.spawnTimer = 1.8;
+    this.assembly = this._emptyAssembly();
+    this.activeMeatId = this.save.unlockedMeats[0] || 'semur_klasik';
+
+    // Start flame on Sedang if LPG has gas, else Mati
+    this.griddle.flameLevel = this.save.lpgPercent > 0 ? 2 : 0;
+    this.griddle.temp = this.griddle.flameLevel > 0 ? 86 : 32;
+    this.griddle.bunTemp = this.griddle.temp - 4;
+
+    // Start with a fresh empty plate ready for player's first bulk batch!
+    this.batch = {
+      meatId: this.activeMeatId,
+      portions: 0,
+      chopProgress: 0,
+      chopCount: 0,
+      temp: this.griddle.temp,
+      seasonings: []
     };
+
+    // If rainy at start, default glass slightly cracked open; if clear, wide open
+    const startGlass = this.weather === 'rain' ? 0.32 : 1.0;
+    this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
+
     this.grill = {
-      readyBuns: Math.min(4, Math.max(1, this.save.stock.buns)),
-      maxBuns: 4,
+      readyBuns: Math.min(5, Math.max(1, this.save.stock.buns)),
+      maxBuns: 5,
       bakeTimer: 0
     };
     this.persist();
@@ -200,111 +245,76 @@ export class GameState {
 
   getClockText() {
     const progress = Math.min(1, this.dayTime / DAY_DURATION_SEC);
-    const totalHours = START_HOUR + progress * (END_HOUR - START_HOUR);
-    const h = Math.floor(totalHours);
-    const m = Math.floor((totalHours - h) * 60);
-    return `${String(h).padStart(2, '0')}:${String(Math.floor(m / 5) * 5).padStart(2, '0')}`;
+    const totalHours = START_HOUR + progress * TOTAL_SHIFT_HOURS; // 17.0 -> 26.0
+    const wrappedHour = Math.floor(totalHours) % 24;
+    const mins = Math.floor((totalHours - Math.floor(totalHours)) * 60);
+    const snappedMins = Math.floor(mins / 5) * 5;
+    return `${String(wrappedHour).padStart(2, '0')}.${String(snappedMins).padStart(2, '0')} WIB`;
   }
 
   getDayProgress() {
     return Math.min(1, this.dayTime / DAY_DURATION_SEC);
   }
 
-  hasLowStock() {
-    const s = this.save.stock;
-    return s.buns <= 4 || s.meat <= 5 || s.veggies <= 6 || s.spices <= 6 || s.wrappers <= 4;
+  getCurrentHour() {
+    return START_HOUR + this.getDayProgress() * TOTAL_SHIFT_HOURS;
   }
 
-  // Generate authentic Chinese street-food Roujiamo order
-  createOrder() {
-    const day = this.save.day;
-    const meats = this.save.unlockedMeats;
-    const meatId = meats[Math.floor(Math.random() * meats.length)];
-    const extraMeat = Math.random() < (day === 1 ? 0.25 : 0.38);
+  hasLowStock() {
+    const s = this.save.stock;
+    return s.buns <= 5 || s.meat <= 6 || s.wrappers <= 5 || (this.save.lpgPercent <= 20 && s.lpg === 0);
+  }
 
-    // Choose 1-3 veggies
-    const veggiePool = [...VEGGIE_TOPPINGS];
-    const veggieCount = day === 1 ? (1 + Math.floor(Math.random() * 2)) : (2 + Math.floor(Math.random() * 2));
-    const chosenVeggies = [];
-    for (let i = 0; i < veggieCount && veggiePool.length; i++) {
-      const idx = Math.floor(Math.random() * veggiePool.length);
-      chosenVeggies.push(veggiePool.splice(idx, 1)[0].id);
+  // Max portions per batch scales with Burner/Plate upgrade
+  getMaxBatchCapacity() {
+    return 10 + (this.save.upgrades.burner - 1) * 3;
+  }
+
+  getBatchAddSize() {
+    return 5 + (this.save.upgrades.burner - 1);
+  }
+
+  // Calculate current Roujiamo selling price based on what YOU cooked & mixed!
+  estimateCurrentPortionPrice(meatId, seasonings = [], extras = []) {
+    const meat = MEAT_BY_ID[meatId] || MEAT_TYPES[0];
+    let price = meat.basePrice;
+    // Richer bumbu/sayur mixed into your batch adds authentic flavor value (up to +Rp 6.000)
+    let spiceBonus = 0;
+    for (const id of seasonings) {
+      const ing = INGREDIENT_BY_ID[id];
+      if (ing && ing.flavorValue) spiceBonus += ing.flavorValue;
     }
-
-    // Optional explicit "tanpa ..." exclusion from remaining veggies for realism!
-    let excluded = null;
-    if (veggiePool.length && Math.random() < 0.55) {
-      // Pick common street food exclusions (bawang / ketumbar / cabai)
-      const pref = veggiePool.find((v) => v.id === 'garlic' || v.id === 'scallion' || v.id === 'cilantro');
-      excluded = (pref || veggiePool[0]).id;
-    }
-
-    // Choose 1-3 sauces/spices (always authentic lu shui or chili oil / cumin / mala / sesame)
-    const saucePool = [...SAUCE_SPICES];
-    const sauceCount = day === 1 ? (1 + Math.floor(Math.random() * 2)) : (2 + Math.floor(Math.random() * 2));
-    const chosenSauces = [];
-    // High chance of lu shui or chili oil
-    if (Math.random() < 0.72) {
-      const idx = saucePool.findIndex((s) => s.id === 'lushui');
-      if (idx >= 0) chosenSauces.push(saucePool.splice(idx, 1)[0].id);
-    }
-    while (chosenSauces.length < sauceCount && saucePool.length) {
-      const idx = Math.floor(Math.random() * saucePool.length);
-      chosenSauces.push(saucePool.splice(idx, 1)[0].id);
-    }
-
-    // Unlockable extra add-in (egg, tofu, cheese)
-    const chosenExtras = [];
-    if (this.save.unlockedExtras.length && this.save.stock.extras > 0 && Math.random() < 0.52) {
-      const exId = this.save.unlockedExtras[Math.floor(Math.random() * this.save.unlockedExtras.length)];
-      chosenExtras.push(exId);
-    }
-
-    const required = [...chosenVeggies, ...chosenSauces, ...chosenExtras];
-    const meatObj = MEAT_BY_ID[meatId];
-
-    // Calculate fair street-food price in Yuan (¥)
-    let price = meatObj.basePrice + (extraMeat ? 5 : 0);
-    for (const exId of chosenExtras) {
+    price += Math.min(6000, spiceBonus);
+    for (const exId of extras) {
       const ex = INGREDIENT_BY_ID[exId];
       if (ex && ex.priceBonus) price += ex.priceBonus;
     }
-
-    // Build concise natural Indonesian speech text
-    const parts = [];
-    parts.push(extraMeat ? `${meatObj.short} Ekstra` : meatObj.short);
-    const shortNames = required.map((id) => INGREDIENT_BY_ID[id]?.short || id);
-    const labelText = `${parts[0]} + ${shortNames.join(', ')}${excluded ? `, tanpa ${INGREDIENT_BY_ID[excluded].short.toLowerCase()}` : ''}`;
-
-    return {
-      meatId,
-      extraMeat,
-      required,
-      excluded,
-      price,
-      isQR: Math.random() < 0.62, // China street food loves QR Pay + Cash!
-      text: labelText
-    };
+    // Prep phase freshness bonus (+Rp 1.000)
+    if (this.isPrepAllDone()) price += 1000;
+    return price;
   }
 
+  // Spawn patient Indonesian street-food buyer (NO custom requests!)
   spawnCustomer() {
     if (this.customers.length >= 4) return;
     const style = CUSTOMER_STYLES[Math.floor(Math.random() * CUSTOMER_STYLES.length)];
-    const decorBonus = (this.save.upgrades.decor - 1) * 7;
-    const maxPatience = 54 + decorBonus + Math.random() * 14 - Math.min(10, (this.save.day - 1) * 1.6);
+    // Most buy 1 portion, some buy 2 or 3 for family/friends!
+    const roll = Math.random();
+    const qtyWanted = roll < 0.62 ? 1 : (roll < 0.90 ? 2 : 3);
+    const tmpl = CUSTOMER_GREETINGS[Math.floor(Math.random() * CUSTOMER_GREETINGS.length)];
 
-    const slotIndex = this.customers.length;
     this.customers.push({
       id: this.customerIdSeq++,
       style,
-      order: this.createOrder(),
-      patience: maxPatience,
-      maxPatience,
-      slotIndex,
-      visualX: 1.15, // slides in smoothly from right
+      qtyWanted,
+      qtyReceived: 0,
+      greeting: tmpl.replace('{n}', String(qtyWanted)),
+      isQRIS: Math.random() < 0.58,
+      waitTime: 0,
+      slotIndex: this.customers.length,
+      visualX: 1.15,
       bagBounce: 0,
-      bagFilled: false,
-      mood: 'happy', // happy | neutral | impatient | delighted | angry
+      mood: 'happy', // always patient! happy -> calm -> delighted
       leaving: false,
       leaveTimer: 0
     });
@@ -314,8 +324,47 @@ export class GameState {
     return this.customers.find((c) => !c.leaving) || null;
   }
 
+  // Cycle sliding glass: Tertutup (0) -> Buka Sedikit (0.32) -> Terbuka (1.0)
+  cycleGlassWindow() {
+    if (this.glass.userTarget >= 0.8) {
+      this.glass.userTarget = 0.32;
+    } else if (this.glass.userTarget >= 0.15) {
+      this.glass.userTarget = 0.0;
+    } else {
+      this.glass.userTarget = 1.0;
+    }
+    if (this.assembly.stage !== 'delivering') {
+      this.glass.target = this.glass.userTarget;
+    }
+    return this.glass.userTarget;
+  }
+
+  getGlassLabel() {
+    if (this.glass.userTarget <= 0.05) return 'Tertutup';
+    if (this.glass.userTarget <= 0.5) return 'Buka Sedikit';
+    return 'Terbuka';
+  }
+
+  setFlameLevel(lvl) {
+    const clamped = Math.max(0, Math.min(3, lvl));
+    if (clamped > 0 && this.save.lpgPercent <= 0) {
+      this.griddle.flameLevel = 0;
+      return false;
+    }
+    this.griddle.flameLevel = clamped;
+    return true;
+  }
+
+  swapLpgTank() {
+    if (this.save.stock.lpg <= 0) return false;
+    this.save.stock.lpg--;
+    this.save.lpgPercent = 100;
+    if (this.griddle.flameLevel === 0) this.griddle.flameLevel = 2;
+    this.persist();
+    return true;
+  }
+
   update(dt, callbacks = {}) {
-    // Animate pedestrians always for living night market atmosphere
     for (const ped of this.pedestrians) {
       ped.x += ped.dir * ped.speed * dt;
       if (ped.x > 1.15) ped.x = -0.15;
@@ -326,48 +375,90 @@ export class GameState {
       this.screenShake = Math.max(0, this.screenShake - dt * 18);
     }
 
+    // Smooth sliding glass animation (always updates cleanly)
+    this.glass.pos += (this.glass.target - this.glass.pos) * Math.min(1, dt * 8.5);
+
     if (this.mode !== 'playing') return;
 
     this.dayTime += dt;
     const progress = this.getDayProgress();
+    const hour = this.getCurrentHour();
 
-    // Rush hour between 19:00 and 21:30 (progress 0.30..0.72)
-    const nowRush = progress >= 0.30 && progress <= 0.72;
+    // Rush hour: 19:30 - 23:00 WIB
+    const nowRush = hour >= 19.5 && hour <= 23.0;
     if (nowRush && !this.rushAnnounced) {
       this.rushAnnounced = true;
       this.isRushHour = true;
-      callbacks.onToast?.('🔥 JAM RAMAI PASAR MALAM! Pelanggan berdatangan!');
+      callbacks.onToast?.('🔥 JAM RAMAI MALAM! Enak banget kalau cincangan sudah siap banyak!');
     } else if (!nowRush && this.isRushHour) {
       this.isRushHour = false;
-      callbacks.onToast?.('🌙 Malam makin larut, suasana mulai santai');
+      callbacks.onToast?.('🌙 Larut malam — bisa kecilkan api LPG biar hemat gas!');
     }
 
-    // Occasional night rain cycle
+    // Realistic weather transitions (clear <-> rain)
     this.weatherTimer -= dt;
     if (this.weatherTimer <= 0) {
-      this.weatherTimer = 42 + Math.random() * 48;
-      const nextWeather = this.weather === 'rain' ? 'clear' : (Math.random() < 0.45 ? 'rain' : 'clear');
+      this.weatherTimer = 38 + Math.random() * 44;
+      const nextWeather = this.weather === 'rain' ? 'clear' : (Math.random() < 0.52 ? 'rain' : 'clear');
       if (nextWeather !== this.weather) {
         this.weather = nextWeather;
         if (this.weather === 'rain') {
-          callbacks.onToast?.('🌧️ Hujan rintik turun! Pembeli suka Roujiamo hangat!');
+          callbacks.onToast?.('🌧️ Hujan turun! Geser kaca etalase (Tutup / Buka Sedikit) biar tidak kena bias!');
         } else {
-          callbacks.onToast?.('✨ Hujan reda, lampion pasar malam bersinar cerah');
+          callbacks.onToast?.('✨ Hujan reda, udara malam jadi sejuk');
         }
       }
     }
 
-    // Meat warmer heat decay (slower with warmer upgrade)
-    const heatDecay = Math.max(0.75, 2.35 - (this.save.upgrades.warmer - 1) * 0.42);
-    this.warmer.heat = Math.max(20, this.warmer.heat - heatDecay * dt);
-    if (this.warmer.stirAnim > 0) {
-      this.warmer.stirAnim = Math.max(0, this.warmer.stirAnim - dt * 2.5);
+    // ===== HOT ALUMINUM GRIDDLE TEMPERATURE & LPG GAS CONSUMPTION =====
+    const flame = FLAME_LEVELS[this.griddle.flameLevel] || FLAME_LEVELS[0];
+    const burnerLvl = this.save.upgrades.burner || 1;
+    const lpgLvl = this.save.upgrades.lpg_tank || 1;
+
+    // Rain spray penalty if glass window is left wide open during rain!
+    const rainBlowIn = this.weather === 'rain' && this.glass.pos > 0.48;
+    if (rainBlowIn) {
+      this.rainWarnCooldown -= dt;
+      if (this.rainWarnCooldown <= 0) {
+        this.rainWarnCooldown = 12;
+        callbacks.onToast?.('💦 Bias hujan masuk! Tutup atau buka sedikit kaca etalase!');
+      }
     }
 
-    // Bread grill auto-warming freshly toasted Baiji Mo from bun stock
+    if (this.griddle.flameLevel > 0 && this.save.lpgPercent > 0) {
+      const efficiency = Math.max(0.45, 1 - (lpgLvl - 1) * 0.16 - (burnerLvl - 1) * 0.05);
+      this.save.lpgPercent = Math.max(0, this.save.lpgPercent - flame.gasPerSec * efficiency * dt);
+
+      if (this.save.lpgPercent <= 0) {
+        this.griddle.flameLevel = 0;
+        callbacks.onToast?.('⚠️ GAS LPG HABIS! Ketuk tabung LPG hijau untuk ganti tabung!');
+      }
+    }
+
+    // Plate thermal dynamics: heats up when flame > target, cools down naturally when flame off/low!
+    const activeFlame = FLAME_LEVELS[this.griddle.flameLevel];
+    const effectiveTarget = activeFlame.targetTemp - (rainBlowIn ? 22 : 0);
+    const coolInsulation = Math.max(0.55, 1 - (burnerLvl - 1) * 0.12);
+
+    if (this.griddle.temp < effectiveTarget) {
+      const rate = (activeFlame.heatRate * (1 + (burnerLvl - 1) * 0.14)) * dt;
+      this.griddle.temp = Math.min(effectiveTarget, this.griddle.temp + rate);
+    } else {
+      const coolSpeed = (this.griddle.flameLevel === 0 ? 4.8 : 2.6) * coolInsulation + (rainBlowIn ? 5.5 : 0);
+      this.griddle.temp = Math.max(effectiveTarget, this.griddle.temp - coolSpeed * dt);
+    }
+
+    // Both the meat batch AND warming buns on the hot aluminum surface track the plate temp!
+    const foodFollow = dt * 0.42;
+    this.batch.temp += (this.griddle.temp - this.batch.temp) * Math.min(1, foodFollow);
+    this.griddle.bunTemp += (this.griddle.temp - 4 - this.griddle.bunTemp) * Math.min(1, foodFollow * 0.9);
+
+    // Warm Baiji Mo buns replenish onto the right side of the hot aluminum plate
     if (this.grill.readyBuns < this.grill.maxBuns && this.save.stock.buns > this.grill.readyBuns) {
-      const bakeDuration = Math.max(1.4, 3.6 - (this.save.upgrades.grill - 1) * 0.65);
-      this.grill.bakeTimer += dt;
+      // Bakes faster when griddle is hot, very slow if flame is off!
+      const heatFactor = this.griddle.temp >= 65 ? 1.0 : (this.griddle.temp >= 45 ? 0.5 : 0.18);
+      const bakeDuration = Math.max(1.3, 3.2 - (burnerLvl - 1) * 0.45);
+      this.grill.bakeTimer += dt * heatFactor;
       if (this.grill.bakeTimer >= bakeDuration) {
         this.grill.bakeTimer = 0;
         this.grill.readyBuns++;
@@ -376,19 +467,19 @@ export class GameState {
       this.grill.bakeTimer = 0;
     }
 
-    // Customer spawning (stops near closing 95%)
+    // Spawn patient customers until 01:40 WIB (progress ~0.96)
     const activeCustomers = this.customers.filter((c) => !c.leaving);
-    if (progress < 0.94 && activeCustomers.length < 4) {
+    if (progress < 0.96 && activeCustomers.length < 4) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnCustomer();
-        const decorSpeed = Math.max(0.72, 1 - (this.save.upgrades.decor - 1) * 0.08);
-        const baseInterval = this.isRushHour ? 6.5 : 10.5;
-        this.spawnTimer = (baseInterval + Math.random() * 4.5) * decorSpeed;
+        const decorSpeed = Math.max(0.70, 1 - (this.save.upgrades.decor - 1) * 0.08);
+        const baseInterval = this.isRushHour ? 6.2 : (hour >= 23.5 ? 12.5 : 9.5);
+        this.spawnTimer = (baseInterval + Math.random() * 4.0) * decorSpeed;
       }
     }
 
-    // Update customer queue positions & patience
+    // Update customer queue positions (PATIENT WAIT — never rage-quit!)
     let queuePos = 0;
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const c = this.customers[i];
@@ -403,158 +494,108 @@ export class GameState {
         continue;
       }
 
-      // Target horizontal position: front customer centered at 0.34, others queued to the right
-      const targetX = queuePos === 0 ? 0.33 : 0.60 + (queuePos - 1) * 0.165;
+      const targetX = queuePos === 0 ? 0.34 : 0.61 + (queuePos - 1) * 0.155;
       c.slotIndex = queuePos;
       c.visualX += (targetX - c.visualX) * Math.min(1, dt * 6.5);
-
-      // Front customer loses patience faster than those further back
-      const drainRate = queuePos === 0 ? 1.0 : 0.25;
-      c.patience -= drainRate * dt;
-      const ratio = c.patience / c.maxPatience;
-      if (ratio > 0.55) c.mood = 'happy';
-      else if (ratio > 0.25) c.mood = 'neutral';
-      else c.mood = 'impatient';
-
-      if (c.patience <= 0) {
-        c.leaving = true;
-        c.mood = 'angry';
-        this.combo = 0;
-        this.dayStats.missed++;
-        this.save.rating = Math.max(1.5, Number((this.save.rating - 0.12).toFixed(2)));
-        callbacks.onCustomerLeftAngry?.(c);
+      if (queuePos === 0) {
+        c.waitTime += dt;
+        c.mood = c.waitTime < 35 ? 'happy' : 'calm';
       }
       queuePos++;
     }
 
-    // Delivery animation progress
-    if (this.prep.bunStage === 'delivering') {
-      this.prep.deliverAnim += dt * 1.85;
-      if (this.prep.deliverAnim >= 1) {
-        this._finishDelivery(callbacks);
+    // Handover animation with automatic sliding glass open -> deliver -> close!
+    if (this.assembly.stage === 'delivering') {
+      this.assembly.deliverAnim += dt * 1.48;
+      if (this.assembly.deliverAnim >= 0.72 && this.glass.autoReturn) {
+        // Close glass back smoothly after hand retracts from plastic bag!
+        this.glass.target = this.glass.userTarget;
+        this.glass.autoReturn = false;
+        callbacks.onGlassAutoClose?.();
+      }
+      if (this.assembly.deliverAnim >= 1) {
+        this._finishPortionHandover(callbacks);
       }
     }
 
-    // End of shift when clock reaches 23:30 and queue clears (or past 108% overtime)
-    if ((progress >= 1 && this.customers.filter((c) => !c.leaving).length === 0) || this.dayTime >= DAY_DURATION_SEC + 18) {
+    // End of shift at 02:00 WIB once queue is clear (or shortly after closing)
+    if ((progress >= 1 && this.customers.filter((c) => !c.leaving).length === 0) || this.dayTime >= DAY_DURATION_SEC + 20) {
       this.mode = 'eod';
       this.persist();
       callbacks.onDayEnd?.();
     }
   }
 
-  // Evaluate completed Roujiamo against front customer's order!
-  _finishDelivery(callbacks) {
-    const customer = this.customers.find((c) => c.id === this.prep.deliverTargetCustomerId) || this.getFrontCustomer();
+  _finishPortionHandover(callbacks) {
+    const customer = this.customers.find((c) => c.id === this.assembly.deliverTargetCustomerId) || this.getFrontCustomer();
     if (!customer) {
-      this.prep = this._emptyPrep();
+      this.assembly = this._emptyAssembly();
       return;
     }
 
-    const order = customer.order;
-    const p = this.prep;
-    let score = 100;
-    const notes = [];
+    const a = this.assembly;
+    const basePrice = this.estimateCurrentPortionPrice(a.meatId, a.seasonings, a.extras);
 
-    // 1. Meat match
-    if (p.stuffedMeatId !== order.meatId) {
-      score -= 34;
-      notes.push('Salah daging');
-    }
+    // Quality evaluation: hot aluminum plate temperature & well-chopped batch!
+    const isPipingHot = a.serveTemp >= 72;
+    const isWarm = a.serveTemp >= 50;
+    const isWellChopped = a.chopQuality >= 70;
 
-    // 2. Extra meat request
-    if (order.extraMeat && p.stuffedPortions < 2) {
-      score -= 16;
-      notes.push('Kurang daging');
-    }
-
-    // 3. Chop fineness
-    if (p.stuffedChop < 65) {
-      score -= 16;
-      notes.push('Kurang halus');
-    }
-
-    // 4. Meat temperature (especially valued on rainy nights!)
-    if (p.stuffedHeat < 50) {
-      score -= 14;
-      notes.push('Agak dingin');
-    }
-
-    // 5. Required ingredients
-    const haveSet = new Set(p.ingredients);
-    let missingCount = 0;
-    for (const req of order.required) {
-      if (!haveSet.has(req)) missingCount++;
-    }
-    if (missingCount > 0) {
-      score -= missingCount * 16;
-      notes.push(`Kurang ${missingCount} bumbu`);
-    }
-
-    // 6. Explicit exclusion ("tanpa ...")
-    if (order.excluded && haveSet.has(order.excluded)) {
-      score -= 22;
-      notes.push(`Minta tanpa ${INGREDIENT_BY_ID[order.excluded].short}`);
-    }
-
-    score = Math.max(20, Math.min(100, score));
-
-    const patienceRatio = Math.max(0, customer.patience / customer.maxPatience);
-    const isPerfect = score >= 94;
-    const isGood = score >= 74;
-
-    // Revenue & tips
-    const basePay = Math.round(order.price * (score >= 70 ? 1 : 0.65));
+    let pay = basePrice;
     let tip = 0;
-    if (isPerfect) {
-      this.combo++;
-      tip = 3 + Math.round(patienceRatio * 4) + (this.save.upgrades.grill - 1) + Math.min(4, this.combo - 1);
-      if (this.weather === 'rain' && p.stuffedHeat >= 75) tip += 2; // Rainy warm bonus!
-      this.dayStats.perfect++;
-    } else if (isGood) {
-      this.combo = Math.max(0, this.combo);
-      tip = 1 + Math.round(patienceRatio * 2);
+    let remark = 'Mantap banget, Bang!';
+
+    if (isPipingHot && isWellChopped) {
+      tip = 2000 + (a.seasonings.length >= 3 ? 2000 : 0) + (this.weather === 'rain' ? 2000 : 0);
+      remark = this.weather === 'rain' ? 'Hujan-hujan makan panas, nikmat!' : 'Panas & bumbunya meresap!';
+    } else if (isWarm) {
+      tip = 1000;
+      remark = isWellChopped ? 'Enak, hangat pas!' : 'Dagingnya agak kasar, tapi enak';
     } else {
-      this.combo = 0;
+      pay = Math.round(basePrice * 0.85);
       tip = 0;
+      remark = 'Agak dingin nih, nyalain apinya Bang!';
     }
 
-    const totalEarned = basePay + tip;
-    this.save.money += totalEarned;
-    this.save.totalServed++;
-    this.dayStats.served++;
-    this.dayStats.sales += basePay;
+    const total = pay + tip;
+    this.save.money += total;
+    this.dayStats.portionsSold++;
+    this.dayStats.sales += pay;
     this.dayStats.tips += tip;
 
-    const orderStars = isPerfect ? 5.0 : isGood ? 4.3 : score >= 50 ? 3.2 : 2.2;
-    this.dayStats.ratingSum += orderStars;
+    const stars = isPipingHot && isWellChopped ? 5.0 : (isWarm ? 4.4 : 3.4);
+    this.dayStats.ratingSum += stars;
     this.dayStats.ratingCount++;
-    this.save.rating = Number(Math.max(1.5, Math.min(5.0, this.save.rating * 0.88 + orderStars * 0.12)).toFixed(2));
+    this.save.rating = Number(Math.max(2.0, Math.min(5.0, this.save.rating * 0.88 + stars * 0.12)).toFixed(2));
 
-    customer.bagFilled = true;
+    customer.qtyReceived++;
     customer.bagBounce = 1.0;
-    customer.mood = isPerfect ? 'delighted' : isGood ? 'happy' : 'impatient';
-    customer.leaving = true;
-    customer.leaveTimer = 0;
 
-    this.prep = this._emptyPrep();
+    const finishedAll = customer.qtyReceived >= customer.qtyWanted;
+    if (finishedAll) {
+      customer.mood = isPipingHot ? 'delighted' : 'happy';
+      customer.leaving = true;
+      customer.leaveTimer = 0;
+      this.save.totalServed++;
+      this.dayStats.served++;
+    }
+
+    this.assembly = this._emptyAssembly();
     this.persist();
 
-    callbacks.onOrderComplete?.({
+    callbacks.onHandoverComplete?.({
       customer,
-      order,
-      score,
-      isPerfect,
-      isGood,
-      basePay,
+      finishedAll,
+      pay,
       tip,
-      totalEarned,
-      notes,
-      combo: this.combo
+      total,
+      isPipingHot,
+      remark,
+      isQRIS: customer.isQRIS
     });
   }
 
-  // Shop Actions
+  // Shop Actions (Rupiah)
   buyStock(stockId) {
     const item = STOCK_ITEMS.find((s) => s.id === stockId);
     if (!item) return false;
@@ -572,7 +613,8 @@ export class GameState {
     let bought = 0;
     for (const item of STOCK_ITEMS) {
       if (item.id === 'extras' && this.save.unlockedExtras.length === 0) continue;
-      if ((this.save.stock[item.id] || 0) < item.max * 0.72 && this.save.money >= item.packCost) {
+      const threshold = item.id === 'lpg' ? 2 : item.max * 0.65;
+      if ((this.save.stock[item.id] || 0) < threshold && this.save.money >= item.packCost) {
         if (this.buyStock(item.id)) bought++;
       }
     }
