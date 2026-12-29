@@ -425,6 +425,117 @@ button {
 .gold-text { color: var(--gold); }
 .green-text { color: var(--green); }
 .red-text { color: var(--red-soft); }
+.dana-text { color: #38bdf8; }
+
+.hud-hunger {
+  cursor: pointer;
+  color: #fde68a;
+  border-color: rgba(253, 224, 71, 0.35);
+}
+
+.hud-hunger.low {
+  background: rgba(153, 27, 27, 0.88);
+  border-color: #fca5a5;
+  color: #fff;
+}
+
+.hud-money {
+  cursor: pointer;
+}
+
+.btn-link-muted {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Wallet & Mutasi DANA Modal */
+.wallet-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+
+.wallet-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wallet-box span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.wallet-box strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cash-box {
+  background: rgba(22, 101, 52, 0.28);
+  border: 1px solid rgba(105, 224, 131, 0.42);
+  color: var(--green);
+}
+
+.dana-box {
+  background: rgba(2, 100, 200, 0.28);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: #7dd3fc;
+}
+
+.wallet-actions-row {
+  padding: 0 14px 10px;
+}
+
+.mutasi-title {
+  padding: 0 14px 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gold-soft);
+}
+
+.tx-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+}
+
+.tx-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tx-time {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.veh-preview-img {
+  width: 64px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 3px;
+}
 
 /* Shop Tabs */
 .shop-tabs {

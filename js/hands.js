@@ -1,7 +1,7 @@
 // First-Person POV Two-Hands Animator & Renderer
 // Features Signature Indonesian Roujiamo DUAL CLEAVERS (Dua Pisau Cincang Kembar Kiri-Kanan!)
 
-import { textures } from './textures.js';
+import { sprites } from './sprites.js';
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -556,9 +556,11 @@ export class FirstPersonHands {
   _drawHeldWrappedBun(ctx, s) {
     ctx.save();
     ctx.translate(-6 * s, -40 * s);
-    if (textures.bunWhole && textures.wrapperSprite) {
-      ctx.drawImage(textures.bunWhole, -34 * s, -36 * s, 68 * s, 54 * s);
-      ctx.drawImage(textures.wrapperSprite, -35 * s, -16 * s, 70 * s, 74 * s);
+    const bunImg = sprites.get('bunWhole');
+    const wrapImg = sprites.get('wrapper');
+    if (bunImg && wrapImg) {
+      ctx.drawImage(bunImg, -34 * s, -36 * s, 68 * s, 54 * s);
+      ctx.drawImage(wrapImg, -35 * s, -16 * s, 70 * s, 74 * s);
     }
     ctx.restore();
   }

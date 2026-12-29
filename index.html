@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo Kaki Lima Indonesia</title>
+  <title>Roujiamo Kaki Lima Indonesia v4</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -25,16 +25,16 @@
           <span id="hud-clock-text">15.00</span>
           <span id="hud-weather-icon">☀️</span>
         </div>
-        <div class="hud-pill hud-rating">
-          <span>★</span><span id="hud-rating-text">4.8</span>
-        </div>
+        <button id="btn-eat" class="hud-pill hud-hunger" title="Makan / Stamina">
+          🍽️<span id="hud-hunger-text">88%</span>
+        </button>
       </div>
       <div class="hud-right">
-        <div class="hud-pill hud-money">
-          <span id="hud-money-text">Rp 240.000</span>
-        </div>
-        <button id="btn-shop" class="hud-icon-btn" title="Belanja & Upgrade" aria-label="Belanja">🛒<span id="shop-badge" class="badge hidden">!</span></button>
-        <button id="btn-close-early" class="hud-icon-btn" title="Tutup Gerobak Awal" aria-label="Tutup Awal">🚪</button>
+        <button id="btn-wallet" class="hud-pill hud-money" title="Tunai & Saldo DANA">
+          <span id="hud-money-text">Rp 255.000</span>
+        </button>
+        <button id="btn-shop" class="hud-icon-btn" title="Belanja, SPBU & Upgrade" aria-label="Belanja">🛒<span id="shop-badge" class="badge hidden">!</span></button>
+        <button id="btn-close-early" class="hud-icon-btn" title="Tutup Awal" aria-label="Tutup Awal">🚪</button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>
@@ -42,34 +42,35 @@
 
     <div id="event-toast" class="event-toast hidden"></div>
 
-    <!-- Clean Start Overlay -->
+    <!-- Start Overlay (Includes Link to Preserved v3!) -->
     <section id="start-overlay" class="overlay">
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">ROUJIAMO KAKI LIMA</span>
+          <span class="signboard-cn">ROUJIAMO KAKI LIMA v4</span>
           <span class="mini-lantern">🏮</span>
         </div>
         <h1 class="game-title">ROUJIAMO<br/><span>Indonesia Street Food</span></h1>
         <p class="game-subtitle">
-          Jualan gerobak <strong>15.00 – 01.00 WIB</strong>.<br/>
-          Cincang banyak daging &amp; telur pakai <strong>dua pisau</strong> di meja seng panas LPG, layani pembeli langsung &amp; <strong>Gojek / Grab / ShopeeFood</strong>!
+          Jualan gerobak wide-angle <strong>15.00 – 01.00 WIB</strong>.<br/>
+          Cincang daging &amp; telur <strong>2 pisau</strong>, pembayaran <strong>QRIS DANA</strong> total di akhir, atur listrik gerobak &amp; kontrakan, hingga beli <strong>Yamaha RX-King</strong>!
         </p>
 
         <div class="title-actions">
-          <button id="btn-start-play" class="btn-primary">🔥 Buka Persiapan Jualan</button>
+          <button id="btn-start-play" class="btn-primary">🔥 Mulai Persiapan &amp; Jualan</button>
           <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjut Hari <span id="continue-day">1</span> • <span id="continue-money">Rp 0</span></button>
+          <a href="./v3/" class="btn-link-muted">🕰️ Mainkan Versi Lama (v3)</a>
         </div>
       </div>
     </section>
 
-    <!-- Pre-Shift Shopping & Bumbu Preparation Phase (13.30 - 15.00 WIB) -->
+    <!-- Pre-Shift Shopping, Vehicle/SPBU, Electricity & Bumbu Prep (13.30 - 15.00 WIB) -->
     <section id="prep-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2>🌅 Belanja &amp; Siapkan Bumbu — Hari <span id="prep-day">1</span></h2>
-            <p class="modal-sub">13.30 – 15.00 WIB • Kas: <strong class="gold-text"><span id="prep-money">Rp 240.000</span></strong></p>
+            <h2>🌅 Persiapan — Hari <span id="prep-day">1</span></h2>
+            <p class="modal-sub">💵 <strong class="green-text" id="prep-cash">Rp 0</strong> • 💙 DANA <strong class="dana-text" id="prep-dana">Rp 0</strong></p>
           </div>
           <span class="prep-badge" id="prep-status-badge">0/3</span>
         </div>
@@ -84,9 +85,10 @@
         </div>
 
         <div class="shop-tabs">
-          <button class="prep-tab-btn active" data-tab="restock">📦 Bahan &amp; LPG</button>
+          <button class="prep-tab-btn active" data-tab="restock">📦 Bahan</button>
+          <button class="prep-tab-btn" data-tab="motor">🏍️ Motor/Lokasi</button>
+          <button class="prep-tab-btn" data-tab="living">⚡ Listrik/Makan</button>
           <button class="prep-tab-btn" data-tab="upgrades">🔧 Upgrade</button>
-          <button class="prep-tab-btn" data-tab="menu">🥩 Menu</button>
         </div>
 
         <div id="prep-shop-content" class="shop-content"></div>
@@ -103,16 +105,17 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2>🛒 Stok, LPG &amp; Upgrade</h2>
-            <p class="modal-sub">Kas: <strong class="gold-text"><span id="shop-money">Rp 0</span></strong> • Hari <span id="shop-day">1</span></p>
+            <h2>🛒 Pasar, SPBU &amp; Upgrade</h2>
+            <p class="modal-sub">💵 <strong class="green-text" id="shop-cash">Rp 0</strong> • 💙 DANA <strong class="dana-text" id="shop-dana">Rp 0</strong></p>
           </div>
           <button id="btn-close-shop" class="btn-close" aria-label="Tutup">✕</button>
         </div>
 
         <div class="shop-tabs">
-          <button class="tab-btn active" data-tab="restock">📦 Bahan &amp; LPG</button>
+          <button class="tab-btn active" data-tab="restock">📦 Bahan</button>
+          <button class="tab-btn" data-tab="motor">🏍️ Motor/SPBU</button>
+          <button class="tab-btn" data-tab="living">⚡ Token/Makan</button>
           <button class="tab-btn" data-tab="upgrades">🔧 Upgrade</button>
-          <button class="tab-btn" data-tab="menu">🥩 Menu</button>
         </div>
 
         <div id="shop-content" class="shop-content"></div>
@@ -121,6 +124,48 @@
           <button id="btn-restock-all" class="btn-accent">⚡ Restock Cepat</button>
           <button id="btn-resume-from-shop" class="btn-primary">Lanjut</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Quick Eat Modal (Tombol Makan di Sela Jualan) -->
+    <section id="eat-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>🍽️ Makan &amp; Stamina</h2>
+            <p class="modal-sub">Kenyang: <strong class="gold-text" id="eat-hunger-val">88%</strong></p>
+          </div>
+          <button id="btn-close-eat" class="btn-close" aria-label="Tutup">✕</button>
+        </div>
+        <div id="eat-content" class="shop-content"></div>
+      </div>
+    </section>
+
+    <!-- Dual Wallet & DANA QRIS Mutasi Modal -->
+    <section id="wallet-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>💙 Dompet DANA &amp; Laci Tunai</h2>
+            <p class="modal-sub">QRIS &amp; Ojol otomatis masuk ke Saldo DANA</p>
+          </div>
+          <button id="btn-close-wallet" class="btn-close" aria-label="Tutup">✕</button>
+        </div>
+        <div class="wallet-cards">
+          <div class="wallet-box cash-box">
+            <span>💵 Uang Tunai (Laci)</span>
+            <strong id="wallet-cash">Rp 0</strong>
+          </div>
+          <div class="wallet-box dana-box">
+            <span>💙 Saldo DANA (QRIS)</span>
+            <strong id="wallet-dana">Rp 0</strong>
+          </div>
+        </div>
+        <div class="wallet-actions-row">
+          <button id="btn-withdraw-dana" class="btn-secondary">💸 Tarik Semua Saldo DANA → Tunai</button>
+        </div>
+        <div class="mutasi-title">Mutasi Hari Ini</div>
+        <div id="wallet-tx-list" class="shop-content"></div>
       </div>
     </section>
 
@@ -133,7 +178,7 @@
         </div>
         <div class="eod-stats">
           <p style="font-size:13px; color:var(--muted); text-align:center; line-height:1.45;">
-            Kamu bisa langsung melihat laporan laba hari ini lalu lanjut ke hari berikutnya.
+            Tutup lebih awal membantu hemat listrik gerobak &amp; gas LPG.
           </p>
         </div>
         <div class="eod-actions">
@@ -143,7 +188,7 @@
       </div>
     </section>
 
-    <!-- End of Day Profit Report Modal (NO TIPS!) -->
+    <!-- End of Day Profit Report Modal (Full Itemized Living + Electricity + DANA vs Tunai) -->
     <section id="eod-modal" class="overlay hidden">
       <div class="modal-sheet eod-sheet">
         <div class="eod-banner">
@@ -152,15 +197,16 @@
         </div>
 
         <div class="eod-stats">
-          <div class="eod-row"><span>Total Pembeli</span><strong id="eod-served">0 orang</strong></div>
-          <div class="eod-row"><span>Orderan Online (Ojol)</span><strong id="eod-ojol">0 driver</strong></div>
-          <div class="eod-row"><span>Terjual</span><strong id="eod-portions">0 porsi</strong></div>
-          <div class="eod-row"><span>Rating</span><strong id="eod-rating" class="gold-text">★ 5.0</strong></div>
+          <div class="eod-row"><span>Pembeli / Ojol</span><strong><span id="eod-served">0</span> (<span id="eod-ojol">0</span> Ojol)</strong></div>
+          <div class="eod-row"><span>Terjual • Rating</span><strong><span id="eod-portions">0p</span> • <span id="eod-rating" class="gold-text">★ 5.0</span></strong></div>
           <hr class="eod-divider" />
-          <div class="eod-row"><span>Penjualan</span><strong class="green-text">+<span id="eod-sales">Rp 0</span></strong></div>
-          <div class="eod-row"><span>Belanja, LPG &amp; Upgrade</span><strong class="red-text">-<span id="eod-expenses">Rp 0</span></strong></div>
+          <div class="eod-row"><span>💵 Penjualan Tunai</span><strong class="green-text">+<span id="eod-cash-sales">Rp 0</span></strong></div>
+          <div class="eod-row"><span>💙 Penjualan QRIS DANA</span><strong class="dana-text">+<span id="eod-dana-sales">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Belanja, LPG, Bensin &amp; Upgrade</span><strong class="red-text">-<span id="eod-shop-exp">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Konsumsi Makan &amp; Biaya Hidup</span><strong class="red-text">-<span id="eod-living-exp">Rp 0</span></strong></div>
+          <div class="eod-row"><span>Listrik Gerobak &amp; Lapak/Ongkos</span><strong class="red-text">-<span id="eod-elec-exp">Rp 0</span></strong></div>
           <div class="eod-row eod-total"><span>Laba Bersih</span><strong id="eod-profit">Rp 0</strong></div>
-          <div class="eod-row"><span>Saldo Kas</span><strong class="gold-text"><span id="eod-balance">Rp 0</span></strong></div>
+          <div class="eod-row"><span>💵 Tunai • 💙 DANA</span><strong><span id="eod-cash-bal" class="green-text">Rp 0</span> • <span id="eod-dana-bal" class="dana-text">Rp 0</span></strong></div>
         </div>
 
         <div class="eod-actions">
@@ -169,19 +215,19 @@
       </div>
     </section>
 
-    <!-- Concise Guide Modal -->
+    <!-- Guide Modal -->
     <section id="help-modal" class="overlay hidden">
       <div class="modal-sheet help-sheet">
         <div class="modal-header">
-          <h2>📖 Cara Main</h2>
+          <h2>📖 Panduan v4</h2>
           <button id="btn-close-help" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>Cincang Banyak (2 Pisau):</strong> Ketuk <strong>+Daging</strong>, tambah <strong>Telur</strong> &amp; bumbu lokal, lalu ketuk tumpukan daging berulang hingga halus.</li>
-            <li><strong>Kemas &amp; Serahkan:</strong> Ambil <strong>Roti</strong> → belah → ketuk roti untuk isi dari stok cincangan → ketuk <strong>Bungkus</strong> → serahkan ke kantong plastik pembeli / driver <strong>Gojek, Grab, ShopeeFood</strong>.</li>
-            <li><strong>Api LPG &amp; Kaca Hujan:</strong> Atur api (Mati/Kecil/Sedang/Besar) untuk hemat LPG &amp; atur panas meja seng. Geser <strong>Kaca</strong> saat hujan (otomatis buka-tutup saat serah terima).</li>
-            <li><strong>Jam 15.00 – 01.00 WIB:</strong> Lewat jam 01.00 selesaikan sisa antrean, atau ketuk <strong>🚪</strong> untuk tutup lebih awal.</li>
+            <li><strong>Cincang Banyak (2 Pisau):</strong> Ketuk <strong>+Daging</strong>, tambah <strong>Telur</strong> &amp; bumbu lokal, ketuk botol minyak untuk ekstra desis, lalu cincang pakai 2 pisau hingga halus.</li>
+            <li><strong>Pembayaran Total &amp; QRIS DANA:</strong> Pembeli 2–4 porsi membayar <strong>sekaligus saat porsi terakhir masuk kantong</strong>. Pembeli QRIS &amp; Ojol otomatis masuk ke <strong>Saldo DANA</strong> (ketuk stand QRIS atau saldo untuk lihat mutasi &amp; tarik tunai).</li>
+            <li><strong>Listrik Gerobak &amp; Kontrakan:</strong> Ketuk <strong>💡 ON/OFF</strong> di tiang kiri gerobak (matikan sore hari biar hemat listrik, nyalakan saat gelap!). Isi Token kWh kontrakan &amp; jaga rasa kenyang lewat tombol <strong>🍽️ Makan</strong>.</li>
+            <li><strong>Yamaha RX-King &amp; Bensin:</strong> Beli <strong>RX-King</strong> di tab Motor untuk diskon pasar induk 15%, gratis ongkos pasar, dan buka lokasi <em>Kampus</em> &amp; <em>Alun-Alun</em>!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>

@@ -487,6 +487,82 @@ class SoundEngine {
       osc.stop(now + i * 0.07 + 0.26);
     });
   }
+
+  // Distinctive crisp DANA QRIS payment received chime!
+  playDanaQris() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    [987.77, 1318.51, 1567.98].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.075);
+      g.gain.setValueAtTime(0.001, now + i * 0.075);
+      g.gain.linearRampToValueAtTime(0.20, now + i * 0.075 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.075 + 0.24);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now + i * 0.075);
+      osc.stop(now + i * 0.075 + 0.26);
+    });
+  }
+
+  // Cart light switch crisp click ("CETEK!")
+  playSwitchClick() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.022);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.03);
+  }
+
+  // Quick meal / drink refreshment sound
+  playEatMeal() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.14, 0.28].forEach((offset) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1800;
+      bp.Q.value = 1.8;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + offset);
+      g.gain.linearRampToValueAtTime(0.18, now + offset + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(now + offset, Math.random() * 0.5, 0.1);
+    });
+  }
+
+  // Indonesian prepaid meter low-kWh beep ("TIT-TIT!")
+  playTokenBeep() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    [0, 0.18].forEach((offset) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(2850, now + offset);
+      g.gain.setValueAtTime(0.08, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.09);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.1);
+    });
+  }
 }
 
 export const sound = new SoundEngine();
