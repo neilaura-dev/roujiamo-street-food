@@ -1,4 +1,4 @@
-const CACHE_NAME = 'roujiamo-sim-v9';
+const CACHE_NAME = 'roujiamo-sim-v10';
 const ASSETS = [
   './',
   './index.html',

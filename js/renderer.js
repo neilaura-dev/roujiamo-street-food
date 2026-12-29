@@ -9,7 +9,6 @@ import {
   VEGGIE_TOPPINGS,
   SAUCE_SPICES,
   EXTRA_ADDINS,
-  DISPLAY_ITEMS,
   INGREDIENT_BY_ID,
   FLAME_LEVELS
 } from './config.js';
@@ -112,19 +111,16 @@ export class GameRenderer {
       h: Math.round(plateH * 0.34)
     };
 
-    // TOP DISPLAY WARMING RACK STRIP ON HOT ALUMINUM PLATE (Kuotie, Martabak, Sosis Bakar, Es Teh!)
-    const dispGap = 3;
-    const dispH = Math.max(28, Math.min(44, Math.round(plateH * 0.16)));
-    const dispW = (plateW - 10 - dispGap * 3) / 4;
-    const displaySlots = DISPLAY_ITEMS.map((item, idx) => ({
-      ...item,
-      x: plateX + 5 + idx * (dispW + dispGap),
+    // TOP WARM DISPLAY RACK FOR READY-TO-SERVE PACKED ROUJIAMO (Pajang Roujiamo yang kita jual sendiri!)
+    const dispH = Math.max(30, Math.min(44, Math.round(plateH * 0.165)));
+    const displayRack = {
+      x: plateX + 5,
       y: plateY + 5,
-      w: dispW,
+      w: plateW - 10,
       h: dispH,
-      cx: plateX + 5 + idx * (dispW + dispGap) + dispW / 2,
+      cx: plateX + plateW / 2,
       cy: plateY + 5 + dispH / 2
-    }));
+    };
 
     const mainTop = plateY + dispH + 8;
     const mainH = plateY + plateH - mainTop - 3;
@@ -229,7 +225,7 @@ export class GameRenderer {
     this.layout = {
       w, h, pad, sideRailW, streetTop, streetH, eaveY, counterTop, trayZoneH, workTop, workH,
       trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
-      displaySlots, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
+      displayRack, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
       stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone
     };
     return this.layout;
@@ -923,19 +919,10 @@ export class GameRenderer {
 
   _drawMinimalBuyerBadge(ctx, L, customer) {
     const { w, streetH, eaveY } = L;
-    const remDisp = [];
-    if (customer.displayWanted) {
-      for (const item of DISPLAY_ITEMS) {
-        const want = customer.displayWanted[item.id] || 0;
-        const got = customer.displayReceived?.[item.id] || 0;
-        if (want > got) remDisp.push(`${item.icon}${want - got}`);
-      }
-    }
-    const hasDisp = remDisp.length > 0;
-    const bw = customer.isOjol ? 124 : 118;
-    const bh = hasDisp ? 52 : 40;
+    const bw = customer.isOjol ? 118 : 112;
+    const bh = 40;
     const bx = Math.min(w - bw - 14, Math.max(w * 0.44, customer.visualX * w + 24));
-    const by = Math.max(eaveY + 12, streetH * 0.39);
+    const by = Math.max(eaveY + 14, streetH * 0.43);
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
@@ -961,15 +948,8 @@ export class GameRenderer {
       ctx.fillText(customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 8, by + 6);
     }
 
-    ctx.fillStyle = '#1e293b'; ctx.font = '800 10.5px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const roujTxt = customer.qtyWanted > 0 ? `🫓 ${customer.qtyReceived}/${customer.qtyWanted} Roujiamo` : '⚡ Beli Display Cepat';
-    ctx.fillText(roujTxt, bx + bw / 2, by + 28);
-
-    if (hasDisp) {
-      ctx.fillStyle = '#b45309';
-      ctx.font = '800 10px -apple-system, sans-serif';
-      ctx.fillText(remDisp.join('  '), bx + bw / 2, by + 42);
-    }
+    ctx.fillStyle = '#1e293b'; ctx.font = '800 11px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`${customer.qtyReceived} / ${customer.qtyWanted} porsi`, bx + bw / 2, by + 29);
     ctx.restore();
   }
 
@@ -1208,9 +1188,9 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== HOT ALUMINUM TABLE WITH DISPLAY FOOD RACK + REAL PHOTO FOOD SPRITES ====================
+  // ==================== HOT ALUMINUM TABLE WITH ROUJIAMO DISPLAY RACK + REAL PHOTO FOOD SPRITES ====================
   _drawHotAluminumTable(ctx, L, state, hands) {
-    const { plate, displaySlots, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper } = L;
+    const { plate, displayRack, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper } = L;
     const temp = state.griddle.temp;
     const heatRatio = Math.max(0, Math.min(1, (temp - 28) / 100));
 
@@ -1250,7 +1230,7 @@ export class GameRenderer {
     ctx.fillStyle = '#ffffff'; ctx.font = '800 8.8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(`${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 8.2);
 
-    this._drawDisplayWarmingRack(ctx, displaySlots, state);
+    this._drawRoujiamoDisplayRack(ctx, displayRack, state);
     this._drawBulkMeatBatch(ctx, meatZone, state, hands);
     this._drawPlateBtn(ctx, addBeefBtn, `+Sapi (${state.save.stock.beef})`, state.batch.portions === 0 && state.save.stock.beef > 0);
     this._drawPlateBtn(ctx, addChickenBtn, `+Ayam (${state.save.stock.chicken})`, state.batch.portions === 0 && state.save.stock.chicken > 0);
@@ -1262,46 +1242,69 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // DISPLAY WARMING RACK ON TOP EDGE OF HOT ALUMINUM PLATE (Kuotie, Martabak Mini, Sosis Bakar, Es Teh!)
-  _drawDisplayWarmingRack(ctx, slots, state) {
+  // WARM DISPLAY RACK ON TOP EDGE OF HOT ALUMINUM PLATE (Displays Ready-to-Serve Packed Roujiamo!)
+  _drawRoujiamoDisplayRack(ctx, rack, state) {
+    const list = state.save.displayRoujiamo || [];
+    const count = list.length;
+    const cap = state.getDisplayCapacity();
     const front = state.getFrontCustomer();
-    for (const slot of slots) {
-      const qty = state.save.displayStock[slot.id] || 0;
-      const wanted = (front && front.displayWanted?.[slot.id] > (front.displayReceived?.[slot.id] || 0));
-      const pulse = wanted ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
+    const canPut = state.assembly.stage === 'wrapped' && count < cap;
+    const canServe = !canPut && front && front.qtyReceived < front.qtyWanted && count > 0;
+    const pulse = (canPut || canServe) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
 
-      ctx.save();
-      ctx.fillStyle = qty > 0 ? 'rgba(34, 22, 16, 0.88)' : 'rgba(20, 16, 15, 0.72)';
-      ctx.strokeStyle = wanted ? `rgba(253, 224, 71, ${pulse})` : (qty > 0 ? 'rgba(245, 185, 92, 0.52)' : 'rgba(148, 163, 184, 0.32)');
-      ctx.lineWidth = wanted ? 2.2 : 1.1;
-      ctx.beginPath(); ctx.roundRect(slot.x, slot.y, slot.w, slot.h, 7); ctx.fill(); ctx.stroke();
+    ctx.save();
+    // Stainless steel wire warming rack tray
+    ctx.fillStyle = count > 0 ? 'rgba(38, 22, 14, 0.88)' : 'rgba(20, 16, 15, 0.72)';
+    ctx.strokeStyle = canPut
+      ? `rgba(253, 224, 71, ${pulse})`
+      : canServe
+        ? `rgba(74, 222, 128, ${pulse})`
+        : 'rgba(245, 193, 86, 0.42)';
+    ctx.lineWidth = (canPut || canServe) ? 2.2 : 1.2;
+    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 8); ctx.fill(); ctx.stroke();
 
-      // Mini food visual glow when cooked & ready on hot display rack
-      if (qty > 0) {
-        const g = ctx.createRadialGradient(slot.cx, slot.y + 12, 2, slot.cx, slot.y + 14, slot.w * 0.45);
-        g.addColorStop(0, slot.accent); g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.globalAlpha = 0.22;
-        ctx.fillStyle = g;
-        ctx.fillRect(slot.x + 2, slot.y + 2, slot.w - 4, slot.h - 4);
-        ctx.globalAlpha = 1;
-      }
-
-      ctx.font = '13px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(slot.icon, slot.x + 4, slot.y + 12);
-
-      // Quantity pill
-      ctx.fillStyle = qty > 0 ? (wanted ? '#16a34a' : '#b45309') : '#52525b';
-      ctx.beginPath(); ctx.roundRect(slot.x + slot.w - 23, slot.y + 3, 20, 13, 5); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 8.5px -apple-system, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(qty > 0 ? `${qty}` : '+', slot.x + slot.w - 13, slot.y + 9.8);
-
-      // Bottom label
-      ctx.fillStyle = wanted ? '#fef08a' : (qty > 0 ? '#fde68a' : '#a1a1aa');
-      ctx.font = '800 7.6px -apple-system, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(wanted && qty > 0 ? `Beri ${slot.short}` : slot.short, slot.cx, slot.y + slot.h - 7.5);
-      ctx.restore();
+    // Subtle stainless wire grille bars underneath displayed Roujiamo
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.18)';
+    ctx.lineWidth = 1;
+    for (let x = rack.x + 14; x < rack.x + rack.w - 10; x += 14) {
+      ctx.beginPath(); ctx.moveTo(x, rack.y + 3); ctx.lineTo(x, rack.y + rack.h - 3); ctx.stroke();
     }
+
+    // Draw REAL studio photo packedRoujiamo sprites lined up neatly on the warming rack!
+    const packedImg = sprites.get('packedRoujiamo');
+    const showMax = Math.min(count, Math.max(4, Math.floor((rack.w - 98) / 24)));
+    const itemSize = Math.min(rack.h - 4, 34);
+    for (let i = 0; i < showMax; i++) {
+      const ix = rack.x + 22 + i * 24;
+      const iy = rack.cy;
+      if (packedImg) this._drawFit(ctx, packedImg, ix, iy, itemSize, itemSize);
+    }
+
+    // Right status & action pill
+    const pillW = Math.min(112, rack.w * 0.44);
+    const pillX = rack.x + rack.w - pillW - 4;
+    const pillY = rack.y + 4;
+    const pillH = rack.h - 8;
+    ctx.fillStyle = canPut ? 'rgba(180, 83, 9, 0.94)' : canServe ? 'rgba(21, 128, 61, 0.94)' : 'rgba(15, 23, 42, 0.86)';
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 6); ctx.fill();
+
+    ctx.fillStyle = canPut ? '#fef08a' : canServe ? '#dcfce7' : '#fde68a';
+    ctx.font = '900 8.5px -apple-system, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const labelTxt = canPut
+      ? `+ Pajang (${count}/${cap})`
+      : canServe
+        ? `⚡ Saji (${count}/${cap})`
+        : `Display: ${count}/${cap}`;
+    ctx.fillText(labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+
+    if (count === 0 && !canPut) {
+      ctx.fillStyle = 'rgba(255, 235, 200, 0.55)';
+      ctx.font = '700 8.2px -apple-system, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('Rak Pajang Roujiamo Hangat', rack.x + 8, rack.cy + 0.5);
+    }
+    ctx.restore();
   }
 
   _drawPlateBtn(ctx, rect, label, pulseGlow = false, isDanger = false) {

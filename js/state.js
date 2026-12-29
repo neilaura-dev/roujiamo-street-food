@@ -9,8 +9,6 @@
 import {
   MEAT_TYPES,
   EXTRA_ADDINS,
-  DISPLAY_ITEMS,
-  DISPLAY_BY_ID,
   INGREDIENT_BY_ID,
   MEAT_BY_ID,
   STOCK_ITEMS,
@@ -78,27 +76,16 @@ export function createInitialSave() {
       eggs: 16,
       squid: 10,
       tofu: 16,
-      skewers: 20,
-      drinks: 24,
       veggies: 32,
       spices: 38,
       wrappers: 32,
       lpg: 2
     },
-    // Display items currently cooked & ready on the hot griddle / drink dispenser
-    displayStock: {
-      kuotie: 4,
-      martabak_mini: 0,
-      sate_bakar: 5,
-      es_teh: 6
-    },
-    // Player-customizable selling prices
+    // Ready-to-serve packed Roujiamo showcased on the hot aluminum warming rack!
+    displayRoujiamo: [], // Array of { price, temp, label } ready to hand straight to customers!
+    // Player-customizable Roujiamo selling price
     prices: {
-      roujiamo: 20000,
-      kuotie: 15000,
-      martabak_mini: 12000,
-      sate_bakar: 10000,
-      es_teh: 5000
+      roujiamo: 20000
     },
     lpgPercent: 100,
     hunger: 90,
@@ -196,7 +183,9 @@ export class GameState {
     this.qrisFlashTimer = 0;
     this.oilDrizzleAnim = 0;
     this.eatingTimer = 0;
-    this.employeeActionTimer = 1.6;
+    this.employeeServeTimer = 0.7;
+    this.employeeCookTimer = 2.6;
+    this.employeeCleanTimer = 7.0;
     this.employeeBubble = null; // { text, timer }
     this.employeeStove = { frying: false, itemShort: '', timer: 0 };
     this.worldEventTimer = 75 + Math.random() * 55;
@@ -343,14 +332,17 @@ export class GameState {
         const base = createInitialSave();
         const mergedUpgrades = { ...base.upgrades, ...(parsed.upgrades || {}) };
         delete mergedUpgrades.cleaver; // Removed chop-speed upgrade
+        const mergedStock = { ...base.stock, ...(parsed.stock || {}) };
+        delete mergedStock.skewers;
+        delete mergedStock.drinks;
         this.save = {
           ...base,
           ...parsed,
           geo: { ...base.geo, ...(parsed.geo || {}) },
           upgrades: mergedUpgrades,
-          stock: { ...base.stock, ...(parsed.stock || {}) },
-          displayStock: { ...base.displayStock, ...(parsed.displayStock || {}) },
-          prices: { ...base.prices, ...(parsed.prices || {}) },
+          stock: mergedStock,
+          displayRoujiamo: Array.isArray(parsed.displayRoujiamo) ? parsed.displayRoujiamo : [],
+          prices: { roujiamo: parsed.prices?.roujiamo || 20000 },
           lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
           employee: { ...base.employee, ...(parsed.employee || {}) },
           finance: { ...base.finance, ...(parsed.finance || {}) },
@@ -566,9 +558,9 @@ export class GameState {
     return 5 + Math.floor((this.save.upgrades.burner - 1) / 2);
   }
 
-  getDisplayMax(displayItem) {
-    const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 3);
-    return displayItem.maxDisplay + extra * 2;
+  getDisplayCapacity() {
+    const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 2);
+    return 6 + extra * 2; // 6 bungkus at Lv1 -> up to 24 bungkus at Lv10!
   }
 
   // Check if calendar date changed since last session -> settle daily bills, spoilage & accumulate employee salary!
@@ -695,29 +687,39 @@ export class GameState {
     const lpgPerPortion = Math.max(0.45, 1.35 - (this.save.upgrades.lpg_tank - 1) * 0.09);
 
     for (let i = 0; i < desiredPortions; i++) {
-      // Check LPG
-      if (this.save.lpgPercent < lpgPerPortion) {
-        if (this.save.stock.lpg > 0) {
-          this.save.stock.lpg--;
-          this.save.lpgPercent = 100;
-        } else {
-          stopReason = 'Gas LPG habis saat kamu offline';
-          break;
+      // First sell any pre-made Roujiamo left on the warm display rack!
+      const usePreMade = Array.isArray(this.save.displayRoujiamo) && this.save.displayRoujiamo.length > 0;
+      if (!usePreMade) {
+        if (this.save.lpgPercent < lpgPerPortion) {
+          if (this.save.stock.lpg > 0) {
+            this.save.stock.lpg--;
+            this.save.lpgPercent = 100;
+          } else {
+            stopReason = 'Gas LPG habis saat kamu offline';
+            break;
+          }
         }
       }
-      // Check Roujiamo stock
-      const hasProtein = this.save.stock.beef > 0 || this.save.stock.chicken > 0;
-      if (this.save.stock.buns > 0 && hasProtein && this.save.stock.wrappers > 0) {
-        this.save.stock.buns--;
-        this.save.stock.wrappers--;
-        if (this.save.stock.chicken >= this.save.stock.beef && this.save.stock.chicken > 0) this.save.stock.chicken--;
-        else this.save.stock.beef--;
-        if (this.save.stock.veggies > 0) this.save.stock.veggies--;
-        if (this.save.stock.spices > 0) this.save.stock.spices--;
-        this.save.lpgPercent = Math.max(0, this.save.lpgPercent - lpgPerPortion);
 
-        const power = this.save.geo?.pricePower || 1.0;
-        const price = Math.round(((this.save.prices.roujiamo || 20000) * power) / 500) * 500;
+      const hasProtein = this.save.stock.beef > 0 || this.save.stock.chicken > 0;
+      if (usePreMade || (this.save.stock.buns > 0 && hasProtein && this.save.stock.wrappers > 0)) {
+        let price;
+        if (usePreMade) {
+          const item = this.save.displayRoujiamo.shift();
+          price = item.price || Math.round(((this.save.prices.roujiamo || 20000) * (this.save.geo?.pricePower || 1.0)) / 500) * 500;
+          soldDisplay++;
+        } else {
+          this.save.stock.buns--;
+          this.save.stock.wrappers--;
+          if (this.save.stock.chicken >= this.save.stock.beef && this.save.stock.chicken > 0) this.save.stock.chicken--;
+          else this.save.stock.beef--;
+          if (this.save.stock.veggies > 0) this.save.stock.veggies--;
+          if (this.save.stock.spices > 0) this.save.stock.spices--;
+          this.save.lpgPercent = Math.max(0, this.save.lpgPercent - lpgPerPortion);
+          const power = this.save.geo?.pricePower || 1.0;
+          price = Math.round(((this.save.prices.roujiamo || 20000) * power) / 500) * 500;
+        }
+
         const canOnline = this.save.dataGb > 0.05;
         const isOjol = canOnline && Math.random() < 0.34;
         const isQris = canOnline && (isOjol || Math.random() < 0.45);
@@ -737,18 +739,6 @@ export class GameState {
       } else {
         stopReason = 'Stok roti / daging / kertas bungkus habis';
         break;
-      }
-
-      // Bonus display item sales while offline
-      if (Math.random() < 0.55) {
-        const availDisp = DISPLAY_ITEMS.find((d) => (this.save.displayStock[d.id] || 0) > 0);
-        if (availDisp) {
-          this.save.displayStock[availDisp.id]--;
-          const power = this.save.geo?.pricePower || 1.0;
-          const dp = Math.round(((this.save.prices[availDisp.id] || availDisp.defaultPrice) * power) / 500) * 500;
-          grossCash += dp;
-          soldDisplay++;
-        }
       }
     }
 
@@ -908,20 +898,13 @@ export class GameState {
     return s.buns <= 5 || (s.beef + s.chicken) <= 6 || s.wrappers <= 5 || (this.save.lpgPercent <= 20 && s.lpg === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
-  // Player-adjustable menu pricing & fair-price demand calculation
+  // Player-adjustable Roujiamo selling price
   setMenuPrice(menuId, delta) {
-    if (menuId === 'roujiamo') {
-      const cur = this.save.prices.roujiamo || 20000;
-      this.save.prices.roujiamo = Math.max(12000, Math.min(55000, cur + delta));
-      this.persist();
-      return this.save.prices.roujiamo;
-    }
-    const disp = DISPLAY_BY_ID[menuId];
-    if (!disp) return 0;
-    const cur = this.save.prices[menuId] || disp.defaultPrice;
-    this.save.prices[menuId] = Math.max(disp.minPrice, Math.min(disp.maxPrice, cur + delta));
+    if (menuId !== 'roujiamo') return 0;
+    const cur = this.save.prices.roujiamo || 20000;
+    this.save.prices.roujiamo = Math.max(12000, Math.min(55000, cur + delta));
     this.persist();
-    return this.save.prices[menuId];
+    return this.save.prices.roujiamo;
   }
 
   getFairRoujiamoPrice() {
@@ -963,63 +946,85 @@ export class GameState {
     return Math.round((base * power) / 500) * 500;
   }
 
-  // Cook/Restock a Display Food item directly onto the hot griddle / employee side frying stove / drink dispenser!
-  cookDisplayItem(displayId, useEmployeeStove = false) {
-    const item = DISPLAY_BY_ID[displayId];
-    if (!item) return { ok: false, reason: 'Menu tidak ada' };
-    const maxCap = this.getDisplayMax(item);
-    const cur = this.save.displayStock[displayId] || 0;
-    if (cur >= maxCap) return { ok: false, reason: `Rak ${item.short} penuh (${maxCap}p)` };
-    if (item.needsHeat && !useEmployeeStove && this.griddle.temp < 56) {
-      return { ok: false, reason: 'Nyalakan api kompor dulu!' };
+  // Place a freshly wrapped Roujiamo onto the warm Display Rack on the hot aluminum plate!
+  putWrappedIntoDisplay() {
+    if (this.assembly.stage !== 'wrapped') return { ok: false, reason: 'Bungkus Roujiamo dulu!' };
+    const cap = this.getDisplayCapacity();
+    if (this.save.displayRoujiamo.length >= cap) {
+      return { ok: false, reason: `Rak Display penuh (${cap} bungkus)` };
     }
-    if (item.needsHeat && useEmployeeStove && this.save.lpgPercent <= 1) {
-      return { ok: false, reason: 'Gas LPG habis!' };
-    }
-
-    for (const [key, need] of Object.entries(item.ingredients)) {
-      if ((this.save.stock[key] || 0) < need) {
-        return { ok: false, reason: `Stok bahan ${item.short} kurang!` };
-      }
-    }
-    for (const [key, need] of Object.entries(item.ingredients)) {
-      this.save.stock[key] -= need;
-    }
-
-    if (item.needsHeat && useEmployeeStove) {
-      this.save.lpgPercent = Math.max(0, this.save.lpgPercent - 0.8);
-    }
-
-    const added = Math.min(item.cookBatchQty, maxCap - cur);
-    this.save.displayStock[displayId] = cur + added;
-    if (item.needsHeat && !useEmployeeStove) this.save.hygiene = Math.max(0, this.save.hygiene - 1.2);
+    const a = this.assembly;
+    const price = this.estimateCurrentPortionPrice(a.hasBeef, a.hasChicken, a.seasonings, a.extras);
+    const label = a.hasBeef && a.hasChicken ? 'Mix' : a.hasChicken ? 'Ayam' : 'Sapi';
+    this.save.displayRoujiamo.push({
+      price,
+      temp: Math.max(68, a.serveTemp || Math.round(this.griddle.temp)),
+      chopQuality: Math.max(70, a.chopQuality || 85),
+      label
+    });
+    this.assembly = this._emptyAssembly();
     this.persist();
-    return { ok: true, item, added };
+    return { ok: true, count: this.save.displayRoujiamo.length, price, label };
   }
 
-  // Serve 1 ready display item immediately to the front customer (NO WAITING TO CHOP!)
-  serveDisplayToCustomer(displayId, callbacks = {}, byEmployee = false) {
-    const front = this.getFrontCustomer();
-    const item = DISPLAY_BY_ID[displayId];
-    if (!front || !item) return { ok: false };
-    const wanted = front.displayWanted?.[displayId] || 0;
-    const received = front.displayReceived?.[displayId] || 0;
-    if (wanted <= received) return { ok: false, reason: 'Pembeli tidak pesan ini' };
-    if ((this.save.displayStock[displayId] || 0) <= 0) return { ok: false, reason: `Masak ${item.short} dulu!` };
-    if (this.save.stock.wrappers <= 0) return { ok: false, reason: 'Kertas bungkus/gelas habis!' };
+  // Employee fries meat & prepares 1 fresh Roujiamo on the SIDE STOVE -> puts directly into the Warm Display Rack!
+  employeeFryRoujiamoToDisplay() {
+    const cap = this.getDisplayCapacity();
+    if (this.save.displayRoujiamo.length >= cap) return { ok: false, reason: 'Display penuh' };
+    if (this.save.lpgPercent <= 1) return { ok: false, reason: 'Gas LPG habis' };
+    const hasBeef = this.save.stock.beef > 0;
+    const hasChicken = this.save.stock.chicken > 0;
+    if (this.save.stock.buns <= 0 || (!hasBeef && !hasChicken) || this.save.stock.wrappers <= 0) {
+      return { ok: false, reason: 'Stok bahan kurang' };
+    }
 
-    this.save.displayStock[displayId]--;
+    this.save.stock.buns--;
     this.save.stock.wrappers--;
-    front.displayReceived[displayId] = received + 1;
-    const power = this.save.geo?.pricePower || 1.0;
-    const price = Math.round(((this.save.prices[displayId] || item.defaultPrice) * power) / 500) * 500;
-    front.pendingTotal += price;
+    let pickBeef = false;
+    let pickChicken = false;
+    if (hasBeef && hasChicken) {
+      if (this.save.stock.beef >= this.save.stock.chicken) { this.save.stock.beef--; pickBeef = true; }
+      else { this.save.stock.chicken--; pickChicken = true; }
+    } else if (hasBeef) { this.save.stock.beef--; pickBeef = true; }
+    else { this.save.stock.chicken--; pickChicken = true; }
+
+    const usedSeasonings = [];
+    if (this.save.stock.veggies > 0) { this.save.stock.veggies--; usedSeasonings.push('cabai_rawit', 'daun_bawang'); }
+    if (this.save.stock.spices > 0) { this.save.stock.spices--; usedSeasonings.push('kecap_kaldu', 'sambal_cabai'); }
+
+    const lpgSave = Math.max(0.4, 1 - (this.save.upgrades.lpg_tank - 1) * 0.06);
+    this.save.lpgPercent = Math.max(0, this.save.lpgPercent - 0.55 * lpgSave);
+
+    const price = this.estimateCurrentPortionPrice(pickBeef, pickChicken, usedSeasonings, []);
+    const label = pickBeef ? 'Sapi' : 'Ayam';
+    this.save.displayRoujiamo.push({ price, temp: 92, chopQuality: 92, label });
+    this.persist();
+    return { ok: true, label, price, count: this.save.displayRoujiamo.length };
+  }
+
+  // Hand 1 ready Roujiamo straight from the Warm Display Rack into the front customer's plastic bag (ZERO WAIT!)
+  serveDisplayRoujiamo(callbacks = {}, byEmployee = false) {
+    const front = this.getFrontCustomer();
+    if (!front) return { ok: false, reason: 'Belum ada pembeli' };
+    if (front.qtyReceived >= front.qtyWanted) return { ok: false, reason: 'Pesanan sudah lengkap' };
+    if (!this.save.displayRoujiamo.length) return { ok: false, reason: 'Display kosong!' };
+
+    const pack = this.save.displayRoujiamo.shift();
+    // Warming rack keeps display Roujiamo hot when griddle is warm!
+    const rackTemp = Math.max(pack.temp || 75, Math.round(this.griddle.temp * 0.85));
+    const isPipingHot = rackTemp >= 64;
+    const isWellChopped = (pack.chopQuality || 85) >= 68;
+    const portionPrice = rackTemp >= 44 ? pack.price : Math.round(pack.price * 0.85);
+
+    front.qtyReceived++;
+    front.pendingTotal += portionPrice;
     front.bagBounce = 1.0;
+    this.save.dailyStats.portionsSold++;
     this.save.dailyStats.displaySold++;
     this.save.totalPortionsSold++;
 
-    const done = this._checkCustomerOrderComplete(front, true, true, callbacks, byEmployee);
-    return { ok: true, item, price, done, customer: front };
+    const done = this._checkCustomerOrderComplete(front, isPipingHot, isWellChopped, callbacks, byEmployee);
+    return { ok: true, price: portionPrice, done, customer: front, label: pack.label };
   }
 
   // Clean the hot aluminum griddle (Hygiene)
@@ -1054,46 +1059,10 @@ export class GameState {
       : 0;
     const isOjol = Math.random() < ojolChance;
 
-    // Decide order mix: Roujiamo + Display Items (some customers buy ONLY display items so they don't wait!)
-    const displayWanted = {};
-    const displayReceived = {};
-    let qtyWanted = 1;
-    const hasAnyDisplay = DISPLAY_ITEMS.some((d) => (this.save.displayStock[d.id] || 0) > 0);
-    const displayBias = this.rt.events.displayBonusMult;
-
-    if (isOjol) {
-      qtyWanted = Math.random() < 0.65 ? 1 : 2;
-      if (Math.random() < 0.52 * Math.min(1.4, displayBias)) {
-        const pick = this._pickPreferredDisplayItem();
-        displayWanted[pick.id] = 1;
-        displayReceived[pick.id] = 0;
-      }
-      if (Math.random() < 0.42) {
-        displayWanted.es_teh = (displayWanted.es_teh || 0) + 1;
-        displayReceived.es_teh = 0;
-      }
-    } else {
-      // 25% chance walk-in customer ONLY buys fast display food/drink!
-      const displayOnly = hasAnyDisplay && Math.random() < Math.min(0.32, 0.22 * displayBias);
-      if (displayOnly) {
-        qtyWanted = 0;
-        const pick = this._pickPreferredDisplayItem();
-        displayWanted[pick.id] = 1;
-        displayReceived[pick.id] = 0;
-        if (pick.id !== 'es_teh' && Math.random() < 0.45) {
-          displayWanted.es_teh = 1;
-          displayReceived.es_teh = 0;
-        }
-      } else {
-        const roll = Math.random();
-        qtyWanted = roll < 0.76 ? 1 : (roll < 0.96 ? 2 : 3);
-        if (Math.random() < Math.min(0.65, 0.42 * displayBias)) {
-          const pick = this._pickPreferredDisplayItem();
-          displayWanted[pick.id] = 1;
-          displayReceived[pick.id] = 0;
-        }
-      }
-    }
+    // Pure Roujiamo orders (no extra side dishes — what we cook & display is what they buy!)
+    const qtyWanted = isOjol
+      ? (Math.random() < 0.62 ? 1 : (Math.random() < 0.85 ? 2 : 3))
+      : (Math.random() < 0.74 ? 1 : (Math.random() < 0.95 ? 2 : 3));
 
     if (isOjol) {
       const platform = OJOL_PLATFORMS[Math.floor(Math.random() * OJOL_PLATFORMS.length)];
@@ -1117,8 +1086,6 @@ export class GameState {
         },
         qtyWanted,
         qtyReceived: 0,
-        displayWanted,
-        displayReceived,
         pendingTotal: 0,
         isQRIS: true,
         waitTime: 0,
@@ -1138,8 +1105,6 @@ export class GameState {
         style,
         qtyWanted,
         qtyReceived: 0,
-        displayWanted,
-        displayReceived,
         pendingTotal: 0,
         isQRIS: canOnline && Math.random() < 0.54,
         waitTime: 0,
@@ -1153,25 +1118,8 @@ export class GameState {
     }
   }
 
-  _pickPreferredDisplayItem() {
-    // New Year 2027 favors Sosis/Bakso Bakar; Ramadhan Takjil favors Kuotie/Martabak/Es Teh!
-    if (this.rt.events.fireworksActive && Math.random() < 0.52) return DISPLAY_BY_ID.sate_bakar;
-    if (this.rt.events.isWarTakjil && Math.random() < 0.45) return DISPLAY_BY_ID.es_teh;
-    return DISPLAY_ITEMS[Math.floor(Math.random() * DISPLAY_ITEMS.length)];
-  }
-
   getFrontCustomer() {
     return this.customers.find((c) => !c.leaving) || null;
-  }
-
-  getCustomerRemainingDisplay(customer) {
-    if (!customer || !customer.displayWanted) return [];
-    const rem = [];
-    for (const [id, want] of Object.entries(customer.displayWanted)) {
-      const got = customer.displayReceived?.[id] || 0;
-      if (want > got) rem.push({ id, left: want - got, item: DISPLAY_BY_ID[id] });
-    }
-    return rem;
   }
 
   toggleCartLight() {
@@ -1284,7 +1232,8 @@ export class GameState {
       totalOfflineSales: 0,
       daysWorked: 0
     };
-    this.employeeActionTimer = 0.8; // Start helping right away!
+    this.employeeServeTimer = 0.5;
+    this.employeeCookTimer = 1.6;
     this.persist();
     return true;
   }
@@ -1479,14 +1428,52 @@ export class GameState {
       }
     }
 
-    // Fast & Proactive Online Employee Assistant (serves display swiftly + FRIES display food on side stove!)
+    // SUPER-RESPONSIVE Online Employee Assistant (2 independent loops: SERVE FAST + FRY ROUJIAMO ON SIDE STOVE!)
     if (this.save.employee.hired) {
       const umrRatio = this.save.employee.monthlySalary / this.getUmr2026();
-      const speedMult = umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.40;
-      this.employeeActionTimer -= dt * speedMult;
-      if (this.employeeActionTimer <= 0) {
-        this.employeeActionTimer = 1.35 + Math.random() * 0.55; // Snappy 1.35-1.9s reaction at UMR 2026!
-        this._runOnlineEmployeeAssist(callbacks, umrRatio);
+      const speedMult = umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38;
+
+      // 1. ULTRA-FAST SERVE LOOP (~0.75s per portion from Warm Display Rack straight to customer's bag!)
+      const front = this.getFrontCustomer();
+      if (front && front.qtyReceived < front.qtyWanted && this.save.displayRoujiamo.length > 0) {
+        this.employeeServeTimer -= dt * speedMult;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 0.72;
+          const res = this.serveDisplayRoujiamo(callbacks, true);
+          if (res.ok) {
+            this.employeeBubble = { text: `✓ Saji ${res.label}!`, timer: 1.5 };
+            callbacks.onEmployeeAssist?.(`Roujiamo ${res.label}`, false);
+          }
+        }
+      } else {
+        this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.45);
+      }
+
+      // 2. CONTINUOUS SIDE-STOVE FRYING LOOP (~3.4s per fresh Roujiamo cooked into Warm Display Rack!)
+      const cap = this.getDisplayCapacity();
+      if (this.save.displayRoujiamo.length < cap) {
+        this.employeeStove.frying = this.save.lpgPercent > 1 && this.save.stock.buns > 0 && (this.save.stock.beef + this.save.stock.chicken) > 0 && this.save.stock.wrappers > 0;
+        this.employeeStove.timer = this.employeeStove.frying ? 1.2 : 0;
+        this.employeeCookTimer -= dt * speedMult;
+        if (this.employeeCookTimer <= 0) {
+          this.employeeCookTimer = 3.4;
+          const cook = this.employeeFryRoujiamoToDisplay();
+          if (cook.ok) {
+            this.employeeStove = { frying: true, itemShort: cook.label, timer: 2.2 };
+            this.employeeBubble = { text: `🍳 +1 ${cook.label}→Display`, timer: 1.8 };
+            callbacks.onEmployeeAssist?.(cook.label, true);
+          }
+        }
+      }
+
+      // 3. Auto-clean griddle periodically when UMR-compliant
+      if (umrRatio >= 0.95 && this.save.hygiene < 72) {
+        this.employeeCleanTimer -= dt;
+        if (this.employeeCleanTimer <= 0) {
+          this.employeeCleanTimer = 6.5;
+          this.save.hygiene = Math.min(100, this.save.hygiene + 28);
+          this.employeeBubble = { text: '🧹 Bersih plat', timer: 1.6 };
+        }
       }
     }
 
@@ -1570,66 +1557,6 @@ export class GameState {
     }
   }
 
-  _runOnlineEmployeeAssist(callbacks, umrRatio) {
-    const front = this.getFrontCustomer();
-    // 1. Instantly serve any requested display item that is in stock!
-    if (front) {
-      const remDisp = this.getCustomerRemainingDisplay(front);
-      for (const req of remDisp) {
-        if ((this.save.displayStock[req.id] || 0) > 0 && this.save.stock.wrappers > 0) {
-          const res = this.serveDisplayToCustomer(req.id, callbacks, true);
-          if (res.ok) {
-            this.employeeBubble = { text: `✓ ${req.item.short}`, timer: 1.8 };
-            callbacks.onEmployeeAssist?.(req.item.short, false);
-            return;
-          }
-        }
-      }
-      // 2. If customer wants a display item that is OUT OF STOCK -> employee immediately FRIES/COOKS it on the side stove!
-      for (const req of remDisp) {
-        if ((this.save.displayStock[req.id] || 0) <= 0) {
-          const cook = this.cookDisplayItem(req.id, true);
-          if (cook.ok) {
-            if (req.item.needsHeat) {
-              this.employeeStove = { frying: true, itemShort: req.item.short, timer: 2.6 };
-              this.employeeBubble = { text: `🍳 Goreng ${req.item.short}`, timer: 2.2 };
-            } else {
-              this.employeeBubble = { text: `🧋 Isi ${req.item.short}`, timer: 2.0 };
-            }
-            callbacks.onEmployeeAssist?.(req.item.short, req.item.needsHeat);
-            return;
-          }
-        }
-      }
-    }
-
-    // 3. Proactive frying on the side stove whenever any display item drops below 4 portions!
-    const fryPriority = ['kuotie', 'martabak_mini', 'sate_bakar', 'es_teh'];
-    for (const id of fryPriority) {
-      const item = DISPLAY_BY_ID[id];
-      if (!item) continue;
-      if ((this.save.displayStock[id] || 0) < 4) {
-        const cook = this.cookDisplayItem(id, true);
-        if (cook.ok) {
-          if (item.needsHeat) {
-            this.employeeStove = { frying: true, itemShort: item.short, timer: 2.8 };
-            this.employeeBubble = { text: `🍳 Goreng ${item.short}`, timer: 2.2 };
-          } else {
-            this.employeeBubble = { text: `🧋 Isi ${item.short}`, timer: 2.0 };
-          }
-          callbacks.onEmployeeAssist?.(item.short, item.needsHeat);
-          return;
-        }
-      }
-    }
-
-    // 4. Clean griddle when UMR-compliant employee has free hands!
-    if (umrRatio >= 0.9 && this.save.hygiene < 78) {
-      this.save.hygiene = Math.min(100, this.save.hygiene + 26);
-      this.employeeBubble = { text: '🧹 Bersihkan plat', timer: 1.9 };
-    }
-  }
-
   _finishPortionHandover(callbacks) {
     const customer = this.customers.find((c) => c.id === this.assembly.deliverTargetCustomerId) || this.getFrontCustomer();
     if (!customer) {
@@ -1655,8 +1582,7 @@ export class GameState {
   }
 
   _checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, byEmployee = false) {
-    const remDisp = this.getCustomerRemainingDisplay(customer);
-    const finishedAll = customer.qtyReceived >= customer.qtyWanted && remDisp.length === 0;
+    const finishedAll = customer.qtyReceived >= customer.qtyWanted;
 
     let stars = isPipingHot && isWellChopped ? 5.0 : 4.3;
     if (this.save.hygiene < 35) stars -= 0.7;

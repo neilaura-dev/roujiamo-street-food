@@ -7,7 +7,6 @@
 // - Real-Life Economy: Ojol 18% Commission, Daily Fluctuating Market Prices, Spoilage vs Freezer Lv1-10, Data Quota, Hygiene, Health/Medicine
 
 import {
-  DISPLAY_ITEMS,
   STOCK_ITEMS,
   UPGRADES,
   VEHICLES,
@@ -220,7 +219,7 @@ function syncStartOverlay() {
   const evLine = ev ? `<br/><strong style="color:#fde047;">${ev.icon} ${ev.title}</strong>` : '';
   startRtInfo.innerHTML = `
     <strong>${state.rt.dateShort} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> (${state.liveWeather.icon} ${state.liveWeather.tempC}°C)${evLine}<br/>
-    Masak <strong>Menu Display</strong>, rekrut <strong>Karyawan UMR 2026</strong> yang menggoreng &amp; jualan saat logout, jelajahi <strong>464 Wilayah Dunia</strong>!
+    Pajang <strong>Roujiamo siap saji</strong> di rak hangat, rekrut <strong>Karyawan UMR 2026</strong> yang goreng di kompor sebelah &amp; cepat layani pembeli!
   `;
   // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
   if (state.hasSavedProgress) {
@@ -287,7 +286,7 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.oilBottles, 4)) return { type: 'oilBottles' };
   if (hitRect(x, y, L.bagZone, 8)) return { type: 'bag' };
   for (const t of L.trays) if (hitRect(x, y, t, 2)) return { type: 'tray', item: t };
-  for (const ds of L.displaySlots) if (hitRect(x, y, ds, 2)) return { type: 'displaySlot', item: ds };
+  if (hitRect(x, y, L.displayRack, 3)) return { type: 'displayRack' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
   if (hitRect(x, y, L.addBeefBtn, 3)) return { type: 'addBeef' };
@@ -328,14 +327,27 @@ function actionCleanGriddle() {
   }
 }
 
-// Tap Display Warming Rack: if front customer wants it & ready -> instant 1-tap serve! Otherwise cook/restock!
-function actionTapDisplaySlot(slot) {
+// Tap Warm Roujiamo Display Rack:
+// - If holding a freshly wrapped Roujiamo -> place it onto the Warm Display Rack!
+// - Otherwise if front customer is waiting & display has ready Roujiamo -> instant 1-tap handover!
+function actionTapDisplayRack() {
   const L = renderer.layout;
-  const front = state.getFrontCustomer();
-  const wanted = front && (front.displayWanted?.[slot.id] || 0) > (front.displayReceived?.[slot.id] || 0);
-  const readyQty = state.save.displayStock[slot.id] || 0;
+  const rack = L.displayRack;
 
-  if (wanted && readyQty > 0) {
+  if (state.assembly.stage === 'wrapped') {
+    const put = state.putWrappedIntoDisplay();
+    if (put.ok) {
+      sound.playPaperWrap();
+      particles.spawnPopup(rack.cx, rack.y - 4, `✓ Dipajang (${put.count}/${state.getDisplayCapacity()})`, '#fde047', 12);
+    } else {
+      sound.playError();
+      particles.spawnPopup(rack.cx, rack.y - 4, put.reason, '#fca5a5', 11);
+    }
+    return;
+  }
+
+  const front = state.getFrontCustomer();
+  if (front && front.qtyReceived < front.qtyWanted && state.save.displayRoujiamo.length > 0) {
     if (state.glass.pos < 0.72) {
       state.glass.target = 1.0;
       state.glass.autoReturn = true;
@@ -346,31 +358,21 @@ function actionTapDisplaySlot(slot) {
           state.glass.autoReturn = false;
           sound.playGlassSlide(false);
         }
-      }, 650);
+      }, 600);
     }
-    const res = state.serveDisplayToCustomer(slot.id, stateCallbacks, false);
+    const res = state.serveDisplayRoujiamo(stateCallbacks, false);
     if (res.ok) {
-      if (slot.id === 'es_teh') sound.playDrinkServe();
-      else sound.playPlasticBag();
+      sound.playPlasticBag();
       hands.trigger('deliverToBag', { bagX: front.visualX * L.w, bagY: L.streetH - 8 });
-      particles.spawnPopup(slot.cx, slot.y - 4, `${slot.icon} +1 masuk`, '#86efac', 12);
+      particles.spawnPopup(rack.cx, rack.y - 4, `⚡ Saji cepat!`, '#86efac', 12);
       return;
     }
   }
 
-  const cookRes = state.cookDisplayItem(slot.id);
-  if (cookRes.ok) {
-    if (slot.needsHeat) {
-      sound.playSizzleBoost(0.95);
-      particles.spawnSizzleSparks(slot.cx, slot.cy, 8);
-      particles.spawnSteam(slot.cx, slot.cy - 4, 4, 0.85, 0.25);
-    } else {
-      sound.playDrinkServe();
-    }
-    particles.spawnPopup(slot.cx, slot.y - 4, `+${cookRes.added} ${slot.short}`, '#fde047', 12);
+  if (state.save.displayRoujiamo.length === 0) {
+    particles.spawnPopup(rack.cx, rack.y - 4, 'Bungkus Roujiamo lalu ketuk sini', '#fde047', 11);
   } else {
-    sound.playError();
-    particles.spawnPopup(slot.cx, slot.y - 4, cookRes.reason, '#fca5a5', 11);
+    particles.spawnPopup(rack.cx, rack.y - 4, `Siap saji: ${state.save.displayRoujiamo.length} bungkus`, '#86efac', 11);
   }
 }
 
@@ -567,8 +569,6 @@ function actionDeliverToBag() {
   const front = state.getFrontCustomer();
   if (!front) return;
   if (front.qtyWanted <= front.qtyReceived) {
-    particles.spawnPopup(front.visualX * L.w, L.streetH - 28, 'Pesanan Roujiamo cukup! Beri Display', '#fde047', 11);
-    sound.playError();
     return;
   }
 
@@ -650,7 +650,7 @@ canvas.addEventListener('pointerup', (e) => {
     case 'wallet': openWalletModal(); break;
     case 'cleanBtn': actionCleanGriddle(); break;
     case 'oilBottles': actionDrizzleOil(); break;
-    case 'displaySlot': actionTapDisplaySlot(zone.item); break;
+    case 'displayRack': actionTapDisplayRack(); break;
     case 'bag': if (state.assembly.stage === 'wrapped') actionDeliverToBag(); break;
     case 'tray': actionAddSeasoning(zone.item, false); break;
     case 'extra': actionAddSeasoning(zone.item, true); break;
@@ -851,26 +851,16 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     rCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('roujiamo', 1000); sound.playBunPickup(); onRefresh(); });
     container.appendChild(rCard);
 
-    // 2. Atur Harga 4 Menu Display di Plat Panas
-    DISPLAY_ITEMS.forEach((d) => {
-      const curP = state.save.prices[d.id] || d.defaultPrice;
-      const curQty = state.save.displayStock[d.id] || 0;
-      const card = document.createElement('div');
-      card.className = 'shop-item';
-      card.innerHTML = `
-        <div class="shop-item-info">
-          <div class="shop-item-title">${d.icon} ${d.name} <span class="gold-text">${formatRp(curP)}</span></div>
-          <div class="shop-item-desc">Rak display siap: <strong>${curQty}/${state.getDisplayMax(d)}p</strong> • ${d.desc}</div>
-        </div>
-        <div class="price-ctrl">
-          <button class="price-step-btn btn-minus">-1rb</button>
-          <button class="price-step-btn btn-plus">+1rb</button>
-        </div>
-      `;
-      card.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice(d.id, -1000); sound.playBunPickup(); onRefresh(); });
-      card.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice(d.id, 1000); sound.playBunPickup(); onRefresh(); });
-      container.appendChild(card);
-    });
+    // 2. Status Rak Display Roujiamo Siap Saji
+    const dispCard = document.createElement('div');
+    dispCard.className = 'shop-item';
+    dispCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🔥 Rak Display Roujiamo Hangat: <strong class="green-text">${state.save.displayRoujiamo.length} / ${state.getDisplayCapacity()} bungkus</strong></div>
+        <div class="shop-item-desc">Bungkus Roujiamo lalu ketuk rak display untuk dipajang — atau rekrut Karyawan agar dia goreng &amp; pajang otomatis di kompor sebelah!</div>
+      </div>
+    `;
+    container.appendChild(dispCard);
 
     // 3. Jumat Berkah Sedekah (aktif setiap hari Jumat!)
     const isFri = state.rt.dow === 5;
@@ -1743,9 +1733,7 @@ const stateCallbacks = {
     const px = L ? res.customer.visualX * L.w : 180;
     const py = L ? L.streetH * 0.54 : 150;
     if (!res.finishedAll) {
-      const remDisp = state.getCustomerRemainingDisplay(res.customer);
-      const hint = remDisp.length > 0 ? `Kurang ${remDisp.map((r) => r.item.icon).join('')}` : `${res.customer.qtyReceived}/${res.customer.qtyWanted} masuk`;
-      particles.spawnPopup(px, py, hint, '#fde047', 12);
+      particles.spawnPopup(px, py, `${res.customer.qtyReceived}/${res.customer.qtyWanted} masuk`, '#fde047', 12);
       return;
     }
     if (res.isQRIS) {

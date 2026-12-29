@@ -1,9 +1,8 @@
-// Roujiamo Kaki Lima Indonesia v6 Configuration
-// - All Upgrades Expanded to Level 10 (NO cleaver chop-speed upgrade — manual dual-chop stays fun!)
-// - Much Higher & Realistic Upgrade/Asset Pricing so wealth feels earned & endless!
-// - Display Food Items cooked & showcased on the hot aluminum griddle (Kuotie, Martabak Mini, Sosis/Bakso Bakar, Es Teh)
-// - 1 Employee with Customizable Monthly Salary benchmarked against Indonesia UMR 2026
-// - Real-Life Economy: Ojol 18% commission, Daily Market Fluctuations, Spoilage vs Freezer Lv1-10, Internet Data Quota, Hygiene, Medicine
+// Roujiamo Kaki Lima Indonesia Configuration
+// - Pure Roujiamo Street Food: Beef & Chicken + Telur, Cumi, Tahu + Local Indonesian Spices
+// - Warm Display Rack on the Hot Aluminum Griddle for Ready-to-Serve Packed Roujiamo!
+// - Fast Employee with Side Frying Stove (cooks Roujiamo to display & serves customers swiftly!)
+// - All 6 Upgrades Expanded to Level 10 (NO cleaver speed upgrade!) with realistic balanced pricing
 
 export function formatRp(amount) {
   const n = Math.round(Number(amount) || 0);
@@ -87,79 +86,6 @@ export const EXTRA_ADDINS = [
   }
 ];
 
-// 4 MENU DISPLAY DI ATAS PLAT PANAS & TERMOS (Masak/isi sekalian, pembeli langsung beli tanpa nunggu cincang!)
-export const DISPLAY_ITEMS = [
-  {
-    id: 'kuotie',
-    name: 'Kuotie Panggang',
-    short: 'Kuotie',
-    icon: '🥟',
-    defaultPrice: 15000,
-    minPrice: 10000,
-    maxPrice: 35000,
-    fairPrice: 16000,
-    cookBatchQty: 4,
-    maxDisplay: 12,
-    needsHeat: true,
-    ingredients: { chicken: 1, veggies: 1 },
-    color: '#d98a3c',
-    accent: '#f8d79b',
-    desc: 'Gyoza/Kuotie panggang garing di pinggir plat panas (4p per masak)'
-  },
-  {
-    id: 'martabak_mini',
-    name: 'Martabak Mini',
-    short: 'Martabak',
-    icon: '🥙',
-    defaultPrice: 12000,
-    minPrice: 8000,
-    maxPrice: 28000,
-    fairPrice: 13000,
-    cookBatchQty: 4,
-    maxDisplay: 12,
-    needsHeat: true,
-    ingredients: { eggs: 1, veggies: 1 },
-    color: '#c97c24',
-    accent: '#fde047',
-    desc: 'Martabak telur mini kulit lumpia garing (4p per masak)'
-  },
-  {
-    id: 'sate_bakar',
-    name: 'Sosis & Bakso Bakar',
-    short: 'Bakar',
-    icon: '🍢',
-    defaultPrice: 10000,
-    minPrice: 6000,
-    maxPrice: 25000,
-    fairPrice: 11000,
-    cookBatchQty: 5,
-    maxDisplay: 15,
-    needsHeat: true,
-    ingredients: { skewers: 5, spices: 1 },
-    color: '#a8291d',
-    accent: '#f97316',
-    desc: 'Sosis, bakso & cumi tusuk bakar bumbu kecap (laris pas Tahun Baru!)'
-  },
-  {
-    id: 'es_teh',
-    name: 'Es Teh Jumbo',
-    short: 'Es Teh',
-    icon: '🧋',
-    defaultPrice: 5000,
-    minPrice: 3000,
-    maxPrice: 15000,
-    fairPrice: 6000,
-    cookBatchQty: 6,
-    maxDisplay: 18,
-    needsHeat: false,
-    ingredients: { drinks: 6 },
-    color: '#854d0e',
-    accent: '#fbbf24',
-    desc: 'Es teh manis jumbo segar di dispenser samping gerobak (cepat saji!)'
-  }
-];
-export const DISPLAY_BY_ID = Object.fromEntries(DISPLAY_ITEMS.map((d) => [d.id, d]));
-
 export const VEGGIE_TOPPINGS = [
   { id: 'cabai_rawit', name: 'Cabai Rawit', short: 'Cabai', row: 0, col: 0, color: '#349e38', accent: '#ef4444', flavorValue: 1000, stockKey: 'veggies', basinSprite: 'basin_cabai_rawit' },
   { id: 'daun_bawang', name: 'Daun Bawang', short: 'D.Bawang', row: 0, col: 1, color: '#42a33d', accent: '#daf2c2', flavorValue: 1000, stockKey: 'veggies', basinSprite: 'basin_daun_bawang' },
@@ -184,12 +110,10 @@ export const MEAT_BY_ID = Object.fromEntries(MEAT_TYPES.map((m) => [m.id, m]));
 export const STOCK_ITEMS = [
   { id: 'buns', name: 'Roti Panggang Bulat', icon: '🥖', packQty: 15, packCost: 34000, baseMax: 55, perishable: true, desc: 'Adonan roti bulat siap panggang garing' },
   { id: 'beef', name: 'Daging Sapi Segar', icon: '🥩', packQty: 15, packCost: 92000, baseMax: 50, perishable: true, desc: 'Bahan utama daging sapi cincang (mudah basi tanpa kulkas)' },
-  { id: 'chicken', name: 'Daging Ayam Fillet', icon: '🍗', packQty: 18, packCost: 62000, baseMax: 60, perishable: true, desc: 'Bahan utama ayam cincang & isian Kuotie' },
-  { id: 'eggs', name: 'Telur Ayam (1 Tray)', icon: '🥚', packQty: 16, packCost: 32000, baseMax: 55, perishable: true, desc: 'Untuk telur orak-arik & Martabak Mini' },
+  { id: 'chicken', name: 'Daging Ayam Fillet', icon: '🍗', packQty: 18, packCost: 62000, baseMax: 60, perishable: true, desc: 'Bahan utama daging ayam cincang gurih' },
+  { id: 'eggs', name: 'Telur Ayam (1 Tray)', icon: '🥚', packQty: 16, packCost: 32000, baseMax: 55, perishable: true, desc: 'Tambahan telur orak-arik panas (+Rp 3.000/porsi)' },
   { id: 'squid', name: 'Cumi Segar Cincin', icon: '🦑', packQty: 12, packCost: 64000, baseMax: 40, perishable: true, desc: 'Tambahan cumi cincin kenyal (+Rp 6.000/porsi)' },
-  { id: 'tofu', name: 'Tahu Goreng Dadu', icon: '🟨', packQty: 18, packCost: 24000, baseMax: 55, perishable: true, desc: 'Tambahan tahu goreng berbumbu' },
-  { id: 'skewers', name: 'Sosis & Bakso Tusuk', icon: '🍢', packQty: 20, packCost: 58000, baseMax: 75, perishable: true, desc: 'Untuk display Sosis & Bakso Bakar di plat panas' },
-  { id: 'drinks', name: 'Teh, Gula & Es Batu', icon: '🧋', packQty: 24, packCost: 26000, baseMax: 90, perishable: false, desc: 'Bahan Es Teh Jumbo segar di termos dispenser' },
+  { id: 'tofu', name: 'Tahu Goreng Dadu', icon: '🟨', packQty: 18, packCost: 24000, baseMax: 55, perishable: true, desc: 'Tambahan tahu goreng berbumbu (+Rp 3.000/porsi)' },
   { id: 'veggies', name: 'Sayur Pasar Lokal', icon: '🥬', packQty: 25, packCost: 22000, baseMax: 80, perishable: true, desc: 'Cabai rawit, daun bawang, seledri, bawang goreng & acar' },
   { id: 'spices', name: 'Bumbu & Kecap', icon: '🌶️', packQty: 30, packCost: 20000, baseMax: 100, perishable: false, desc: 'Kecap manis, sambal, bawang putih, lada & kaldu' },
   { id: 'wrappers', name: 'Kertas Bungkus & Kresek', icon: '📦', packQty: 25, packCost: 16000, baseMax: 110, perishable: false, desc: 'Kertas kraft tahan minyak & kantong plastik' },
@@ -327,9 +251,9 @@ export const DATA_PLANS = [
 
 // Kandidat Karyawan (1 slot karyawan utama, gaji bebas diatur dengan acuan UMR 2026!)
 export const EMPLOYEE_CANDIDATES = [
-  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Cekatan layani menu display & Es Teh' },
-  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Teliti, ramah & rajin bersihkan plat seng' },
-  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Tahan begadang saat shift malam & Tahun Baru' }
+  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Gercep menggoreng daging di kompor sebelah & isi Rak Display Roujiamo' },
+  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Super cepat layani pembeli dari Display & rajin bersihkan plat seng' },
+  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Jago masak & jaga lapak real-time saat kamu sedang logout' }
 ];
 
 export const CUSTOMER_STYLES = [
