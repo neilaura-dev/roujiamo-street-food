@@ -398,14 +398,17 @@ function actionAddProteinBatch(kind) {
     state.batch.hasBeef = kind === 'beef';
     state.batch.hasChicken = kind === 'chicken';
     state.batch.portions = addQty;
+    state.batch.cookProgress = 0;
     state.batch.chopProgress = 0;
     state.batch.chopCount = 0;
     state.batch.seasonings = [];
   } else {
+    const oldQty = state.batch.portions;
     if (kind === 'beef') state.batch.hasBeef = true;
     if (kind === 'chicken') state.batch.hasChicken = true;
     state.batch.portions += addQty;
-    state.batch.chopProgress = Math.max(0, state.batch.chopProgress * 0.55);
+    state.batch.cookProgress = Math.round((state.batch.cookProgress * oldQty) / state.batch.portions);
+    state.batch.chopProgress = Math.max(0, state.batch.chopProgress * 0.52);
   }
 
   hands.trigger('addMeatBatch');
@@ -419,7 +422,7 @@ function actionAddProteinBatch(kind) {
   particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 14, `+${addQty}p ${kind === 'beef' ? 'Sapi' : 'Ayam'}`, '#86efac', 13);
 }
 
-// Manual Dual-Cleaver Chop (NO speed upgrade — stays fun, rhythmic & tactile!)
+// Manual Realistic Dual-Cleaver Chop (Slower & realistic — scaled to batch size, stirring helps cook slightly!)
 function actionDualChopMeat() {
   const L = renderer.layout;
   const b = state.batch;
@@ -430,13 +433,19 @@ function actionDualChopMeat() {
   }
 
   const fatigueMult = (state.save.hunger < 20 || state.save.isSick) ? 0.72 : 1.0;
-  const stepGain = 15 * fatigueMult; // Consistent ~7 fun rhythmic chops for 100% fine mince!
+  // Realistic chopping effort: ~15-24 rhythmic twin-cleaver chops for a full batch!
+  const sizeScale = Math.max(3.6, 8.2 - b.portions * 0.34);
+  const stepGain = sizeScale * fatigueMult;
   b.chopProgress = Math.min(100, b.chopProgress + stepGain);
+  // Tossing/chopping on a hot plate helps heat penetrate evenly (+1.6% cook progress per chop if plate is hot!)
+  if (state.griddle.temp >= 72 && b.cookProgress < 100) {
+    b.cookProgress = Math.min(100, b.cookProgress + 1.6);
+  }
   b.chopCount++;
   chopHandToggle = 1 - chopHandToggle;
   state.screenShake = 1.0;
-  state.save.hunger = Math.max(0, state.save.hunger - 0.14);
-  state.save.hygiene = Math.max(0, state.save.hygiene - 0.25);
+  state.save.hunger = Math.max(0, state.save.hunger - 0.10);
+  state.save.hygiene = Math.max(0, state.save.hygiene - 0.16);
 
   hands.trigger('dualChop', { side: chopHandToggle });
   sound.playDualCleaverChop(chopHandToggle, b.chopCount);
@@ -449,7 +458,8 @@ function actionDualChopMeat() {
 
   particles.spawnChopBurst(L.meatZone.cx, L.meatZone.cy, burstColors, 11);
   if (b.chopProgress >= 100 && b.chopProgress - stepGain < 100) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 22, `✓ ${b.portions}p Siap`, '#86efac', 14);
+    const msg = b.cookProgress >= 85 ? `✓ ${b.portions}p Siap Isi!` : `🔪 Halus! Tunggu matang (${Math.round(b.cookProgress)}%)`;
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 22, msg, b.cookProgress >= 85 ? '#86efac' : '#fed7aa', 13);
   }
 }
 
@@ -538,7 +548,17 @@ function actionScoopBatchIntoBun() {
   const a = state.assembly, b = state.batch;
   if (a.stage === 'whole') { actionSliceBun(); return; }
   if (a.stage !== 'sliced') return;
-  if (b.portions <= 0) { particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Cincang dulu!', '#fde047', 12); sound.playError(); return; }
+  if (b.portions <= 0) { particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh daging dulu!', '#fde047', 12); sound.playError(); return; }
+  if ((b.cookProgress || 0) < 85) {
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 12, `Belum matang (${Math.round(b.cookProgress || 0)}%)!`, '#fed7aa', 12);
+    sound.playError();
+    return;
+  }
+  if (b.chopProgress < 80) {
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 12, `Cincang lagi (${Math.round(b.chopProgress)}%)!`, '#fde047', 12);
+    sound.playError();
+    return;
+  }
 
   b.portions--;
   a.hasBeef = b.hasBeef;
@@ -548,7 +568,7 @@ function actionScoopBatchIntoBun() {
   a.seasonings = [...b.seasonings];
   a.stage = 'stuffed';
 
-  if (b.portions <= 0) { b.hasBeef = false; b.hasChicken = false; b.chopProgress = 0; b.chopCount = 0; b.seasonings = []; }
+  if (b.portions <= 0) { b.hasBeef = false; b.hasChicken = false; b.cookProgress = 0; b.chopProgress = 0; b.chopCount = 0; b.seasonings = []; }
   hands.trigger('stuffBun');
   sound.playStuffBun();
   if (a.serveTemp >= 60) particles.spawnSteam(L.bunSpot.cx, L.bunSpot.cy - 6, 5, 0.95, 0.28);
@@ -1797,7 +1817,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=12').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=13').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

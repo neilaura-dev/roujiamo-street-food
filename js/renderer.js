@@ -895,6 +895,13 @@ export class GameRenderer {
       ctx.arc(sx - 4, sy - 8 - stRise, 3.5 + stRise * 0.16, 0, Math.PI * 2);
       ctx.arc(sx + 5, sy - 11 - ((stRise + 9) % 18), 3.2, 0, Math.PI * 2);
       ctx.fill();
+
+      // Realistic cooking progress bar above employee's side wok!
+      const prog = Math.max(0, Math.min(100, state.employeeStove.progress || 0));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.beginPath(); ctx.roundRect(sx - 16, sy - 21, 32, 6, 3); ctx.fill();
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath(); ctx.roundRect(sx - 15, sy - 20, Math.max(2, (30 * prog) / 100), 4, 2); ctx.fill();
     }
 
     // Name tag
@@ -1369,14 +1376,19 @@ export class GameRenderer {
 
       this._drawMixedIngredientsOverlay(ctx, zone.cx, zone.cy, mw * 0.34, mh * 0.30, b.seasonings);
 
-      const isReady = b.chopProgress >= 85;
-      const badgeW = 92;
-      ctx.fillStyle = isReady ? 'rgba(20, 96, 40, 0.92)' : 'rgba(28, 12, 6, 0.88)';
-      ctx.strokeStyle = isReady ? '#86efac' : '#fde047'; ctx.lineWidth = 1.2;
+      const isCooked = (b.cookProgress || 0) >= 85;
+      const isChopped = b.chopProgress >= 85;
+      const isReady = isCooked && isChopped;
+      const badgeW = 114;
+      ctx.fillStyle = isReady ? 'rgba(20, 96, 40, 0.94)' : 'rgba(28, 12, 6, 0.90)';
+      ctx.strokeStyle = isReady ? '#86efac' : (!isCooked ? '#fb923c' : '#fde047'); ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.roundRect(zone.cx - badgeW / 2, zone.y - 6, badgeW, 16, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isReady ? '#dcfce7' : '#fef08a';
-      ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(isReady ? `Siap: ${b.portions}p` : `${Math.round(b.chopProgress)}% (${b.portions}p)`, zone.cx, zone.y + 2.5);
+      ctx.fillStyle = isReady ? '#dcfce7' : (!isCooked ? '#fed7aa' : '#fef08a');
+      ctx.font = '800 8.2px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const statusTxt = isReady
+        ? `✓ Siap Isi: ${b.portions}p`
+        : `🔥${Math.round(b.cookProgress || 0)}% 🔪${Math.round(b.chopProgress)}% (${b.portions}p)`;
+      ctx.fillText(statusTxt, zone.cx, zone.y + 2.5);
     }
 
     if (hands.action !== 'dualChop' && hands.action !== 'stuffBun') {

@@ -184,10 +184,11 @@ export class GameState {
     this.oilDrizzleAnim = 0;
     this.eatingTimer = 0;
     this.employeeServeTimer = 0.7;
-    this.employeeCookTimer = 2.6;
+    this.employeeCookTimer = 14.0;
+    this.employeeCookDuration = 14.0;
     this.employeeCleanTimer = 7.0;
     this.employeeBubble = null; // { text, timer }
-    this.employeeStove = { frying: false, itemShort: '', timer: 0 };
+    this.employeeStove = { frying: false, itemShort: '', progress: 0, timer: 0 };
     this.worldEventTimer = 75 + Math.random() * 55;
     this.blackoutTimer = 0; // PLN blackout event (Genset protects!)
     this.vloggerBoostTimer = 0; // Viral Food Vlogger boost!
@@ -203,7 +204,8 @@ export class GameState {
       hasBeef: false,
       hasChicken: false,
       portions: 0,
-      chopProgress: 0,
+      cookProgress: 0, // 0..100% realistic cooking time on hot zinc griddle!
+      chopProgress: 0, // 0..100% realistic dual-cleaver chopping!
       chopCount: 0,
       temp: 82,
       seasonings: []
@@ -864,7 +866,7 @@ export class GameState {
     this.griddle.flameLevel = this.save.lpgPercent > 0 ? 2 : 0;
     this.griddle.temp = this.griddle.flameLevel > 0 ? 86 : 32;
     this.griddle.bunTemp = this.griddle.temp - 4;
-    this.batch = { hasBeef: false, hasChicken: false, portions: 0, chopProgress: 0, chopCount: 0, temp: this.griddle.temp, seasonings: [] };
+    this.batch = { hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: this.griddle.temp, seasonings: [] };
 
     const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
     this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
@@ -1233,7 +1235,8 @@ export class GameState {
       daysWorked: 0
     };
     this.employeeServeTimer = 0.5;
-    this.employeeCookTimer = 1.6;
+    this.employeeCookDuration = 14.5;
+    this.employeeCookTimer = 14.5;
     this.persist();
     return true;
   }
@@ -1407,9 +1410,18 @@ export class GameState {
     this.batch.temp += (this.griddle.temp - this.batch.temp) * Math.min(1, foodFollow);
     this.griddle.bunTemp += (this.griddle.temp - 4 - this.griddle.bunTemp) * Math.min(1, foodFollow * 0.9);
 
+    // REALISTIC MEAT COOKING TIME ON HOT ZINC GRIDDLE (~18s on high flame, ~30s on medium flame!)
+    if (this.batch.portions > 0 && this.batch.cookProgress < 100 && this.griddle.temp >= 62) {
+      const heatRate = this.griddle.temp >= 120 ? 5.4 : (this.griddle.temp >= 92 ? 3.2 : 1.7);
+      const sizePenalty = Math.max(0.65, 1.12 - this.batch.portions * 0.032);
+      const burnerBoost = 1 + (burnerLvl - 1) * 0.04;
+      this.batch.cookProgress = Math.min(100, this.batch.cookProgress + heatRate * sizePenalty * burnerBoost * dt);
+    }
+
+    // REALISTIC FLATBREAD TOASTING TIME (~10-14s per toasted crispy bun!)
     if (this.grill.readyBuns < this.grill.maxBuns && this.save.stock.buns > this.grill.readyBuns) {
-      const heatFactor = this.griddle.temp >= 65 ? 1.0 : (this.griddle.temp >= 45 ? 0.5 : 0.18);
-      const bakeDuration = Math.max(1.2, 3.2 - (burnerLvl - 1) * 0.22);
+      const heatFactor = this.griddle.temp >= 95 ? 1.15 : (this.griddle.temp >= 65 ? 0.85 : (this.griddle.temp >= 45 ? 0.35 : 0.08));
+      const bakeDuration = Math.max(8.5, 13.5 - (burnerLvl - 1) * 0.5);
       this.grill.bakeTimer += dt * heatFactor;
       if (this.grill.bakeTimer >= bakeDuration) {
         this.grill.bakeTimer = 0;
@@ -1449,21 +1461,25 @@ export class GameState {
         this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.45);
       }
 
-      // 2. CONTINUOUS SIDE-STOVE FRYING LOOP (~3.4s per fresh Roujiamo cooked into Warm Display Rack!)
+      // 2. REALISTIC SIDE-STOVE FRYING LOOP (~14.5s per fresh Roujiamo cooked into Warm Display Rack!)
       const cap = this.getDisplayCapacity();
-      if (this.save.displayRoujiamo.length < cap) {
-        this.employeeStove.frying = this.save.lpgPercent > 1 && this.save.stock.buns > 0 && (this.save.stock.beef + this.save.stock.chicken) > 0 && this.save.stock.wrappers > 0;
-        this.employeeStove.timer = this.employeeStove.frying ? 1.2 : 0;
+      const canCook = this.save.displayRoujiamo.length < cap && this.save.lpgPercent > 1 && this.save.stock.buns > 0 && (this.save.stock.beef + this.save.stock.chicken) > 0 && this.save.stock.wrappers > 0;
+      if (canCook) {
         this.employeeCookTimer -= dt * speedMult;
+        const pct = Math.max(0, Math.min(100, Math.round((1 - this.employeeCookTimer / this.employeeCookDuration) * 100)));
+        this.employeeStove = { frying: true, itemShort: 'Roujiamo', progress: pct, timer: 1.0 };
         if (this.employeeCookTimer <= 0) {
-          this.employeeCookTimer = 3.4;
+          this.employeeCookTimer = this.employeeCookDuration;
           const cook = this.employeeFryRoujiamoToDisplay();
           if (cook.ok) {
-            this.employeeStove = { frying: true, itemShort: cook.label, timer: 2.2 };
-            this.employeeBubble = { text: `🍳 +1 ${cook.label}→Display`, timer: 1.8 };
+            this.employeeStove = { frying: true, itemShort: cook.label, progress: 100, timer: 1.2 };
+            this.employeeBubble = { text: `🍳 +1 ${cook.label}→Display`, timer: 2.0 };
             callbacks.onEmployeeAssist?.(cook.label, true);
           }
         }
+      } else {
+        this.employeeStove.frying = false;
+        this.employeeStove.progress = 0;
       }
 
       // 3. Auto-clean griddle periodically when UMR-compliant
