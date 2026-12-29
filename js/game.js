@@ -20,10 +20,14 @@ import {
   TOKEN_OPTIONS,
   DATA_PLANS,
   EMPLOYEE_CANDIDATES,
+  PROMO_CAMPAIGNS,
+  SECRET_RECIPES,
+  PACKAGING_TIERS,
   KUR_LOANS,
   KAMPUNG_GIFTS,
   formatRp,
-  formatRpShort
+  formatRpShort,
+  formatHudRp
 } from './config.js';
 import { sound } from './audio.js';
 import { sprites } from './sprites.js';
@@ -38,14 +42,16 @@ const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 
 const hudBar = document.getElementById('hud-bar');
+const appShell = document.getElementById('app-shell');
+const safeBottomProbe = document.getElementById('safe-bottom-probe');
 const hudRealtimePill = document.getElementById('hud-realtime-pill');
 const hudClockText = document.getElementById('hud-clock-text');
-const hudTzText = document.getElementById('hud-tz-text');
 const hudWeatherIcon = document.getElementById('hud-weather-icon');
 const hudTempText = document.getElementById('hud-temp-text');
 const hudEatIcon = document.getElementById('hud-eat-icon');
 const hudHungerText = document.getElementById('hud-hunger-text');
-const hudMoneyText = document.getElementById('hud-money-text');
+const hudCashText = document.getElementById('hud-cash-text');
+const hudDanaText = document.getElementById('hud-dana-text');
 const shopBadge = document.getElementById('shop-badge');
 const eventBanner = document.getElementById('event-banner');
 const eventToast = document.getElementById('event-toast');
@@ -56,6 +62,7 @@ const btnCloseEvent = document.getElementById('btn-close-event');
 
 const btnEat = document.getElementById('btn-eat');
 const btnWallet = document.getElementById('btn-wallet');
+const btnWalletDana = document.getElementById('btn-wallet-dana');
 const btnMap = document.getElementById('btn-map');
 const btnEmpire = document.getElementById('btn-empire');
 const btnShop = document.getElementById('btn-shop');
@@ -217,10 +224,18 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
 }
 
 function resizeCanvas() {
+  // Lock #app-shell height strictly to real visible viewport (prevents bottom bar from hiding under Chrome/Safari URL or gesture bars!)
+  if (appShell) {
+    const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const realH = Math.max(460, Math.floor(Math.min(window.innerHeight || vvH, vvH)));
+    appShell.style.height = `${realH}px`;
+  }
+  const safeBot = safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0;
+  renderer.setSafeBottom(safeBot);
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   viewW = Math.max(300, Math.round(rect.width));
-  viewH = Math.max(520, Math.round(rect.height));
+  viewH = Math.max(460, Math.round(rect.height));
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -228,6 +243,8 @@ function resizeCanvas() {
   renderer.computeLayout(viewW, viewH);
 }
 window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 180));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 sprites.init();
 state.syncLiveWeather(true).then(() => {
@@ -272,7 +289,6 @@ function updateHud() {
     hudClockText.textContent = clk;
     lastHudClock = clk;
   }
-  if (hudTzText) hudTzText.textContent = state.rt.tzLabel;
   hudWeatherIcon.textContent = state.liveWeather.icon;
   hudTempText.textContent = `${state.liveWeather.tempC}°`;
 
@@ -280,8 +296,8 @@ function updateHud() {
   hudEatIcon.textContent = state.save.isSick ? '🤒' : '🍽️';
   hudHungerText.textContent = `${hPct}%`;
   btnEat.classList.toggle('low', hPct < 28 || state.save.isSick);
-  const totMoney = state.getTotalMoney();
-  hudMoneyText.textContent = totMoney >= 10000000 ? formatRpShort(totMoney) : formatRp(totMoney);
+  if (hudCashText) hudCashText.textContent = formatHudRp(state.save.cash);
+  if (hudDanaText) hudDanaText.textContent = formatHudRp(state.save.dana);
   shopBadge.classList.toggle('hidden', !state.hasLowStock());
 
   const ev = state.rt.events.primary;
@@ -846,11 +862,24 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
   const totalWallet = state.getTotalMoney();
 
   if (tabName === 'restock') {
+    const cycleKey = `${state.rt.dateKey}#c${state.save.cycleDay || 1}`;
+    const hasWholesale = state.save.wholesalePassDate === cycleKey;
     const info = document.createElement('div');
     info.className = 'shop-item';
-    info.style.borderColor = 'rgba(105,224,131,0.4)';
-    const rxText = (state.getActiveVehicleObj().marketDiscount || 0) > 0 ? ' • 🏍️ Diskon Pasar Induk -16%!' : '';
-    info.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">📊 Harga Pasar Saat Ini${rxText}</div><div class="shop-item-desc">Harga pasar berubah setiap lewat tengah malam • Bahan segar di atas batas Kulkas Lv.${state.save.upgrades.kulkas_freezer} bisa basi!</div></div>`;
+    info.style.borderColor = 'rgba(105,224,131,0.45)';
+    const rxText = (state.getActiveVehicleObj().marketDiscount || 0) > 0 ? ' • 🏍️ Diskon Kendaraan Aktif!' : '';
+    info.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🏪 Pasar Induk &amp; Harga Bahan${rxText}</div>
+        <div class="shop-item-desc">${hasWholesale ? '✅ Diskon Grosir -16% aktif! ' : 'Pergi ke Pasar Induk untuk diskon grosir -16%! '}Batas Kulkas Lv.${state.save.upgrades.kulkas_freezer}.</div>
+      </div>
+      <button class="shop-buy-btn ${hasWholesale ? 'owned' : ''}" ${hasWholesale ? 'disabled' : ''}>${hasWholesale ? 'Grosir ✓' : '🏪 Grosir'}</button>
+    `;
+    info.querySelector('button').addEventListener('click', () => {
+      const r = state.visitPasarInduk();
+      if (r.ok) { sound.playUpgrade(); showToast('🏪 Diskon Grosir Pasar Induk -16% aktif!'); onRefresh(); updateHud(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
     container.appendChild(info);
 
     STOCK_ITEMS.forEach((item) => {
@@ -870,12 +899,124 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           <div class="shop-item-desc">${item.desc}${safeInfo}</div>
           <div class="stock-bar-wrap"><div class="stock-bar-fill" style="width:${pct}%"></div></div>
         </div>
-        <button class="shop-buy-btn" ${full || totalWallet < cost ? 'disabled' : ''}>
-          ${full ? 'Penuh' : `+${item.packQty} • ${formatRp(cost)}`}
+        <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+          <button class="shop-buy-btn btn-buy-one" ${full || totalWallet < cost ? 'disabled' : ''}>
+            ${full ? 'Penuh' : `+${item.packQty} • ${formatRpShort(cost)}`}
+          </button>
+          ${!full && (maxCap - qty) > item.packQty ? `<button class="price-step-btn btn-buy-fill" style="font-size:10px;padding:3px 6px;" ${totalWallet < cost ? 'disabled' : ''}>⚡ Penuhi</button>` : ''}
+        </div>
+      `;
+      card.querySelector('.btn-buy-one').addEventListener('click', () => {
+        if (state.buyStock(item.id)) { sound.playPayment(false, true); onRefresh(); updateHud(); }
+      });
+      const fillBtn = card.querySelector('.btn-buy-fill');
+      if (fillBtn) {
+        fillBtn.addEventListener('click', () => {
+          const n = state.buyStockFill(item.id);
+          if (n > 0) { sound.playUpgrade(); showToast(`📦 Beli ${n} paket ${item.name}`); onRefresh(); updateHud(); }
+          else sound.playError();
+        });
+      }
+      container.appendChild(card);
+    });
+  } else if (tabName === 'lapak') {
+    // SEWA LAPAK & TEMPAT USAHA (Selalu tersedia saat persiapan maupun saat jualan!)
+    const curLoc = state.getActiveLocationObj();
+    const ownsRx = state.save.ownedVehicles.includes('rxking');
+    const ownsPickup = state.save.ownedVehicles.includes('pickup');
+    const ownsAnyMotor = ownsRx || ownsPickup;
+    const statusBanner = document.createElement('div');
+    statusBanner.className = 'shop-item';
+    statusBanner.style.borderColor = 'rgba(245,193,86,0.5)';
+    const activeCont = state.save.lapakContract.locationId === curLoc.id && state.save.lapakContract.daysLeft > 0;
+    statusBanner.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">📍 Tempat Aktif: <strong class="gold-text">${curLoc.name}</strong></div>
+        <div class="shop-item-desc">Keramaian: <strong>${curLoc.crowdMult}x</strong> • ${curLoc.rainShield ? '☔ Anti Hujan' : '🌦️ Terbuka'} • ${activeCont ? `<span class="green-text">Kontrak sisa ${state.save.lapakContract.daysLeft} siklus</span>` : (curLoc.dailyFee ? `Sewa ${formatRp(curLoc.dailyFee)}/siklus` : 'Bebas Sewa!')}</div>
+      </div>
+    `;
+    container.appendChild(statusBanner);
+
+    LOCATIONS.forEach((loc) => {
+      const isRukoBuy = loc.id === 'ruko_milik';
+      const ownedRuko = state.save.finance.ownedRuko;
+      const locked = (loc.requiresVehicle && !ownsAnyMotor) || (isRukoBuy && !ownedRuko);
+      const active = state.save.activeLocation === loc.id;
+      const hasContract = state.save.lapakContract.locationId === loc.id && state.save.lapakContract.daysLeft > 0;
+      const lc = document.createElement('div');
+      lc.className = 'shop-item';
+      if (active) lc.style.borderColor = 'rgba(105,224,131,0.55)';
+      lc.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">🏪 ${loc.name} ${hasContract ? `<span class="green-text">(Kontrak ${state.save.lapakContract.daysLeft}x)</span>` : ''}</div>
+          <div class="shop-item-desc">${loc.desc}${loc.dailyFee ? ` • Harian ${formatRp(loc.dailyFee)}` : ''}</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
+          ${isRukoBuy && !ownedRuko
+            ? `<button class="shop-buy-btn btn-buy-ruko" ${totalWallet < loc.buyPrice ? 'disabled' : ''}>Beli ${formatRpShort(loc.buyPrice)}</button>`
+            : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Aktif ✓' : locked ? 'Butuh Motor' : (loc.dailyFee ? `Sewa ${formatRpShort(loc.dailyFee)}` : 'Pilih')}</button>`}
+          ${loc.weeklyFee > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-week-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < loc.weeklyFee ? 'disabled' : ''}>7x ${formatRpShort(loc.weeklyFee)}</button>` : ''}
+          ${loc.monthlyFee > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-month-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < loc.monthlyFee ? 'disabled' : ''}>30x ${formatRpShort(loc.monthlyFee)}</button>` : ''}
+        </div>
+      `;
+      const buyRukoBtn = lc.querySelector('.btn-buy-ruko');
+      if (buyRukoBtn) {
+        buyRukoBtn.addEventListener('click', () => {
+          if (state.buyOwnRuko()) { sound.playUpgrade(); showToast('🏢 Selamat! Ruko SHM Milik Sendiri aktif!'); onRefresh(); updateHud(); }
+        });
+      }
+      const pickBtn = lc.querySelector('.btn-pick-loc');
+      if (pickBtn) {
+        pickBtn.addEventListener('click', () => {
+          const r = state.selectLapakDaily(loc.id);
+          if (r.ok) { sound.playUpgrade(); showToast(`📍 Pindah jualan ke ${loc.name}!`); onRefresh(); updateHud(); }
+          else { sound.playError(); showToast(r.reason); }
+        });
+      }
+      const wkBtn = lc.querySelector('.btn-week-loc');
+      if (wkBtn) {
+        wkBtn.addEventListener('click', () => {
+          if (state.rentWeeklyLapak(loc.id, 7)) { sound.playUpgrade(); showToast(`📍 Kontrak 7x ${loc.name} aktif!`); onRefresh(); updateHud(); }
+        });
+      }
+      const moBtn = lc.querySelector('.btn-month-loc');
+      if (moBtn) {
+        moBtn.addEventListener('click', () => {
+          if (state.rentWeeklyLapak(loc.id, 30)) { sound.playUpgrade(); showToast(`📍 Kontrak 30x ${loc.name} aktif!`); onRefresh(); updateHud(); }
+        });
+      }
+      container.appendChild(lc);
+    });
+  } else if (tabName === 'promo') {
+    const pHead = document.createElement('div');
+    pHead.className = 'shop-item';
+    pHead.style.borderColor = 'rgba(253,224,71,0.45)';
+    const act = state.activePromo;
+    pHead.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">📣 Promosi &amp; Iklan Gerobak</div>
+        <div class="shop-item-desc">${act ? `<strong class="green-text">AKTIF: ${act.icon} ${act.name} (sisa ${Math.ceil(act.timer)} menit game)</strong>` : 'Jalankan brosur, iklan Ojol, atau endorse Food Vlogger biar antrean makin ramai!'}</div>
+      </div>
+    `;
+    container.appendChild(pHead);
+
+    PROMO_CAMPAIGNS.forEach((p) => {
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      const isActive = state.activePromo && state.activePromo.id === p.id;
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${p.icon} ${p.name}</div>
+          <div class="shop-item-desc">${p.desc}</div>
+        </div>
+        <button class="shop-buy-btn ${isActive ? 'owned' : ''}" ${isActive || totalWallet < p.cost ? 'disabled' : ''}>
+          ${isActive ? 'Aktif ✓' : formatRp(p.cost)}
         </button>
       `;
       card.querySelector('button').addEventListener('click', () => {
-        if (state.buyStock(item.id)) { sound.playPayment(false, true); onRefresh(); updateHud(); }
+        const r = state.buyPromoCampaign(p.id);
+        if (r.ok) { sound.playUpgrade(); showToast(r.msg); onRefresh(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
       });
       container.appendChild(card);
     });
@@ -910,6 +1051,46 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       </div>
     `;
     container.appendChild(dispCard);
+
+    // 2b. Kemasan Premium & Resep Rahasia Nusantara (Naikkan Harga Jual Wajar!)
+    PACKAGING_TIERS.filter((pk) => pk.price > 0).forEach((pk) => {
+      const owned = (state.save.ownedPackaging || []).includes(pk.id);
+      const equipped = state.save.packagingId === pk.id;
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">📦 ${pk.name}</div>
+          <div class="shop-item-desc">${pk.desc}</div>
+        </div>
+        <button class="shop-buy-btn ${equipped ? 'owned' : ''}" ${equipped || (!owned && totalWallet < pk.price) ? 'disabled' : ''}>
+          ${equipped ? 'Dipakai ✓' : owned ? 'Pakai' : formatRp(pk.price)}
+        </button>
+      `;
+      card.querySelector('button').addEventListener('click', () => {
+        if (state.buyOrEquipPackaging(pk.id)) { sound.playUpgrade(); showToast(`📦 ${pk.name} aktif!`); onRefresh(); updateHud(); }
+      });
+      container.appendChild(card);
+    });
+
+    SECRET_RECIPES.forEach((rec) => {
+      const owned = (state.save.ownedRecipes || []).includes(rec.id);
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${rec.icon} ${rec.name}</div>
+          <div class="shop-item-desc">${rec.desc}</div>
+        </div>
+        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < rec.price ? 'disabled' : ''}>
+          ${owned ? 'Dikuasai ✓' : formatRp(rec.price)}
+        </button>
+      `;
+      card.querySelector('button').addEventListener('click', () => {
+        if (state.buySecretRecipe(rec.id)) { sound.playUpgrade(); showToast(`${rec.icon} ${rec.name} dikuasai!`); onRefresh(); updateHud(); }
+      });
+      container.appendChild(card);
+    });
 
     // 3. Jumat Berkah Sedekah (aktif setiap hari Jumat!)
     const isFri = state.rt.dow === 5;
@@ -1010,6 +1191,25 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       stToggle.querySelector('button').addEventListener('click', () => { state.toggleEmployeeOfflineStandby(); sound.playSwitchClick(); onRefresh(); });
       container.appendChild(stToggle);
 
+      // Pelatihan Karyawan Lv.1-5
+      const tLvl = emp.trainLevel || 1;
+      const tCost = 450000 * tLvl;
+      const trainCard = document.createElement('div');
+      trainCard.className = 'shop-item';
+      trainCard.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">🎓 Pelatihan Karyawan <span class="gold-text">Lv.${tLvl}/5</span></div>
+          <div class="shop-item-desc">Karyawan makin cekatan goreng kompor sebelah &amp; layani pembeli (+14%/Lv)</div>
+        </div>
+        <button class="shop-buy-btn ${tLvl >= 5 ? 'owned' : ''}" ${tLvl >= 5 || totalWallet < tCost ? 'disabled' : ''}>${tLvl >= 5 ? 'MAX ✓' : formatRpShort(tCost)}</button>
+      `;
+      trainCard.querySelector('button').addEventListener('click', () => {
+        const r = state.trainEmployee();
+        if (r.ok) { sound.playUpgrade(); showToast(`🎓 ${emp.name} naik ke Pelatihan Lv.${r.lvl}!`); onRefresh(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      container.appendChild(trainCard);
+
       // Pay Accrued Salary + Fire option
       const payCard = document.createElement('div');
       payCard.className = 'shop-item';
@@ -1031,52 +1231,10 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       });
       container.appendChild(payCard);
     }
-  } else if (tabName === 'lapak_motor') {
+  } else if (tabName === 'motor') {
     const ownsRx = state.save.ownedVehicles.includes('rxking');
     const ownsPickup = state.save.ownedVehicles.includes('pickup');
     const ownsAnyMotor = ownsRx || ownsPickup;
-    if (isPrepPhase) {
-      LOCATIONS.forEach((loc) => {
-        const isRukoBuy = loc.id === 'ruko_milik';
-        const ownedRuko = state.save.finance.ownedRuko;
-        const locked = (loc.requiresVehicle && !ownsAnyMotor) || (isRukoBuy && !ownedRuko);
-        const active = state.save.activeLocation === loc.id;
-        const hasContract = state.save.lapakContract.locationId === loc.id && state.save.lapakContract.daysLeft > 0;
-        const lc = document.createElement('div');
-        lc.className = 'shop-item';
-        lc.innerHTML = `
-          <div class="shop-item-info">
-            <div class="shop-item-title">📍 ${loc.name} ${hasContract ? `<span class="green-text">(Kontrak ${state.save.lapakContract.daysLeft}hr)</span>` : ''}</div>
-            <div class="shop-item-desc">${loc.desc}${loc.dailyFee ? ` • Harian ${formatRp(loc.dailyFee)}` : ''}</div>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:4px;">
-            ${isRukoBuy && !ownedRuko
-              ? `<button class="shop-buy-btn btn-buy-ruko" ${totalWallet < loc.buyPrice ? 'disabled' : ''}>Beli ${formatRpShort(loc.buyPrice)}</button>`
-              : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Dipilih ✓' : locked ? 'Butuh Motor' : 'Pilih'}</button>`}
-            ${loc.weeklyFee > 0 && !locked && !hasContract ? `<button class="shop-buy-btn btn-week-loc" ${totalWallet < loc.weeklyFee ? 'disabled' : ''}>7Hr ${formatRpShort(loc.weeklyFee)}</button>` : ''}
-          </div>
-        `;
-        const buyRukoBtn = lc.querySelector('.btn-buy-ruko');
-        if (buyRukoBtn) {
-          buyRukoBtn.addEventListener('click', () => {
-            if (state.buyOwnRuko()) { sound.playUpgrade(); showToast('🏢 Selamat! Ruko SHM Milik Sendiri aktif!'); onRefresh(); updateHud(); }
-          });
-        }
-        const pickBtn = lc.querySelector('.btn-pick-loc');
-        if (pickBtn) {
-          pickBtn.addEventListener('click', () => {
-            if (!locked) { state.save.activeLocation = loc.id; state.persist(); sound.playBunPickup(); onRefresh(); }
-          });
-        }
-        const wkBtn = lc.querySelector('.btn-week-loc');
-        if (wkBtn) {
-          wkBtn.addEventListener('click', () => {
-            if (state.rentWeeklyLapak(loc.id)) { sound.playUpgrade(); showToast(`📍 Kontrak 7 hari ${loc.name} aktif!`); onRefresh(); updateHud(); }
-          });
-        }
-        container.appendChild(lc);
-      });
-    }
 
     const rx = VEHICLES.find((v) => v.id === 'rxking');
     const rxCard = document.createElement('div');
@@ -1696,6 +1854,7 @@ function renderWalletModal() {
 }
 function closeWalletModal() { walletModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; updateHud(); }
 btnWallet.addEventListener('click', openWalletModal);
+if (btnWalletDana) btnWalletDana.addEventListener('click', openWalletModal);
 btnCloseWallet.addEventListener('click', closeWalletModal);
 btnWithdrawDana.addEventListener('click', () => {
   if (state.withdrawDanaToCash(state.save.dana)) { sound.playPayment(false, true); renderWalletModal(); updateHud(); }
@@ -1912,7 +2071,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=16').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=17').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

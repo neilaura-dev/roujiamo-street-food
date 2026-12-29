@@ -21,6 +21,16 @@ export function formatRpShort(amount) {
   return `${sign}Rp ${abs}`;
 }
 
+export function formatHudRp(amount) {
+  const n = Math.round(Number(amount) || 0);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1)}M`;
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}jt`;
+  if (abs >= 1000) return `${sign}${Math.round(abs / 1000)}rb`;
+  return `${sign}${abs}`;
+}
+
 export const OJOL_COMMISSION_RATE = 0.18; // 18% real Indonesian GoFood/GrabFood/ShopeeFood commission!
 
 // 2 Bahan Utama yang Dicincang di Meja Seng Panas
@@ -172,13 +182,35 @@ export const UPGRADES = [
   }
 ];
 
-// Sewa Lapak Jualan + Beli Ruko Sendiri (Endgame!)
+// Sewa Lapak Jualan & Tempat Usaha + Beli Ruko Sendiri (Selalu tersedia di Tab Lapak!)
 export const LOCATIONS = [
-  { id: 'gang', name: 'Pinggir Gang Kontrakan', requiresVehicle: false, fuelCostPct: 0, dailyFee: 5000, weeklyFee: 30000, retribusi: 5000, crowdMult: 1.0, ojolBonus: 0, rainShield: false, isTrotoarLiar: true, desc: 'Retribusi Rp 5rb/hr • Rawan razia Satpol PP' },
-  { id: 'teras_mini', name: 'Sewa Teras Minimarket', requiresVehicle: false, fuelCostPct: 10, dailyFee: 35000, weeklyFee: 210000, retribusi: 10000, crowdMult: 1.34, ojolBonus: 0.08, rainShield: false, isTrotoarLiar: false, desc: 'Aman resmi • Ramai pembeli sore-malam (+34%)' },
-  { id: 'alunalun', name: 'Sentra Kuliner Alun-Alun', requiresVehicle: true, fuelCostPct: 22, dailyFee: 75000, weeklyFee: 450000, retribusi: 15000, crowdMult: 1.72, ojolBonus: 0.16, rainShield: false, isTrotoarLiar: false, desc: 'Butuh Motor/Pick-Up • Paling ramai & banjir Ojol!' },
-  { id: 'ruko_sewa', name: 'Sewa Kios Ruko Strategis', requiresVehicle: false, fuelCostPct: 12, dailyFee: 165000, weeklyFee: 980000, retribusi: 25000, crowdMult: 2.15, ojolBonus: 0.24, rainShield: true, isTrotoarLiar: false, desc: 'Omzet tinggi, resmi & terlindung hujan!' },
-  { id: 'ruko_milik', name: 'Ruko Milik Sendiri (SHM)', requiresVehicle: false, fuelCostPct: 8, dailyFee: 0, weeklyFee: 0, buyPrice: 650000000, retribusi: 15000, crowdMult: 2.55, ojolBonus: 0.30, rainShield: true, isTrotoarLiar: false, desc: 'Beli SHM Rp 650jt — BEBAS sewa lapak selamanya!' }
+  { id: 'gang', name: 'Pinggir Gang Kontrakan', requiresVehicle: false, fuelCostPct: 0, dailyFee: 5000, weeklyFee: 30000, monthlyFee: 110000, retribusi: 5000, crowdMult: 1.0, ojolBonus: 0, rainShield: false, isTrotoarLiar: true, desc: 'Retribusi Rp 5rb/hr • Rawan razia Satpol PP' },
+  { id: 'teras_mini', name: 'Sewa Teras Minimarket', requiresVehicle: false, fuelCostPct: 8, dailyFee: 35000, weeklyFee: 210000, monthlyFee: 780000, retribusi: 10000, crowdMult: 1.34, ojolBonus: 0.08, rainShield: false, isTrotoarLiar: false, desc: 'Resmi & aman • Ramai pembeli mampir (+34%)' },
+  { id: 'kampus', name: 'Sewa Lapak Depan Kampus', requiresVehicle: false, fuelCostPct: 12, dailyFee: 50000, weeklyFee: 300000, monthlyFee: 1100000, retribusi: 12000, crowdMult: 1.52, ojolBonus: 0.14, rainShield: false, isTrotoarLiar: false, desc: 'Mahasiswa ramai siang-malam • Orderan deras (+52%)' },
+  { id: 'alunalun', name: 'Sentra Kuliner Alun-Alun', requiresVehicle: true, fuelCostPct: 20, dailyFee: 75000, weeklyFee: 450000, monthlyFee: 1650000, retribusi: 15000, crowdMult: 1.72, ojolBonus: 0.18, rainShield: false, isTrotoarLiar: false, desc: 'Butuh Motor/Pick-Up • Ramai wisata kuliner & banjir Ojol!' },
+  { id: 'foodcourt', name: 'Sewa Booth Foodcourt Mall', requiresVehicle: false, fuelCostPct: 14, dailyFee: 120000, weeklyFee: 720000, monthlyFee: 2650000, retribusi: 20000, crowdMult: 1.94, ojolBonus: 0.22, rainShield: true, isTrotoarLiar: false, desc: 'Ber-AC, anti hujan & harga jual lebih prestisius (+94%)' },
+  { id: 'ruko_sewa', name: 'Sewa Kios Ruko Strategis', requiresVehicle: false, fuelCostPct: 12, dailyFee: 165000, weeklyFee: 980000, monthlyFee: 3600000, retribusi: 25000, crowdMult: 2.15, ojolBonus: 0.25, rainShield: true, isTrotoarLiar: false, desc: 'Pinggir jalan utama, resmi & terlindung hujan!' },
+  { id: 'ruko_milik', name: 'Ruko Milik Sendiri (SHM)', requiresVehicle: false, fuelCostPct: 8, dailyFee: 0, weeklyFee: 0, monthlyFee: 0, buyPrice: 650000000, retribusi: 15000, crowdMult: 2.55, ojolBonus: 0.30, rainShield: true, isTrotoarLiar: false, desc: 'Beli SHM Rp 650jt — BEBAS sewa tempat selamanya!' }
+];
+
+// Kampanye Promosi, Iklan & Kebersihan Pro (Tab Promo!)
+export const PROMO_CAMPAIGNS = [
+  { id: 'brosur', name: 'Sebar Brosur & Banner Promo', icon: '📄', cost: 45000, durationSec: 180, crowdMult: 1.38, ojolMult: 1.0, desc: 'Tarik +38% pembeli sekitar selama 3 jam game' },
+  { id: 'iklan_ojol', name: 'Iklan GoFood/Grab/ShopeeFood', icon: '🛵', cost: 95000, durationSec: 240, crowdMult: 1.25, ojolMult: 1.65, desc: 'Banjir orderan Ojol +65% selama 4 jam game!' },
+  { id: 'endorse_vlogger', name: 'Endorse Food Vlogger Viral', icon: '🎥', cost: 350000, durationSec: 240, crowdMult: 1.85, ojolMult: 1.40, givesReview: true, desc: 'Viral 1.85x pembeli + langsung dapat review ★5!' },
+  { id: 'sabun_pro', name: 'Cairan Pembersih Seng Pro', icon: '🧴', cost: 25000, instantClean: true, desc: 'Plat seng langsung 100% kinclong & rating higienis naik!' }
+];
+
+// Resep Rahasia & Kemasan Premium (Tab Menu!)
+export const SECRET_RECIPES = [
+  { id: 'lada_hitam', name: 'Resep Lada Hitam Nusantara', icon: '🫑', price: 380000, valueBonus: 1500, desc: 'Aroma lada hitam khas → +Rp 1.500/porsi permanen' },
+  { id: 'sambal_matah', name: 'Resep Sambal Matah Bali', icon: '🌶️', price: 750000, valueBonus: 2000, desc: 'Wangi serai & bawang segar → +Rp 2.000/porsi permanen' },
+  { id: 'rempah_rendang', name: 'Resep Rempah Rendang Padang', icon: '🍛', price: 1650000, valueBonus: 3000, desc: 'Bumbu rempah sultan → +Rp 3.000/porsi permanen!' }
+];
+
+export const PACKAGING_TIERS = [
+  { id: 'kraft', name: 'Kertas Kraft Street Food', price: 0, valueBonus: 0, desc: 'Bungkus kertas klasik tahan minyak' },
+  { id: 'box_premium', name: 'Box Kardus Premium Berlogo', price: 450000, valueBonus: 2000, desc: 'Tampilan elegan → pembeli rela bayar +Rp 2.000/porsi!' }
 ];
 
 // Properti & Tempat Tinggal (Harga realistis Indonesia — target jangka panjang!)
@@ -198,7 +230,9 @@ export const PHONES = [
 
 export const HOUSEHOLD_ITEMS = [
   { id: 'kasur_ac', name: 'Springbed & AC Kamar', icon: '🛏️', price: 5500000, desc: 'Istirahat maksimal — stamina jauh lebih awet & tahan masuk angin!' },
-  { id: 'genset', name: 'Lampu Emergency & Genset', icon: '🔋', price: 4200000, desc: 'Hemat listrik gerobak 25% & tetap terang saat hujan badai!' }
+  { id: 'genset', name: 'Lampu Emergency & Genset', icon: '🔋', price: 4200000, desc: 'Hemat listrik gerobak 25% & tetap terang saat PLN padam!' },
+  { id: 'cctv', name: 'CCTV Gerobak Online', icon: '📹', price: 2800000, desc: 'Pantau gerobak 24 jam — cegah selisih kas karyawan & tambah keamanan!' },
+  { id: 'pos_kasir', name: 'Mesin Kasir POS & Printer', icon: '🧾', price: 4500000, desc: 'Struk rapi & cepat — naikkan prestise +12% minat pembeli!' }
 ];
 
 export const VEHICLES = [

@@ -24,6 +24,9 @@ import {
   TOKEN_OPTIONS,
   DATA_PLANS,
   EMPLOYEE_CANDIDATES,
+  PROMO_CAMPAIGNS,
+  SECRET_RECIPES,
+  PACKAGING_TIERS,
   KUR_LOANS,
   KAMPUNG_GIFTS,
   GOLD_BASE_PRICE,
@@ -101,6 +104,9 @@ export function createInitialSave() {
     phoneId: 'hp_kentang',
     ownedPhones: ['hp_kentang'],
     ownedHousehold: [],
+    ownedRecipes: [],
+    packagingId: 'kraft',
+    ownedPackaging: ['kraft'],
     ownedVehicles: ['jalan_kaki'],
     activeVehicle: 'jalan_kaki',
     fuelPct: 85,
@@ -117,6 +123,7 @@ export function createInitialSave() {
       monthlySalary: DEFAULT_GEO.umr2026,
       standbyOffline: true,
       mood: 88,
+      trainLevel: 1,
       unpaidSalary: 0,
       totalOfflineSales: 0,
       daysWorked: 0
@@ -196,6 +203,7 @@ export class GameState {
     this.worldEventTimer = 75 + Math.random() * 55;
     this.blackoutTimer = 0; // PLN blackout event (Genset protects!)
     this.vloggerBoostTimer = 0; // Viral Food Vlogger boost!
+    this.activePromo = null; // { id, name, icon, timer, crowdMult, ojolMult }
     this.branchTickTimer = 0;
 
     this.prepTasks = { veggies: false, broth: false, chili: false };
@@ -358,6 +366,9 @@ export class GameState {
           ownedHomes: Array.isArray(parsed.ownedHomes) ? parsed.ownedHomes : ['kos_petak'],
           ownedPhones: Array.isArray(parsed.ownedPhones) ? parsed.ownedPhones : ['hp_kentang'],
           ownedHousehold: Array.isArray(parsed.ownedHousehold) ? parsed.ownedHousehold : [],
+          ownedRecipes: Array.isArray(parsed.ownedRecipes) ? parsed.ownedRecipes : [],
+          ownedPackaging: Array.isArray(parsed.ownedPackaging) ? parsed.ownedPackaging : ['kraft'],
+          packagingId: parsed.packagingId || 'kraft',
           ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki']
         };
         if (typeof this.save.gameMinutes !== 'number' || !Number.isFinite(this.save.gameMinutes)) {
@@ -829,7 +840,7 @@ export class GameState {
     let dramaNote = '';
     if (umrRatio < 0.75) {
       emp.mood = Math.max(10, emp.mood - Math.round(simHours * 4));
-      if (grossCash > 20000 && Math.random() < 0.55) {
+      if (grossCash > 20000 && !this.save.ownedHousehold.includes('cctv') && Math.random() < 0.55) {
         cashLeak = Math.round(grossCash * (0.12 + Math.random() * 0.14));
         grossCash -= cashLeak;
         dramaNote = `⚠️ Gaji di bawah UMR 2026! Terjadi selisih laci tunai ${formatRp(cashLeak)}.`;
@@ -994,8 +1005,15 @@ export class GameState {
   getFairRoujiamoPrice() {
     const propBonus = (this.save.upgrades.pernak_pernik - 1) * 1200;
     const ratingBonus = Math.max(0, (this.save.rating - 4.5) * 3000);
+    const recipeBonus = (this.save.ownedRecipes || []).reduce((sum, id) => {
+      const r = SECRET_RECIPES.find((x) => x.id === id);
+      return sum + (r ? r.valueBonus : 0);
+    }, 0);
+    const packObj = PACKAGING_TIERS.find((p) => p.id === this.save.packagingId) || PACKAGING_TIERS[0];
+    const locObj = this.getActiveLocationObj();
+    const locBonus = locObj.id === 'foodcourt' || locObj.id === 'ruko_milik' ? 2000 : 0;
     const power = this.save.geo?.pricePower || 1.0;
-    return Math.round((20000 + propBonus + ratingBonus) * power);
+    return Math.round((20000 + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus) * power);
   }
 
   getPriceDemandFactor() {
@@ -1385,6 +1403,13 @@ export class GameState {
     }
     if (this.blackoutTimer > 0) this.blackoutTimer = Math.max(0, this.blackoutTimer - dt);
     if (this.vloggerBoostTimer > 0) this.vloggerBoostTimer = Math.max(0, this.vloggerBoostTimer - dt);
+    if (this.activePromo) {
+      this.activePromo.timer -= dt;
+      if (this.activePromo.timer <= 0) {
+        callbacks.onToast?.(`📣 Masa promo ${this.activePromo.name} selesai`);
+        this.activePromo = null;
+      }
+    }
 
     // Passive live branch accumulation (real-time per minute!)
     if (this.save.branches.length > 0) {
@@ -1551,7 +1576,8 @@ export class GameState {
     // SUPER-RESPONSIVE Online Employee Assistant (2 independent loops: SERVE FAST + FRY ROUJIAMO ON SIDE STOVE!)
     if (this.save.employee.hired) {
       const umrRatio = this.save.employee.monthlySalary / this.getUmr2026();
-      const speedMult = umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38;
+      const trainBoost = 1 + ((this.save.employee.trainLevel || 1) - 1) * 0.14;
+      const speedMult = (umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38) * trainBoost;
 
       // 1. ULTRA-FAST SERVE LOOP (~0.75s per portion from Warm Display Rack straight to customer's bag!)
       const front = this.getFrontCustomer();
@@ -1636,9 +1662,11 @@ export class GameState {
         const phoneBonus = 1 + (this.getPhoneObj().crowdBonus || 0) * 0.65;
         const hygieneMult = this.save.hygiene < 30 ? 0.70 : 1.0;
         const vloggerMult = this.vloggerBoostTimer > 0 ? 1.55 : 1.0;
+        const promoMult = this.activePromo ? (this.activePromo.crowdMult || 1.0) : 1.0;
+        const posMult = this.save.ownedHousehold.includes('pos_kasir') ? 1.12 : 1.0;
         const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.75 : 1.0;
-        const rawDemand = this.getHourlyDemandMult() * Math.min(1.85, loc.crowdMult) * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult;
-        const demand = Math.max(0.35, Math.min(2.6, rawDemand));
+        const rawDemand = this.getHourlyDemandMult() * Math.min(2.15, loc.crowdMult) * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult;
+        const demand = Math.max(0.35, Math.min(3.0, rawDemand));
         // Real-time balanced interval: ~24-38s normal, ~12-18s at peak/events (never spams every 3 seconds!)
         this.spawnTimer = Math.max(11.0, ((26.0 + Math.random() * 14.0) * darkPenalty) / demand);
       }
@@ -1822,17 +1850,116 @@ export class GameState {
     return true;
   }
 
-  rentWeeklyLapak(locId) {
-    const loc = LOCATIONS.find((l) => l.id === locId);
-    if (!loc || loc.weeklyFee <= 0) return false;
-    if (loc.requiresVehicle && !this.hasMotor()) return false;
-    if (!this.spendMoney(loc.weeklyFee, true, `Kontrak 7Hr ${loc.name}`)) return false;
+  buyStockFill(stockId) {
+    const item = STOCK_ITEMS.find((s) => s.id === stockId);
+    if (!item) return 0;
+    let bought = 0;
+    const maxCap = this.getStockMax(item);
+    while ((this.save.stock[stockId] || 0) < maxCap && bought < 10) {
+      if (!this.buyStock(stockId)) break;
+      bought++;
+    }
+    return bought;
+  }
 
-    this.save.dailyStats.transportLapakCost += loc.weeklyFee;
-    this.save.activeLocation = loc.id;
-    this.save.lapakContract = { locationId: loc.id, daysLeft: 7 };
+  buyPromoCampaign(promoId) {
+    const p = PROMO_CAMPAIGNS.find((x) => x.id === promoId);
+    if (!p) return { ok: false, reason: 'Promo tidak ditemukan' };
+    if (p.instantClean) {
+      if (!this.spendMoney(p.cost, false, p.name)) return { ok: false, reason: 'Saldo tidak cukup' };
+      this.save.dailyStats.shopExpenses += p.cost;
+      this.save.hygiene = 100;
+      this.save.rating = Math.min(5.0, Number((this.save.rating + 0.04).toFixed(2)));
+      this.persist();
+      return { ok: true, msg: '🧴 Plat seng 100% kinclong & rating naik!' };
+    }
+    if (!this.spendMoney(p.cost, true, `Promo: ${p.name}`)) return { ok: false, reason: 'Saldo tidak cukup' };
+    this.save.dailyStats.shopExpenses += p.cost;
+    this.activePromo = {
+      id: p.id,
+      name: p.name,
+      icon: p.icon,
+      timer: p.durationSec,
+      crowdMult: p.crowdMult,
+      ojolMult: p.ojolMult
+    };
+    if (p.givesReview) {
+      this._pushReview('Food Vlogger Partner', 'TikTok / IG', 5, `Wajib coba Roujiamo di ${this.save.geo.district || this.save.geo.city}! Mantap banget!`);
+      this.save.rating = Math.min(5.0, Number((this.save.rating + 0.06).toFixed(2)));
+    }
+    this.persist();
+    return { ok: true, msg: `${p.icon} ${p.name} aktif sekarang!` };
+  }
+
+  buySecretRecipe(recipeId) {
+    const rec = SECRET_RECIPES.find((r) => r.id === recipeId);
+    if (!rec || (this.save.ownedRecipes || []).includes(recipeId)) return false;
+    if (!this.spendMoney(rec.price, true, `Beli ${rec.name}`)) return false;
+    this.save.dailyStats.shopExpenses += rec.price;
+    this.save.ownedRecipes.push(recipeId);
     this.persist();
     return true;
+  }
+
+  buyOrEquipPackaging(packId) {
+    const pk = PACKAGING_TIERS.find((p) => p.id === packId);
+    if (!pk) return false;
+    if ((this.save.ownedPackaging || []).includes(packId)) {
+      this.save.packagingId = packId;
+      this.persist();
+      return true;
+    }
+    if (!this.spendMoney(pk.price, true, `Buka ${pk.name}`)) return false;
+    this.save.dailyStats.shopExpenses += pk.price;
+    this.save.ownedPackaging.push(packId);
+    this.save.packagingId = packId;
+    this.persist();
+    return true;
+  }
+
+  trainEmployee() {
+    const emp = this.save.employee;
+    if (!emp.hired) return { ok: false, reason: 'Belum ada karyawan' };
+    const lvl = emp.trainLevel || 1;
+    if (lvl >= 5) return { ok: false, reason: 'Pelatihan sudah maksimal Lv.5!' };
+    const cost = 450000 * lvl;
+    if (!this.spendMoney(cost, true, `Pelatihan ${emp.name} Lv.${lvl + 1}`)) return { ok: false, reason: `Butuh ${formatRp(cost)}` };
+    this.save.dailyStats.shopExpenses += cost;
+    emp.trainLevel = lvl + 1;
+    emp.mood = Math.min(100, (emp.mood || 80) + 12);
+    this.persist();
+    return { ok: true, lvl: emp.trainLevel };
+  }
+
+  rentWeeklyLapak(locId, days = 7) {
+    const loc = LOCATIONS.find((l) => l.id === locId);
+    if (!loc) return false;
+    const fee = days >= 30 ? (loc.monthlyFee || loc.weeklyFee * 4) : loc.weeklyFee;
+    if (!fee || fee <= 0) return false;
+    if (loc.requiresVehicle && !this.hasMotor()) return false;
+    if (!this.spendMoney(fee, true, `Kontrak ${days}Hr ${loc.name}`)) return false;
+    this.save.dailyStats.shopExpenses += fee;
+    this.save.activeLocation = loc.id;
+    this.save.lapakContract = { locationId: loc.id, daysLeft: days };
+    this.persist();
+    return true;
+  }
+
+  selectLapakDaily(locId) {
+    const loc = LOCATIONS.find((l) => l.id === locId);
+    if (!loc) return { ok: false, reason: 'Lapak tidak valid' };
+    if (loc.requiresVehicle && !this.hasMotor()) return { ok: false, reason: 'Butuh Yamaha RX-King atau Pick-Up!' };
+    if (loc.id === 'ruko_milik' && !this.save.finance.ownedRuko) return { ok: false, reason: 'Beli Ruko SHM dulu!' };
+    const hasContract = this.save.lapakContract.locationId === loc.id && this.save.lapakContract.daysLeft > 0;
+    if (this.mode !== 'prep' && !hasContract && loc.dailyFee > 0 && this.save.activeLocation !== loc.id) {
+      if (!this.spendMoney(loc.dailyFee, false, `Sewa Harian ${loc.name}`)) {
+        return { ok: false, reason: `Butuh ${formatRp(loc.dailyFee)} untuk sewa harian` };
+      }
+      this.save.dailyStats.transportLapakCost += loc.dailyFee;
+    }
+    this.save.activeLocation = loc.id;
+    this.persist();
+    return { ok: true };
   }
 
   buyHome(homeId) {

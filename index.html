@@ -10,9 +10,10 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=16" />
+  <link rel="stylesheet" href="./styles.css?v=17" />
 </head>
 <body>
+  <div id="safe-bottom-probe" aria-hidden="true"></div>
   <div id="app-shell">
     <canvas id="game-canvas" aria-label="Roujiamo Kaki Lima Indonesia v6"></canvas>
 
@@ -22,17 +23,18 @@
         <button id="hud-realtime-pill" class="hud-pill hud-day" title="Jam Game (1 menit/detik) &amp; Cuaca Dinamis">
           <span>🕐</span>
           <span id="hud-clock-text">17.00</span>
-          <span id="hud-tz-text" style="font-size:9.5px;opacity:0.82;">WIB</span>
-          <span class="hud-dot">•</span>
           <span id="hud-weather-icon">☀️</span>
-          <span id="hud-temp-text" style="font-size:10px;opacity:0.9;">29°</span>
+          <span id="hud-temp-text" style="font-size:9.5px;opacity:0.9;">29°</span>
         </button>
         <div class="hud-top-right">
           <button id="btn-eat" class="hud-pill hud-hunger" title="Makan &amp; Kesehatan">
             <span id="hud-eat-icon">🍽️</span><span id="hud-hunger-text">90%</span>
           </button>
-          <button id="btn-wallet" class="hud-pill hud-money" title="Tunai &amp; Saldo DANA">
-            <span id="hud-money-text">Rp 460.000</span>
+          <button id="btn-wallet" class="hud-pill hud-money" title="Uang Tunai (Ketuk untuk Dompet)">
+            <span>💵</span><span id="hud-cash-text">320rb</span>
+          </button>
+          <button id="btn-wallet-dana" class="hud-pill hud-dana" title="Saldo DANA (Ketuk untuk Mutasi &amp; Tarik)">
+            <span>💙</span><span id="hud-dana-text">140rb</span>
           </button>
         </div>
       </div>
@@ -106,9 +108,11 @@
 
         <div class="shop-tabs">
           <button class="prep-tab-btn active" data-tab="restock">📦 Bahan</button>
+          <button class="prep-tab-btn" data-tab="lapak">📍 Lapak</button>
+          <button class="prep-tab-btn" data-tab="promo">📣 Promo</button>
           <button class="prep-tab-btn" data-tab="menu">🏷️ Menu</button>
           <button class="prep-tab-btn" data-tab="staff">👷 Staff</button>
-          <button class="prep-tab-btn" data-tab="lapak_motor">📍 Lapak</button>
+          <button class="prep-tab-btn" data-tab="motor">🏍️ Motor</button>
           <button class="prep-tab-btn" data-tab="aset">🏠 Aset</button>
           <button class="prep-tab-btn" data-tab="upgrades">🔧 Lv10</button>
         </div>
@@ -135,9 +139,11 @@
 
         <div class="shop-tabs">
           <button class="tab-btn active" data-tab="restock">📦 Bahan</button>
+          <button class="tab-btn" data-tab="lapak">📍 Lapak</button>
+          <button class="tab-btn" data-tab="promo">📣 Promo</button>
           <button class="tab-btn" data-tab="menu">🏷️ Menu</button>
           <button class="tab-btn" data-tab="staff">👷 Staff</button>
-          <button class="tab-btn" data-tab="lapak_motor">🏍️ Motor</button>
+          <button class="tab-btn" data-tab="motor">🏍️ Motor</button>
           <button class="tab-btn" data-tab="aset">🏠 Aset</button>
           <button class="tab-btn" data-tab="upgrades">🔧 Lv10</button>
         </div>
@@ -340,6 +346,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=16"></script>
+  <script type="module" src="./js/game.js?v=17"></script>
 </body>
 </html>

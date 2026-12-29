@@ -20,11 +20,18 @@ export class GameRenderer {
     this.layout = null;
     this.time = 0;
     this.safeTop = 64;
+    this.safeBottom = 0;
   }
 
   setSafeTop(px) {
     if (Number.isFinite(px) && px >= 40) {
-      this.safeTop = Math.min(132, Math.round(px));
+      this.safeTop = Math.min(138, Math.round(px));
+    }
+  }
+
+  setSafeBottom(px) {
+    if (Number.isFinite(px) && px >= 0) {
+      this.safeBottom = Math.min(64, Math.round(px));
     }
   }
 
@@ -97,14 +104,15 @@ export class GameRenderer {
 
     const shelfW = Math.max(28, Math.round(w * 0.082));
     const plateTopPad = 18; // Clean dedicated header strip for Jam Usaha & Temperature Pill (zero overlap!)
-    const bottomPad = 24;   // Clean resting strip at bottom for idle hands so LPG & Flame buttons are NEVER covered!
+    // Generous bottom clearance above Android/iOS gesture bar & browser bottom chrome + idle hands!
+    const bottomPad = Math.max(42, (this.safeBottom || 0) + 36);
     const stoveGap = 4;
-    const stoveBayH = Math.max(48, Math.min(62, Math.round(workH * 0.168)));
+    const stoveBayH = Math.max(48, Math.min(60, Math.round(workH * 0.162)));
 
     const plateX = pad + shelfW + 4;
     const plateY = workTop + plateTopPad;
     const plateW = w - (pad + shelfW + 4) * 2;
-    const plateH = Math.max(142, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
+    const plateH = Math.max(134, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
 
     const oilBottles = {
