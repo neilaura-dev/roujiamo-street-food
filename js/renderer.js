@@ -304,7 +304,7 @@ export class GameRenderer {
     this._drawSlidingRainGlass(ctx, L, state, particles);
     this._drawSlopedCartRoofAndProps(ctx, L, state);
     const frontBuyer = state.getFrontCustomer();
-    if (frontBuyer) this._drawMinimalBuyerBadge(ctx, L, frontBuyer);
+    if (frontBuyer) this._drawMinimalBuyerBadge(ctx, L, frontBuyer, state);
     particles.drawRoofEaveDripsAndSplashes(ctx);
 
     this._drawStainlessCounterAndQris(ctx, L, state);
@@ -947,7 +947,7 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  _drawMinimalBuyerBadge(ctx, L, customer) {
+  _drawMinimalBuyerBadge(ctx, L, customer, state) {
     const { w, streetH, eaveY, glassBtn } = L;
     const bw = Math.min(114, Math.round(w * 0.32));
     const bh = 38;
@@ -956,6 +956,7 @@ export class GameRenderer {
     const minBy = eaveY + 29;
     const maxBy = Math.max(minBy, glassBtn.y - bh - 4);
     const by = Math.max(minBy, Math.min(maxBy, Math.round(streetH * 0.48)));
+    const econ = (state && state.getEconomy) ? state.getEconomy() : null;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
@@ -969,17 +970,20 @@ export class GameRenderer {
     ctx.beginPath(); ctx.moveTo(bx + 2, by + 13); ctx.lineTo(bx - 7, by + 19); ctx.lineTo(bx + 2, by + 25); ctx.closePath(); ctx.fill();
 
     if (customer.isOjol) {
+      const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
+      const brandName = (econ && econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
       ctx.fillStyle = customer.platform.badgeBg;
       ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 10, 14, 5); ctx.fill();
       ctx.fillStyle = customer.platform.badgeText;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, customer.platform.brand, bx + bw / 2, by + 11.2, bw - 16, 8.8, 6.8, 800);
+      this._drawFitText(ctx, brandName, bx + bw / 2, by + 11.2, bw - 16, 8.8, 6.8, 800);
     } else {
       const dispName = customer.isRegular ? `❤️${customer.style.name}` : customer.style.name;
       ctx.fillStyle = customer.isRegular ? '#be123c' : '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 44, 9.0, 6.8, 800);
+      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 46, 9.0, 6.8, 800);
+      const ewalletLbl = (econ && econ.ewalletName) || 'DANA';
       ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 7, by + 5.5, 34, 8.2, 6.8, 800);
+      this._drawFitText(ctx, customer.isQRIS ? ewalletLbl : 'Tunai', bx + bw - 7, by + 5.5, 44, 8.2, 6.4, 800);
     }
 
     const wantIcon = customer.wantedVariant === 'lamb' ? '🐐Kambing' : customer.wantedVariant === 'chicken' ? '🍗Ayam' : '🥩Sapi';
@@ -1131,7 +1135,8 @@ export class GameRenderer {
     ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.roundRect(walletBtn.x, walletBtn.y, walletBtn.w, walletBtn.h, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, 'DANA', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.34, walletBtn.w - 4, 7.6, 5.8, 900);
+    const ewalletLbl = (state.getEconomy && state.getEconomy().ewalletName) || 'DANA';
+    this._drawFitText(ctx, ewalletLbl, walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.34, walletBtn.w - 4, 7.6, 5.4, 900);
     ctx.fillStyle = '#86efac';
     this._drawFitText(ctx, 'Tunai', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.70, walletBtn.w - 4, 7.4, 5.8, 800);
 

@@ -94,7 +94,7 @@ export function loadRegionData(entry) {
 }
 
 function fallbackSingleSpot(entry) {
-  const econ = getRegionalEconomics(entry.cc, entry.id, 'kota');
+  const econ = getRegionalEconomics(entry.cc, entry.id, 'kota', entry.sample || entry.name, entry.sample || entry.name);
   return [{
     id: `${entry.id}_center`,
     provId: entry.id,
@@ -121,7 +121,7 @@ function formatRegionSpots(entry, reg) {
       const lat = Number(kec.lat ?? entry.lat);
       const lon = Number(kec.lon ?? entry.lon);
       const medan = kec.medan || 'kota';
-      const econ = getRegionalEconomics(entry.cc, entry.id, medan);
+      const econ = getRegionalEconomics(entry.cc, entry.id, medan, kab.nama || kec.nama, kec.nama);
       const desaArr = Array.isArray(kec.desa) ? kec.desa : [];
       const primaryStreet = desaArr[0] ? `${desaArr[0]}, ${kec.nama}` : kec.nama;
       spots.push({

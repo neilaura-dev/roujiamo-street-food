@@ -3,6 +3,8 @@
 // neighbor shops, road signs, weather, UMR 2026, and purchasing power for ANY location
 // across Indonesia (38 provinces) and the entire World Map imported from the-driver-2!
 
+import { getCountryEconomy } from './world_economy.js';
+
 export const SCENERY_SPRITE_FILES = [
   'desa_eropa', 'gedung_afrika', 'gedung_afrika_koral',
   'gedung_asia_timur', 'gedung_asia_timur_2',
@@ -34,36 +36,12 @@ const AFRICA = new Set(['za', 'ng', 'ke', 'gh', 'tz', 'et', 'ug', 'rw', 'sn', 'c
 const AMERICAS_OCEANIA = new Set(['us', 'ca', 'mx', 'br', 'ar', 'cl', 'co', 'pe', 'uy', 'ec', 'bo', 'py', 've', 'au', 'nz', 'cu', 'do', 'pa', 'cr']);
 const EUROPE_ALPS = new Set(['ch', 'at', 'de', 'fr', 'it', 'si', 'li', 'no', 'se', 'fi', 'is', 'pl', 'cz', 'sk', 'ro', 'bg', 'es', 'pt', 'gb', 'ie', 'nl', 'be', 'lu', 'dk', 'gr', 'hr', 'rs', 'hu', 'ua', 'ru', 'by', 'ee', 'lv', 'lt', 'mc', 'ad']);
 
-export function getRegionalEconomics(countryCode = 'id', provId = 'jakarta', medan = 'kota') {
-  const cc = (countryCode || 'id').toLowerCase();
-  if (cc === 'id') {
-    const umr = INDO_PROV_UMR_2026[provId] || 3200000;
-    const isMetro = provId === 'jakarta' || provId === 'bali' || medan === 'kota';
-    return {
-      umr2026: umr,
-      pricePower: isMetro ? 1.05 : 0.92,
-      relocateCost: provId === 'jakarta' ? 150000 : 280000,
-      branchSetupCost: isMetro ? 28000000 : 18000000,
-      currencyLabel: 'IDR',
-      isInternational: false
-    };
-  }
-  if (cc === 'my' || cc === 'th' || cc === 'vn' || cc === 'ph') {
-    return { umr2026: 7200000, pricePower: 1.45, relocateCost: 3500000, branchSetupCost: 85000000, currencyLabel: 'ASEAN', isInternational: true };
-  }
-  if (cc === 'sg' || cc === 'bn' || cc === 'hk') {
-    return { umr2026: 22500000, pricePower: 2.75, relocateCost: 6500000, branchSetupCost: 240000000, currencyLabel: 'SG/HK', isInternational: true };
-  }
-  if (EAST_ASIA.has(cc)) {
-    return { umr2026: cc === 'cn' ? 11500000 : 21000000, pricePower: cc === 'cn' ? 1.65 : 2.55, relocateCost: 11500000, branchSetupCost: 220000000, currencyLabel: 'East Asia', isInternational: true };
-  }
-  if (MIDDLE_EAST.has(cc)) {
-    return { umr2026: 18500000, pricePower: 2.35, relocateCost: 14500000, branchSetupCost: 210000000, currencyLabel: 'MENA', isInternational: true };
-  }
-  if (EUROPE_ALPS.has(cc) || cc === 'us' || cc === 'ca' || cc === 'au' || cc === 'nz') {
-    return { umr2026: 34000000, pricePower: 3.40, relocateCost: 19500000, branchSetupCost: 380000000, currencyLabel: 'Global', isInternational: true };
-  }
-  return { umr2026: 8500000, pricePower: 1.50, relocateCost: 12000000, branchSetupCost: 130000000, currencyLabel: 'Intl', isInternational: true };
+export function getRegionalEconomics(countryCode = 'id', provId = 'jakarta', medan = 'kota', cityName = '', districtName = '') {
+  const econ = getCountryEconomy(countryCode, provId, medan, cityName, districtName);
+  return {
+    ...econ,
+    currencyLabel: econ.currencyCode
+  };
 }
 
 export function estimateTzOffsetFromLon(lon, countryCode = 'id') {

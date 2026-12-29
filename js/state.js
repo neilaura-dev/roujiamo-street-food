@@ -44,6 +44,17 @@ import {
   generateDynamicWeather
 } from './realtime.js';
 import { haversineKm } from './world_map.js';
+import {
+  getGeoEconomy,
+  formatMoney,
+  formatMoneyShort,
+  formatMoneyHud,
+  getMenuStepSpec,
+  getSalaryStepSpec,
+  snapToLocalPriceIdr,
+  VALAS_CATALOG,
+  INDONESIAN_BANKS
+} from './world_economy.js';
 
 const SAVE_KEY = 'roujiamo_indo_save_v6';
 
@@ -141,9 +152,19 @@ export function createInitialSave() {
     // Endgame v8: Multi-Branches (Indonesia & Go International), Bank/KUR/Gold/Deposit, & Google Maps Reviews!
     branches: [],
     finance: {
+      bankId: 'bca',
+      bankBalance: 0,
+      tabunganKhusus: 0,
       loanDebt: 0,
       goldGrams: 0,
       depositBalance: 0,
+      creditCard: { active: false, limit: 3000000, used: 0, overdueCycles: 0 },
+      slikKol: 1,
+      nib: null,
+      taxOwed: 0,
+      valas: { USD: 0, EUR: 0, SGD: 0, JPY: 0, SAR: 0 },
+      pawned: [],
+      hasPassport: false,
       totalKampungSent: 0,
       ownedRuko: false,
       thrPaidYear: null,
@@ -328,10 +349,54 @@ export class GameState {
   }
 
   getTotalMoney() {
-    return (this.save.cash || 0) + (this.save.dana || 0);
+    const f = this.save.finance || {};
+    return (this.save.cash || 0) + (this.save.dana || 0) + (f.bankBalance || 0) + (f.tabunganKhusus || 0);
   }
 
-  // ALL purchases & expenses MUST be paid in CASH (Tunai)! Money in DANA must be withdrawn first.
+  getEconomy() {
+    return getGeoEconomy(this.save.geo);
+  }
+
+  getCostIndex() {
+    return this.getEconomy().costIndex || 1.0;
+  }
+
+  fmt(idrAmount) {
+    return formatMoney(idrAmount, this.save.geo);
+  }
+
+  fmtShort(idrAmount) {
+    return formatMoneyShort(idrAmount, this.save.geo);
+  }
+
+  fmtHud(idrAmount) {
+    return formatMoneyHud(idrAmount, this.save.geo);
+  }
+
+  getMenuStep() {
+    return getMenuStepSpec(this.save.geo);
+  }
+
+  getSalaryStep() {
+    return getSalaryStepSpec(this.save.geo);
+  }
+
+  // Real-world cost scaling by active country:
+  // 'local'    = raw ingredients, meals, medicine, rent, fuel, living, electricity, data, promos, toppings (full costIndex parity!)
+  // 'property' = Ruko SHM, Homes, Upgrades (scales ~42% of costIndex delta so progression stays rewarding worldwide)
+  // 'global'   = Vehicles, Phones, Electronics (global hardware prices vary ~8% of costIndex delta)
+  getScaledCost(baseIdr, mode = 'local') {
+    const base = Number(baseIdr) || 0;
+    if (base <= 0) return 0;
+    const ci = this.getCostIndex();
+    if (Math.abs(ci - 1.0) < 0.02) return Math.round(base);
+    let mult = ci;
+    if (mode === 'property') mult = Math.max(0.8, 1 + (ci - 1) * 0.42);
+    else if (mode === 'global') mult = Math.max(0.9, 1 + (ci - 1) * 0.08);
+    return snapToLocalPriceIdr(base * mult, this.save.geo);
+  }
+
+  // ALL purchases & expenses MUST be paid in CASH (Tunai)! Money in DANA / Bank must be withdrawn first.
   spendMoney(amount, _preferDana = false, label = '') {
     const cost = Math.round(amount);
     if (cost <= 0) return true;
@@ -346,30 +411,35 @@ export class GameState {
   }
 
   getDanaWithdrawFee() {
-    // GRATIS via ATM Bank jika sudah punya Deposito Bank; Rp 2.500 via Agen BRILink / Minimarket!
-    return (this.save.finance?.depositBalance || 0) > 0 ? 0 : 2500;
+    const f = this.save.finance || {};
+    // GRATIS via ATM Bank jika sudah punya saldo/rekening Bank atau Deposito!
+    if ((f.depositBalance || 0) > 0 || (f.bankBalance || 0) > 0) return 0;
+    return this.getScaledCost(2500, 'local');
   }
 
   withdrawDanaToCash(amount) {
     const req = Math.min(this.save.dana || 0, Math.round(amount));
     const fee = this.getDanaWithdrawFee();
-    if (req <= fee) return { ok: false, reason: fee > 0 ? `Minimal tarik di atas admin ${formatRp(fee)}` : 'Saldo DANA kosong' };
+    const econ = this.getEconomy();
+    if (req <= fee) return { ok: false, reason: fee > 0 ? `Minimal tarik di atas admin ${this.fmt(fee)}` : `Saldo ${econ.ewalletName} kosong` };
     const netCash = req - fee;
     this.save.dana -= req;
     this.save.cash += netCash;
-    this.addTransaction('DANA', -req, fee > 0 ? `Tarik Tunai Agen (-Admin ${formatRp(fee)})` : 'Tarik Tunai ATM Bank (Gratis)');
-    this.addTransaction('Tunai', netCash, 'Masuk dari Tarik Tunai DANA');
+    this.addTransaction(econ.ewalletName, -req, fee > 0 ? `Tarik Tunai Agen (-Admin ${this.fmt(fee)})` : 'Tarik Tunai ATM Bank (Gratis)');
+    this.addTransaction('Tunai', netCash, `Masuk dari Tarik ${econ.ewalletName}`);
     this.persist();
     return { ok: true, gross: req, fee, netCash };
   }
 
   depositCashToDana(amount) {
+    const econ = this.getEconomy();
+    const minAmt = this.getScaledCost(10000, 'local');
     const amt = Math.min(this.save.cash || 0, Math.round(amount));
-    if (amt < 10000) return { ok: false, reason: 'Minimal setor Rp 10.000 tunai' };
+    if (amt < minAmt) return { ok: false, reason: `Minimal setor ${this.fmt(minAmt)} tunai` };
     this.save.cash -= amt;
     this.save.dana += amt;
-    this.addTransaction('Tunai', -amt, 'Setor Tunai ke Saldo DANA');
-    this.addTransaction('DANA', amt, 'Setor Masuk dari Tunai');
+    this.addTransaction('Tunai', -amt, `Setor Tunai ke ${econ.ewalletName}`);
+    this.addTransaction(econ.ewalletName, amt, 'Setor Masuk dari Tunai');
     this.persist();
     return { ok: true, amount: amt };
   }
@@ -427,7 +497,13 @@ export class GameState {
           claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
           lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
           employee: { ...base.employee, ...(parsed.employee || {}) },
-          finance: { ...base.finance, ...(parsed.finance || {}) },
+          finance: {
+            ...base.finance,
+            ...(parsed.finance || {}),
+            creditCard: { ...base.finance.creditCard, ...(parsed.finance?.creditCard || {}) },
+            valas: { ...base.finance.valas, ...(parsed.finance?.valas || {}) },
+            pawned: Array.isArray(parsed.finance?.pawned) ? parsed.finance.pawned : []
+          },
           branches: Array.isArray(parsed.branches) ? parsed.branches : [],
           reviews: Array.isArray(parsed.reviews) && parsed.reviews.length ? parsed.reviews : base.reviews,
           dailyStats: { ...base.dailyStats, ...(parsed.dailyStats || {}) },
@@ -535,7 +611,7 @@ export class GameState {
   }
 
   getUmr2026() {
-    return this.save.geo.umr2026 || DEFAULT_GEO.umr2026;
+    return this.getEconomy().umr2026 || this.save.geo.umr2026 || DEFAULT_GEO.umr2026;
   }
 
   hasMotor() {
@@ -584,16 +660,17 @@ export class GameState {
     return Math.round(this.getStockMax(item) * ratio);
   }
 
-  // Dynamic market price (fluctuates each 24h cycle + event multiplier + RX-King + Pasar Induk wholesale!)
+  // Dynamic market price (fluctuates each 24h cycle + active country's real costIndex + event multiplier + RX-King + Pasar Induk wholesale!)
   getStockMarketInfo(item) {
     const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
     const mult = getDailyMarketMultiplier(cycleKey, item.id, this.rt.events.marketPriceMult);
     const vehDisc = this.getActiveVehicleObj().marketDiscount || 0;
     const wholesaleDisc = this.save.wholesalePassDate === cycleKey ? 0.16 : 0;
     const totalDisc = Math.min(0.36, vehDisc + wholesaleDisc);
-    const finalCost = Math.round((item.packCost * mult * (1 - totalDisc)) / 500) * 500;
+    const countryBase = item.packCost * this.getCostIndex();
+    const finalCost = snapToLocalPriceIdr(countryBase * mult * (1 - totalDisc), this.save.geo);
     const trend = mult >= 1.10 ? 'up' : mult <= 0.93 ? 'down' : 'flat';
-    return { cost: Math.max(5000, finalCost), mult, trend, isWholesale: wholesaleDisc > 0 };
+    return { cost: Math.max(2000, finalCost), mult, trend, isWholesale: wholesaleDisc > 0 };
   }
 
   // Visit Pasar Induk using RX-King fuel or transport fare to unlock wholesale discount for current cycle!
@@ -604,12 +681,12 @@ export class GameState {
     }
     if (this.hasMotor()) {
       const fuelNeed = 18;
-      if (this.save.fuelPct < fuelNeed) return { ok: false, reason: 'Bensin RX-King kurang! Isi di SPBU dulu' };
+      if (this.save.fuelPct < fuelNeed) return { ok: false, reason: 'Bensin kendaraan kurang! Isi di SPBU dulu' };
       this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
       this.save.oilPct = Math.max(0, this.save.oilPct - 4);
     } else {
-      const fare = 28000;
-      if (!this.spendMoney(fare, false, 'Ongkos ke Pasar Induk')) return { ok: false, reason: 'Uang tidak cukup (Rp 28.000)' };
+      const fare = this.getScaledCost(28000, 'local');
+      if (!this.spendMoney(fare, false, 'Ongkos ke Pasar Induk')) return { ok: false, reason: `Uang tunai tidak cukup (${this.fmt(fare)})` };
       this.save.dailyStats.transportLapakCost += fare;
     }
     this.save.wholesalePassDate = cycleKey;
@@ -617,25 +694,29 @@ export class GameState {
     return { ok: true };
   }
 
-  // Relocate main cart to ANY spot from the 451+ territory World Map!
+  // Relocate main cart to ANY spot from the 464+ territory World Map!
+  // Automatically adjusts currency, living costs, stock prices, UMR & rebases Menu prices cleanly to the new country!
   relocateToWorldSpot(spot) {
     if (!spot) return { ok: false, reason: 'Lokasi tidak valid' };
+    const oldEcon = this.getEconomy();
     const distKm = Math.round(haversineKm(this.save.geo.lat, this.save.geo.lon, spot.lat, spot.lon));
     const isFreeFirstIndo = !this.save.freeFirstRelocateUsed && !spot.isInternational;
+    const passportDisc = this.save.finance?.hasPassport ? 0.80 : 1.0;
     let cost = 0;
     if (!isFreeFirstIndo) {
       if (distKm <= 35 && !spot.isInternational) {
-        cost = this.hasMotor() ? 0 : 25000;
+        cost = this.hasMotor() ? 0 : this.getScaledCost(25000, 'local');
       } else {
-        cost = spot.relocateCost || (spot.isInternational ? 12000000 : 250000);
+        const baseReloc = spot.relocateCost || (spot.isInternational ? 12000000 : 250000);
+        cost = Math.round(baseReloc * (spot.isInternational ? passportDisc : 1.0));
       }
     }
     if (cost > 0 && !this.spendMoney(cost, true, `Pindah Lapak ke ${spot.district}`)) {
-      return { ok: false, reason: `Butuh ${formatRp(cost)} untuk pindah ke ${spot.district}` };
+      return { ok: false, reason: `Butuh Tunai ${this.fmt(cost)} untuk pindah ke ${spot.district}` };
     }
     if (cost === 0 && distKm <= 35 && this.hasMotor() && !isFreeFirstIndo) {
       const fuelNeed = Math.max(6, Math.min(28, Math.round(distKm * 0.8)));
-      if (this.save.fuelPct < fuelNeed) return { ok: false, reason: `Bensin RX-King kurang (${fuelNeed}%)` };
+      if (this.save.fuelPct < fuelNeed) return { ok: false, reason: `Bensin kendaraan kurang (${fuelNeed}%)` };
       this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
     }
 
@@ -654,16 +735,39 @@ export class GameState {
       medan: spot.medan || 'kota',
       tzOffsetHours: spot.tzOffsetHours ?? 7,
       umr2026: spot.umr2026 || DEFAULT_GEO.umr2026,
-      pricePower: spot.pricePower || 1.0,
+      pricePower: spot.costIndex || spot.pricePower || 1.0,
+      costIndex: spot.costIndex || spot.pricePower || 1.0,
+      currencyCode: spot.currencyCode || 'IDR',
+      currencySymbol: spot.currencySymbol || 'Rp',
       isInternational: !!spot.isInternational
     };
 
-    // Refresh real-time sun/clock & live Open-Meteo weather at the new coordinates!
+    const newEcon = this.getEconomy();
+    // Smoothly rebase menu prices & display rack items to the new country's real cost-of-living index!
+    const ratio = newEcon.costIndex / Math.max(0.5, oldEcon.costIndex || 1.0);
+    if (Math.abs(ratio - 1.0) > 0.04 || oldEcon.currencyCode !== newEcon.currencyCode) {
+      this.save.prices.beef = snapToLocalPriceIdr((this.save.prices.beef || 22000) * ratio, this.save.geo);
+      this.save.prices.chicken = snapToLocalPriceIdr((this.save.prices.chicken || 18000) * ratio, this.save.geo);
+      this.save.prices.lamb = snapToLocalPriceIdr((this.save.prices.lamb || 26000) * ratio, this.save.geo);
+      this.save.prices.roujiamo = this.save.prices.beef;
+      for (const d of (this.save.displayRoujiamo || [])) {
+        const v = d.variant || 'beef';
+        d.price = this.getBaseMenuPrice(v) + Math.round((d.extraCost || 0) * ratio);
+        d.extraCost = d.extraCost ? snapToLocalPriceIdr(d.extraCost * ratio, this.save.geo) : 0;
+      }
+      // Adjust hired employee salary to match local UMR ratio so they don't instantly quit on relocation!
+      if (this.save.employee?.hired) {
+        const oldRatio = this.save.employee.monthlySalary / Math.max(1, oldEcon.umr2026 || 3200000);
+        this.save.employee.monthlySalary = Math.round((newEcon.umr2026 * Math.max(0.8, Math.min(1.5, oldRatio))) / 10000) * 10000;
+      }
+    }
+
+    // Refresh real-time sun/clock & weather at the new coordinates!
     this.refreshRealTime();
     this.cartLightOn = this.rt.sun.isDark;
     this.syncLiveWeather(true);
     this.persist();
-    return { ok: true, distKm, cost, geo: this.save.geo };
+    return { ok: true, distKm, cost, geo: this.save.geo, economy: newEcon };
   }
 
   getMaxBatchCapacity() {
@@ -695,11 +799,12 @@ export class GameState {
     if (curVal < m.target) return { ok: false, reason: `Progres baru ${curVal}/${m.target}` };
     if (!this.save.claimedMissions) this.save.claimedMissions = [];
     this.save.claimedMissions.push(missionId);
-    this.save.cash += m.rewardCash;
+    const rewardCash = this.getScaledCost(m.rewardCash, 'local');
+    this.save.cash += rewardCash;
     this.save.rating = Math.min(5.0, Number((this.save.rating + m.rewardRating).toFixed(2)));
-    this.addTransaction('Tunai', m.rewardCash, `Bonus Misi: ${m.title}`);
+    this.addTransaction('Tunai', rewardCash, `Bonus Misi: ${m.title}`);
     this.persist();
-    return { ok: true, rewardCash: m.rewardCash, title: m.title };
+    return { ok: true, rewardCash, title: m.title };
   }
 
   // Check if calendar date changed since last session -> settle daily bills, spoilage & accumulate employee salary!
@@ -730,19 +835,19 @@ export class GameState {
         this.spoilageNotice = `Bahan melebihi kulkas basi: ${spoiledItems.slice(0, 3).join(', ')}`;
       }
 
-      // 2. Daily living, home rent & employee salary accrual
+      // 2. Daily living, home rent & employee salary accrual (scaled to active country's real cost of living!)
       const home = this.getHomeObj();
       const loc = this.getActiveLocationObj();
-      const dailyRent = home.dailyRent;
-      const dailyLiving = 24000;
-      const dailyRetribusi = loc.retribusi || 5000;
+      const dailyRent = this.getScaledCost(home.dailyRent, 'local');
+      const dailyLiving = this.getScaledCost(24000, 'local');
+      const dailyRetribusi = this.getScaledCost(loc.retribusi || 5000, 'local');
       const totalDayBills = (dailyRent + dailyLiving + dailyRetribusi) * Math.min(2, daysPassed);
       if (totalDayBills > 0 && this.save.cash > 0) {
         const paid = Math.min(this.save.cash, totalDayBills);
         this.spendMoney(paid, false, 'Sewa Kamar, Retribusi & Hidup Harian');
       }
 
-      // 3. Employee salary accrual (prorated monthly UMR 2026) & Bank Deposit Interest + KUR daily installment!
+      // 3. Employee salary accrual (prorated monthly UMR 2026) & Bank Deposit Interest + KUR / CC SLIK check!
       if (this.save.employee.hired) {
         const dailyWage = Math.round(this.save.employee.monthlySalary / 30);
         this.save.employee.unpaidSalary += dailyWage * daysPassed;
@@ -757,8 +862,15 @@ export class GameState {
         if (autoInst > 0 && this.save.cash >= autoInst) {
           this.spendMoney(autoInst, false, 'Cicilan KUR Bank');
           this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
+        } else if (autoInst > 0 && (this.save.finance.bankBalance || 0) >= autoInst) {
+          this.save.finance.bankBalance -= autoInst;
+          this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
+          this.addTransaction('Bank', -autoInst, 'Auto-Debet Cicilan KUR');
+        } else if (autoInst > 0) {
+          this.save.finance.slikKol = Math.min(5, (this.save.finance.slikKol || 1) + 1);
         }
       }
+      this._tickCreditCardAndSlik(daysPassed);
 
       // 4. Morning rest & home kWh
       this.save.homeKwh = Math.max(0, Number((this.save.homeKwh - 2.2 * Math.min(2, daysPassed)).toFixed(1)));
@@ -798,7 +910,7 @@ export class GameState {
 
     const home = this.getHomeObj();
     const loc = this.getActiveLocationObj();
-    const cycleBills = home.dailyRent + 18000 + (loc.retribusi || 5000);
+    const cycleBills = this.getScaledCost(home.dailyRent + 18000 + (loc.retribusi || 5000), 'local');
     if (cycleBills > 0 && this.save.cash > 0) {
       const paid = Math.min(this.save.cash, cycleBills);
       this.spendMoney(paid, false, 'Sewa, Retribusi & Hidup Siklus');
@@ -816,8 +928,15 @@ export class GameState {
       if (autoInst > 0 && this.save.cash >= autoInst) {
         this.spendMoney(autoInst, false, 'Cicilan KUR Bank');
         this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
+      } else if (autoInst > 0 && (this.save.finance.bankBalance || 0) >= autoInst) {
+        this.save.finance.bankBalance -= autoInst;
+        this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
+        this.addTransaction('Bank', -autoInst, 'Auto-Debet Cicilan KUR');
+      } else if (autoInst > 0) {
+        this.save.finance.slikKol = Math.min(5, (this.save.finance.slikKol || 1) + 1);
       }
     }
+    this._tickCreditCardAndSlik(1);
     this.save.homeKwh = Math.max(0, Number((this.save.homeKwh - 1.8).toFixed(1)));
     if (this.save.lapakContract.daysLeft > 0) {
       this.save.lapakContract.daysLeft = Math.max(0, this.save.lapakContract.daysLeft - 1);
@@ -938,7 +1057,7 @@ export class GameState {
       if (grossCash > 20000 && !this.save.ownedHousehold.includes('cctv') && Math.random() < 0.55) {
         cashLeak = Math.round(grossCash * (0.12 + Math.random() * 0.14));
         grossCash -= cashLeak;
-        dramaNote = `⚠️ Gaji di bawah UMR 2026! Terjadi selisih laci tunai ${formatRp(cashLeak)}.`;
+        dramaNote = `⚠️ Gaji di bawah UMR 2026! Terjadi selisih laci tunai ${this.fmt(cashLeak)}.`;
       }
       if (emp.mood <= 18 && simHours >= 2) {
         resigned = true;
@@ -1019,11 +1138,12 @@ export class GameState {
     const veh = this.getActiveVehicleObj();
     const loc = this.getActiveLocationObj();
 
-    // Only charge daily transport/lapak once per opening if not yet charged today
+    // Only charge daily transport/lapak once per opening if not yet charged today (scaled to active country!)
     if (this.save.dailyStats.transportLapakCost === 0) {
       if (veh.id === 'jalan_kaki') {
-        if (this.spendMoney(veh.marketTransportFee, false, 'Ongkos Angkot Pasar')) {
-          this.save.dailyStats.transportLapakCost += veh.marketTransportFee;
+        const fare = this.getScaledCost(veh.marketTransportFee, 'local');
+        if (this.spendMoney(fare, false, 'Ongkos Transport Pasar')) {
+          this.save.dailyStats.transportLapakCost += fare;
         }
       } else {
         const oilPenalty = this.save.oilPct < 25 ? 1.35 : 1.0;
@@ -1041,9 +1161,10 @@ export class GameState {
 
       const finalLoc = this.getActiveLocationObj();
       const hasContract = this.save.lapakContract.locationId === finalLoc.id && this.save.lapakContract.daysLeft > 0;
-      if (!hasContract && finalLoc.dailyFee > 0) {
-        if (this.spendMoney(finalLoc.dailyFee, false, `Sewa ${finalLoc.name}`)) {
-          this.save.dailyStats.transportLapakCost += finalLoc.dailyFee;
+      const dailyFeeScaled = this.getScaledCost(finalLoc.dailyFee, 'local');
+      if (!hasContract && dailyFeeScaled > 0) {
+        if (this.spendMoney(dailyFeeScaled, false, `Sewa ${finalLoc.name}`)) {
+          this.save.dailyStats.transportLapakCost += dailyFeeScaled;
         }
       }
     }
@@ -1108,28 +1229,29 @@ export class GameState {
     return s.buns <= 5 || (s.beef + s.chicken) <= 6 || s.wrappers <= 5 || (this.save.lpgPercent <= 20 && s.lpg === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
-  // Player-adjustable selling prices for Sapi, Ayam & Kambing separately!
+  // Player-adjustable selling prices for Sapi, Ayam & Kambing separately (scaled to active country's currency & range!)
   setMenuPrice(menuId, delta) {
+    const ci = this.getCostIndex();
     if (menuId === 'beef') {
-      const cur = this.save.prices.beef || 22000;
-      this.save.prices.beef = Math.max(14000, Math.min(65000, cur + delta));
+      const cur = this.save.prices.beef || this.getScaledCost(22000, 'local');
+      this.save.prices.beef = Math.max(Math.round(12000 * ci), Math.min(Math.round(85000 * ci), cur + delta));
       this.persist();
       return this.save.prices.beef;
     }
     if (menuId === 'chicken') {
-      const cur = this.save.prices.chicken || 18000;
-      this.save.prices.chicken = Math.max(12000, Math.min(55000, cur + delta));
+      const cur = this.save.prices.chicken || this.getScaledCost(18000, 'local');
+      this.save.prices.chicken = Math.max(Math.round(10000 * ci), Math.min(Math.round(75000 * ci), cur + delta));
       this.persist();
       return this.save.prices.chicken;
     }
     if (menuId === 'lamb') {
-      const cur = this.save.prices.lamb || 26000;
-      this.save.prices.lamb = Math.max(18000, Math.min(75000, cur + delta));
+      const cur = this.save.prices.lamb || this.getScaledCost(26000, 'local');
+      this.save.prices.lamb = Math.max(Math.round(15000 * ci), Math.min(Math.round(100000 * ci), cur + delta));
       this.persist();
       return this.save.prices.lamb;
     }
-    const cur = this.save.prices.roujiamo || 20000;
-    this.save.prices.roujiamo = Math.max(12000, Math.min(55000, cur + delta));
+    const cur = this.save.prices.roujiamo || this.getScaledCost(20000, 'local');
+    this.save.prices.roujiamo = Math.max(Math.round(10000 * ci), Math.min(Math.round(75000 * ci), cur + delta));
     this.persist();
     return this.save.prices.roujiamo;
   }
@@ -1144,16 +1266,17 @@ export class GameState {
     const packObj = PACKAGING_TIERS.find((p) => p.id === this.save.packagingId) || PACKAGING_TIERS[0];
     const locObj = this.getActiveLocationObj();
     const locBonus = locObj.id === 'foodcourt' || locObj.id === 'ruko_milik' ? 2000 : 0;
-    const power = this.save.geo?.pricePower || 1.0;
+    const ci = this.getCostIndex();
     const baseVariant = variant === 'lamb' ? 26000 : variant === 'chicken' ? 18000 : 22000;
-    return Math.round((baseVariant + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus) * power);
+    return snapToLocalPriceIdr((baseVariant + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus) * ci, this.save.geo);
   }
 
   getPriceDemandFactor(variant = null) {
+    const ci = this.getCostIndex();
     const score = (v) => {
       const fair = this.getFairRoujiamoPrice(v);
-      const cur = v === 'lamb' ? (this.save.prices.lamb || 26000) : v === 'chicken' ? (this.save.prices.chicken || 18000) : (this.save.prices.beef || 22000);
-      const ratio = cur / Math.max(12000, fair);
+      const cur = v === 'lamb' ? (this.save.prices.lamb || fair) : v === 'chicken' ? (this.save.prices.chicken || fair) : (this.save.prices.beef || fair);
+      const ratio = cur / Math.max(Math.round(10000 * ci), fair);
       if (ratio <= 0.85) return 1.28;
       if (ratio <= 1.05) return 1.06;
       if (ratio <= 1.22) return 0.85;
@@ -1165,9 +1288,9 @@ export class GameState {
   }
 
   getBaseMenuPrice(variant = 'beef') {
-    if (variant === 'lamb') return this.save.prices.lamb || 26000;
-    if (variant === 'chicken') return this.save.prices.chicken || 18000;
-    return this.save.prices.beef || 22000;
+    if (variant === 'lamb') return this.save.prices.lamb || this.getScaledCost(26000, 'local');
+    if (variant === 'chicken') return this.save.prices.chicken || this.getScaledCost(18000, 'local');
+    return this.save.prices.beef || this.getScaledCost(22000, 'local');
   }
 
   getExtraToppingsCost(seasonings = [], extras = []) {
@@ -1177,7 +1300,7 @@ export class GameState {
       if (counted.has(id)) continue;
       counted.add(id);
       const ing = INGREDIENT_BY_ID[id];
-      if (ing && ing.priceBonus) extraCost += ing.priceBonus;
+      if (ing && ing.priceBonus) extraCost += this.getScaledCost(ing.priceBonus, 'local');
     }
     return extraCost;
   }
@@ -1454,6 +1577,7 @@ export class GameState {
   eatMeal(mealId) {
     const meal = MEAL_OPTIONS.find((m) => m.id === mealId);
     if (!meal) return { ok: false, reason: 'Menu tidak ada' };
+    const cost = meal.usesOwnStock ? 0 : this.getScaledCost(meal.cost, 'local');
     if (meal.usesOwnStock) {
       if (this.save.stock.buns <= 0 || (this.batch.portions <= 0 && (this.save.stock.beef + this.save.stock.chicken) <= 0)) {
         return { ok: false, reason: 'Stok roti/daging tidak cukup!' };
@@ -1463,27 +1587,28 @@ export class GameState {
       else if (this.save.stock.chicken > 0) this.save.stock.chicken--;
       else this.save.stock.beef--;
     } else {
-      if (!this.spendMoney(meal.cost, false, `Makan: ${meal.name}`)) {
-        return { ok: false, reason: 'Saldo tidak cukup!' };
+      if (!this.spendMoney(cost, false, `Makan: ${meal.name}`)) {
+        return { ok: false, reason: `Tunai kurang (butuh ${this.fmt(cost)})!` };
       }
-      this.save.dailyStats.foodExpenses += meal.cost;
+      this.save.dailyStats.foodExpenses += cost;
     }
     this.save.hunger = Math.min(100, this.save.hunger + meal.hungerGain);
     this.save.health = Math.min(100, this.save.health + (meal.healthGain || 5));
     this.eatingTimer = 1.6;
     this.persist();
-    return { ok: true, meal };
+    return { ok: true, meal, cost };
   }
 
   buyMedicine(medId) {
     const med = MEDICINE_OPTIONS.find((m) => m.id === medId);
     if (!med) return { ok: false, reason: 'Obat tidak ditemukan' };
-    if (!this.spendMoney(med.cost, false, med.name)) return { ok: false, reason: 'Saldo tidak cukup!' };
-    this.save.dailyStats.foodExpenses += med.cost;
+    const cost = this.getScaledCost(med.cost, 'local');
+    if (!this.spendMoney(cost, false, med.name)) return { ok: false, reason: `Tunai kurang (${this.fmt(cost)})!` };
+    this.save.dailyStats.foodExpenses += cost;
     this.save.health = Math.min(100, this.save.health + med.healthGain);
     if (med.curesSick) this.save.isSick = false;
     this.persist();
-    return { ok: true, med };
+    return { ok: true, med, cost };
   }
 
   giveJumatBerkah() {
@@ -1509,8 +1634,10 @@ export class GameState {
   // ==================== EMPLOYEE MANAGEMENT (UMR 2026!) ====================
   hireEmployee(candidateId, monthlySalary) {
     const cand = EMPLOYEE_CANDIDATES.find((c) => c.id === candidateId) || EMPLOYEE_CANDIDATES[0];
-    const salary = Math.max(1000000, Math.round((monthlySalary || this.getUmr2026()) / 10000) * 10000);
-    const ratio = salary / this.getUmr2026();
+    const umr = this.getUmr2026();
+    const minSal = Math.max(1000000, Math.round((umr * 0.45) / 10000) * 10000);
+    const salary = Math.max(minSal, Math.round((monthlySalary || umr) / 10000) * 10000);
+    const ratio = salary / umr;
     this.save.employee = {
       hired: true,
       id: cand.id,
@@ -1519,6 +1646,7 @@ export class GameState {
       monthlySalary: salary,
       standbyOffline: true,
       mood: ratio >= 0.98 ? 94 : ratio >= 0.8 ? 72 : 48,
+      trainLevel: 1,
       unpaidSalary: 0,
       totalOfflineSales: 0,
       daysWorked: 0
@@ -1532,9 +1660,12 @@ export class GameState {
 
   setEmployeeSalary(newSalary) {
     if (!this.save.employee.hired) return false;
-    const salary = Math.max(1000000, Math.min(25000000, Math.round(newSalary / 10000) * 10000));
+    const umr = this.getUmr2026();
+    const minSal = Math.max(1000000, Math.round((umr * 0.45) / 10000) * 10000);
+    const maxSal = Math.max(25000000, Math.round((umr * 2.5) / 10000) * 10000);
+    const salary = Math.max(minSal, Math.min(maxSal, Math.round(newSalary / 10000) * 10000));
     this.save.employee.monthlySalary = salary;
-    const ratio = salary / this.getUmr2026();
+    const ratio = salary / umr;
     this.save.employee.mood = ratio >= 0.98 ? Math.max(this.save.employee.mood, 90) : ratio >= 0.8 ? Math.min(78, this.save.employee.mood) : Math.min(45, this.save.employee.mood);
     this.persist();
     return true;
@@ -1835,18 +1966,21 @@ export class GameState {
           callbacks.onToast?.('⚡ Mati lampu PLN 28 detik! Beli Genset di Aset biar tetap terang', 3600);
         }
       } else if (roll < 0.66 && loc.isTrotoarLiar) {
-        if (this.save.cash > 2000000 && Math.random() < 0.55) {
+        const cashRiskLimit = this.getScaledCost(2000000, 'local');
+        if (this.save.cash > cashRiskLimit && Math.random() < 0.55) {
           if (this.save.ownedHousehold.includes('cctv')) {
             callbacks.onToast?.('📹 CCTV gerobak menggagalkan copet yang mengincar laci tunaimu!', 3600);
           } else {
-            const stolen = Math.min(this.save.cash, 75000 + Math.round(Math.random() * 110000));
-            this.spendMoney(stolen, false, 'Kehilangan Tunai (Laci Terlalu Penuh di Gang)');
-            callbacks.onToast?.(`⚠️ Bawa terlalu banyak Tunai di pinggir gang! Hilang ${formatRp(stolen)} — simpan ke DANA/Bank atau pasang CCTV!`, 4000);
+            const stolen = Math.min(this.save.cash, this.getScaledCost(75000 + Math.round(Math.random() * 110000), 'local'));
+            this.spendMoney(stolen, false, 'Kehilangan Tunai (Laci Terlalu Penuh)');
+            callbacks.onToast?.(`⚠️ Bawa terlalu banyak Tunai di pinggir jalan! Hilang ${this.fmt(stolen)} — setor ke Bank/Dompet atau pasang CCTV!`, 4000);
           }
+        } else if (this.save.finance?.nib) {
+          callbacks.onToast?.('📋 Petugas cek izin lapak — kamu punya NIB OSS resmi, aman lanjut jualan!', 3400);
         } else {
-          const fine = Math.min(this.save.cash, 35000);
-          if (fine > 0) this.spendMoney(fine, false, 'Penertiban Satpol PP (Trotoar)');
-          callbacks.onToast?.('🚨 Razia Satpol PP di trotoar! Sewa lapak resmi / Ruko biar aman!', 3800);
+          const fine = Math.min(this.save.cash, this.getScaledCost(35000, 'local'));
+          if (fine > 0) this.spendMoney(fine, false, 'Penertiban Petugas (Tanpa NIB/Trotoar)');
+          callbacks.onToast?.('🚨 Penertiban trotoar! Daftar NIB OSS di Bank atau sewa lapak resmi biar aman!', 3800);
         }
       } else {
         this.vloggerBoostTimer = 75;
@@ -1983,8 +2117,12 @@ export class GameState {
         this.save.regularCustomers[nm] = (this.save.regularCustomers[nm] || 0) + 1;
       }
 
+      const econ = this.getEconomy();
+      const nibBonusTax = Math.round(grossTotal * 0.005); // PPh Final UMKM 0.5%
+      this.save.finance.taxOwed = (this.save.finance.taxOwed || 0) + nibBonusTax;
+
       if (customer.isOjol) {
-        // Real 18% Ojol platform commission!
+        // Real 18% Delivery platform commission!
         commissionCut = Math.round(grossTotal * OJOL_COMMISSION_RATE);
         paidTotal = Math.max(0, grossTotal - commissionCut);
         this.save.dana += paidTotal;
@@ -1992,21 +2130,23 @@ export class GameState {
         this.save.dailyStats.ojolCommission += commissionCut;
         this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.04).toFixed(2)));
         this.qrisFlashTimer = 1.0;
-        this.addTransaction('DANA', paidTotal, `${customer.platform.brand} (Potong 18%: -${formatRp(commissionCut)})`);
+        const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
+        const delivName = (econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
+        this.addTransaction(econ.ewalletName, paidTotal, `${delivName} (Potong 18%: -${this.fmt(commissionCut)})`);
       } else if (customer.isQRIS) {
         paidTotal = grossTotal;
         this.save.dana += paidTotal;
         this.save.dailyStats.danaSales += paidTotal;
         this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.01).toFixed(2)));
         this.qrisFlashTimer = 1.0;
-        this.addTransaction('DANA', paidTotal, `QRIS ${customer.style.name}`);
+        this.addTransaction(econ.ewalletName, paidTotal, `${econ.ewalletName} ${customer.style.name}`);
       } else {
         paidTotal = grossTotal;
         this.save.cash += paidTotal;
         this.save.dailyStats.cashSales += paidTotal;
         this.addTransaction('Tunai', paidTotal, `${customer.style.name}`);
         if (changeLowWarn) {
-          callbacks.onToast?.('💵 Uang kembalian di laci kurang! Tarik Tunai DANA buat modal kembalian', 3000);
+          callbacks.onToast?.(`💵 Uang kembalian di laci kurang! Tarik Tunai dari ${econ.ewalletName}/Bank`, 3000);
         }
       }
 
@@ -2077,7 +2217,7 @@ export class GameState {
     if (!upg) return false;
     const lvl = this.save.upgrades[upgradeId] || 1;
     if (lvl >= upg.maxLevel) return false;
-    const cost = upg.costs[lvl - 1];
+    const cost = this.getScaledCost(upg.costs[lvl - 1], 'property');
     if (!this.spendMoney(cost, true, `Upgrade ${upg.name} Lv.${lvl + 1}`)) return false;
 
     this.save.dailyStats.shopExpenses += cost;
@@ -2101,16 +2241,17 @@ export class GameState {
   buyPromoCampaign(promoId) {
     const p = PROMO_CAMPAIGNS.find((x) => x.id === promoId);
     if (!p) return { ok: false, reason: 'Promo tidak ditemukan' };
+    const cost = this.getScaledCost(p.cost, 'local');
     if (p.instantClean) {
-      if (!this.spendMoney(p.cost, false, p.name)) return { ok: false, reason: 'Saldo tidak cukup' };
-      this.save.dailyStats.shopExpenses += p.cost;
+      if (!this.spendMoney(cost, false, p.name)) return { ok: false, reason: `Tunai kurang (${this.fmt(cost)})` };
+      this.save.dailyStats.shopExpenses += cost;
       this.save.hygiene = 100;
       this.save.rating = Math.min(5.0, Number((this.save.rating + 0.04).toFixed(2)));
       this.persist();
       return { ok: true, msg: '🧴 Plat seng 100% kinclong & rating naik!' };
     }
-    if (!this.spendMoney(p.cost, true, `Promo: ${p.name}`)) return { ok: false, reason: 'Saldo tidak cukup' };
-    this.save.dailyStats.shopExpenses += p.cost;
+    if (!this.spendMoney(cost, true, `Promo: ${p.name}`)) return { ok: false, reason: `Tunai kurang (${this.fmt(cost)})` };
+    this.save.dailyStats.shopExpenses += cost;
     this.activePromo = {
       id: p.id,
       name: p.name,
@@ -2130,8 +2271,9 @@ export class GameState {
   buySecretRecipe(recipeId) {
     const rec = SECRET_RECIPES.find((r) => r.id === recipeId);
     if (!rec || (this.save.ownedRecipes || []).includes(recipeId)) return false;
-    if (!this.spendMoney(rec.price, true, `Beli ${rec.name}`)) return false;
-    this.save.dailyStats.shopExpenses += rec.price;
+    const cost = this.getScaledCost(rec.price, 'property');
+    if (!this.spendMoney(cost, true, `Beli ${rec.name}`)) return false;
+    this.save.dailyStats.shopExpenses += cost;
     this.save.ownedRecipes.push(recipeId);
     this.persist();
     return true;
@@ -2145,8 +2287,9 @@ export class GameState {
       this.persist();
       return true;
     }
-    if (!this.spendMoney(pk.price, true, `Buka ${pk.name}`)) return false;
-    this.save.dailyStats.shopExpenses += pk.price;
+    const cost = this.getScaledCost(pk.price, 'property');
+    if (!this.spendMoney(cost, true, `Buka ${pk.name}`)) return false;
+    this.save.dailyStats.shopExpenses += cost;
     this.save.ownedPackaging.push(packId);
     this.save.packagingId = packId;
     this.persist();
@@ -2158,8 +2301,8 @@ export class GameState {
     if (!emp.hired) return { ok: false, reason: 'Belum ada karyawan' };
     const lvl = emp.trainLevel || 1;
     if (lvl >= 5) return { ok: false, reason: 'Pelatihan sudah maksimal Lv.5!' };
-    const cost = 450000 * lvl;
-    if (!this.spendMoney(cost, true, `Pelatihan ${emp.name} Lv.${lvl + 1}`)) return { ok: false, reason: `Butuh ${formatRp(cost)}` };
+    const cost = this.getScaledCost(450000 * lvl, 'property');
+    if (!this.spendMoney(cost, true, `Pelatihan ${emp.name} Lv.${lvl + 1}`)) return { ok: false, reason: `Butuh Tunai ${this.fmt(cost)}` };
     this.save.dailyStats.shopExpenses += cost;
     emp.trainLevel = lvl + 1;
     emp.mood = Math.min(100, (emp.mood || 80) + 12);
@@ -2170,7 +2313,8 @@ export class GameState {
   rentWeeklyLapak(locId, days = 7) {
     const loc = LOCATIONS.find((l) => l.id === locId);
     if (!loc) return false;
-    const fee = days >= 30 ? (loc.monthlyFee || loc.weeklyFee * 4) : loc.weeklyFee;
+    const rawFee = days >= 30 ? (loc.monthlyFee || loc.weeklyFee * 4) : loc.weeklyFee;
+    const fee = this.getScaledCost(rawFee, 'local');
     if (!fee || fee <= 0) return false;
     if (loc.requiresVehicle && !this.hasMotor()) return false;
     if (!this.spendMoney(fee, true, `Kontrak ${days}Hr ${loc.name}`)) return false;
@@ -2187,11 +2331,12 @@ export class GameState {
     if (loc.requiresVehicle && !this.hasMotor()) return { ok: false, reason: 'Butuh Yamaha RX-King atau Pick-Up!' };
     if (loc.id === 'ruko_milik' && !this.save.finance.ownedRuko) return { ok: false, reason: 'Beli Ruko SHM dulu!' };
     const hasContract = this.save.lapakContract.locationId === loc.id && this.save.lapakContract.daysLeft > 0;
-    if (this.mode !== 'prep' && !hasContract && loc.dailyFee > 0 && this.save.activeLocation !== loc.id) {
-      if (!this.spendMoney(loc.dailyFee, false, `Sewa Harian ${loc.name}`)) {
-        return { ok: false, reason: `Butuh ${formatRp(loc.dailyFee)} untuk sewa harian` };
+    const dailyFee = this.getScaledCost(loc.dailyFee, 'local');
+    if (this.mode !== 'prep' && !hasContract && dailyFee > 0 && this.save.activeLocation !== loc.id) {
+      if (!this.spendMoney(dailyFee, false, `Sewa Harian ${loc.name}`)) {
+        return { ok: false, reason: `Butuh Tunai ${this.fmt(dailyFee)} untuk sewa harian` };
       }
-      this.save.dailyStats.transportLapakCost += loc.dailyFee;
+      this.save.dailyStats.transportLapakCost += dailyFee;
     }
     this.save.activeLocation = loc.id;
     this.persist();
@@ -2206,8 +2351,9 @@ export class GameState {
       this.persist();
       return true;
     }
-    if (!this.spendMoney(home.price, true, `Properti: ${home.name}`)) return false;
-    this.save.dailyStats.shopExpenses += home.price;
+    const price = this.getScaledCost(home.price, 'property');
+    if (!this.spendMoney(price, true, `Properti: ${home.name}`)) return false;
+    this.save.dailyStats.shopExpenses += price;
     this.save.ownedHomes.push(homeId);
     this.save.homeId = homeId;
     this.persist();
@@ -2217,8 +2363,9 @@ export class GameState {
   buyPhone(phoneId) {
     const ph = PHONES.find((p) => p.id === phoneId);
     if (!ph || this.save.ownedPhones.includes(phoneId)) return false;
-    if (!this.spendMoney(ph.price, true, `Beli ${ph.name}`)) return false;
-    this.save.dailyStats.shopExpenses += ph.price;
+    const price = this.getScaledCost(ph.price, 'global');
+    if (!this.spendMoney(price, true, `Beli ${ph.name}`)) return false;
+    this.save.dailyStats.shopExpenses += price;
     this.save.ownedPhones.push(phoneId);
     this.save.phoneId = phoneId;
     this.persist();
@@ -2228,8 +2375,9 @@ export class GameState {
   buyHousehold(itemId) {
     const item = HOUSEHOLD_ITEMS.find((h) => h.id === itemId);
     if (!item || this.save.ownedHousehold.includes(itemId)) return false;
-    if (!this.spendMoney(item.price, true, `Beli ${item.name}`)) return false;
-    this.save.dailyStats.shopExpenses += item.price;
+    const price = this.getScaledCost(item.price, 'global');
+    if (!this.spendMoney(price, true, `Beli ${item.name}`)) return false;
+    this.save.dailyStats.shopExpenses += price;
     this.save.ownedHousehold.push(itemId);
     this.persist();
     return true;
@@ -2238,8 +2386,9 @@ export class GameState {
   buyVehicle(vehId) {
     const veh = VEHICLES.find((v) => v.id === vehId);
     if (!veh || this.save.ownedVehicles.includes(vehId)) return false;
-    if (!this.spendMoney(veh.price, true, `Beli ${veh.name}`)) return false;
-    this.save.dailyStats.shopExpenses += veh.price;
+    const price = this.getScaledCost(veh.price, 'global');
+    if (!this.spendMoney(price, true, `Beli ${veh.name}`)) return false;
+    this.save.dailyStats.shopExpenses += price;
     this.save.ownedVehicles.push(vehId);
     this.save.activeVehicle = vehId;
     this.save.fuelPct = 90;
@@ -2252,8 +2401,9 @@ export class GameState {
     if (!this.hasMotor()) return false;
     const fuel = FUEL_OPTIONS.find((f) => f.id === fuelId);
     if (!fuel || this.save.fuelPct >= 99) return false;
-    if (!this.spendMoney(fuel.price, true, `SPBU ${fuel.name}`)) return false;
-    this.save.dailyStats.shopExpenses += fuel.price;
+    const price = this.getScaledCost(fuel.price, 'local');
+    if (!this.spendMoney(price, true, `SPBU ${fuel.name}`)) return false;
+    this.save.dailyStats.shopExpenses += price;
     this.save.fuelPct = Math.min(100, this.save.fuelPct + fuel.fillPct);
     this.save.oilPct = Math.min(100, this.save.oilPct + (fuel.oilBonus || 0));
     this.persist();
@@ -2262,8 +2412,8 @@ export class GameState {
 
   serviceEngineOil() {
     if (!this.hasMotor() || this.save.oilPct >= 95) return false;
-    const cost = 65000;
-    if (!this.spendMoney(cost, false, 'Ganti Oli RX-King')) return false;
+    const cost = this.getScaledCost(65000, 'local');
+    if (!this.spendMoney(cost, false, 'Ganti Oli Kendaraan')) return false;
     this.save.dailyStats.shopExpenses += cost;
     this.save.oilPct = 100;
     this.persist();
@@ -2272,7 +2422,7 @@ export class GameState {
 
   buyRaincoat() {
     if (this.save.hasRaincoat) return false;
-    const cost = 55000;
+    const cost = this.getScaledCost(55000, 'local');
     if (!this.spendMoney(cost, false, 'Beli Jas Hujan')) return false;
     this.save.dailyStats.shopExpenses += cost;
     this.save.hasRaincoat = true;
@@ -2283,8 +2433,9 @@ export class GameState {
   buyHomeToken(tokenId) {
     const tok = TOKEN_OPTIONS.find((t) => t.id === tokenId);
     if (!tok) return false;
-    if (!this.spendMoney(tok.cost, true, tok.name)) return false;
-    this.save.dailyStats.shopExpenses += tok.cost;
+    const cost = this.getScaledCost(tok.cost, 'local');
+    if (!this.spendMoney(cost, true, tok.name)) return false;
+    this.save.dailyStats.shopExpenses += cost;
     this.save.homeKwh = Number((this.save.homeKwh + tok.kwhGain).toFixed(1));
     this.persist();
     return true;
@@ -2293,8 +2444,9 @@ export class GameState {
   buyDataPlan(planId) {
     const plan = DATA_PLANS.find((d) => d.id === planId);
     if (!plan) return false;
-    if (!this.spendMoney(plan.cost, true, plan.name)) return false;
-    this.save.dailyStats.shopExpenses += plan.cost;
+    const cost = this.getScaledCost(plan.cost, 'local');
+    if (!this.spendMoney(cost, true, plan.name)) return false;
+    this.save.dailyStats.shopExpenses += cost;
     this.save.dataGb = Number((this.save.dataGb + plan.gbGain).toFixed(1));
     this.persist();
     return true;
@@ -2313,7 +2465,7 @@ export class GameState {
     }
     const cost = spot.branchSetupCost || (spot.isInternational ? 180000000 : 22000000);
     if (!this.spendMoney(cost, true, `Buka Cabang ${spot.district}`)) {
-      return { ok: false, reason: `Modal buka cabang butuh ${formatRp(cost)}` };
+      return { ok: false, reason: `Modal buka cabang butuh ${this.fmt(cost)}` };
     }
     this.save.dailyStats.shopExpenses += cost;
     // Realistic hourly net profit after branch employee UMR 2026 & ingredients (long-term balanced ROI!)
@@ -2348,7 +2500,7 @@ export class GameState {
     const baseCost = br.isInternational ? 2200000 : 420000;
     const cost = Math.round(baseCost * (1 - disc));
     if (!this.spendMoney(cost, true, `Kirim Stok Cabang ${br.district}`)) {
-      return { ok: false, reason: `Butuh ${formatRp(cost)} untuk kirim stok` };
+      return { ok: false, reason: `Butuh ${this.fmt(cost)} untuk kirim stok` };
     }
     br.stockPct = 100;
     br.needsService = false;
@@ -2373,8 +2525,9 @@ export class GameState {
   buyOwnRuko() {
     const ruko = LOCATIONS.find((l) => l.id === 'ruko_milik');
     if (!ruko || this.save.finance.ownedRuko) return false;
-    if (!this.spendMoney(ruko.buyPrice, true, 'Beli Ruko SHM Sendiri')) return false;
-    this.save.dailyStats.shopExpenses += ruko.buyPrice;
+    const price = this.getScaledCost(ruko.buyPrice, 'property');
+    if (!this.spendMoney(price, true, 'Beli Ruko SHM Sendiri')) return false;
+    this.save.dailyStats.shopExpenses += price;
     this.save.finance.ownedRuko = true;
     this.save.activeLocation = 'ruko_milik';
     this.persist();
@@ -2407,12 +2560,17 @@ export class GameState {
   takeKurLoan(loanId) {
     const loan = KUR_LOANS.find((l) => l.id === loanId);
     if (!loan) return { ok: false, reason: 'Paket KUR tidak ada' };
+    if ((this.save.finance.slikKol || 1) >= 3) {
+      return { ok: false, reason: `SLIK OJK Kol ${this.save.finance.slikKol} — lunasi tunggakan Kartu Kredit / KUR dulu!` };
+    }
     if ((this.save.finance.loanDebt || 0) > 350000000) return { ok: false, reason: 'Plafon pinjaman bank sudah penuh!' };
-    this.save.dana += loan.principal;
-    this.save.finance.loanDebt = (this.save.finance.loanDebt || 0) + loan.totalRepay;
-    this.addTransaction('DANA', loan.principal, `Cair ${loan.name}`);
+    const nibDisc = this.save.finance.nib ? 0.975 : 1.0; // NIB OSS lowers total interest!
+    const repay = Math.round(loan.totalRepay * nibDisc);
+    this.save.finance.bankBalance = (this.save.finance.bankBalance || 0) + loan.principal;
+    this.save.finance.loanDebt = (this.save.finance.loanDebt || 0) + repay;
+    this.addTransaction('Bank', loan.principal, `Cair ${loan.name} → Rekening Bank`);
     this.persist();
-    return { ok: true, loan };
+    return { ok: true, loan, repay };
   }
 
   repayKurLoan(amount) {
@@ -2421,8 +2579,285 @@ export class GameState {
     if (pay <= 0) return false;
     if (!this.spendMoney(pay, true, 'Bayar Cicilan KUR Bank')) return false;
     this.save.finance.loanDebt = Math.max(0, debt - pay);
+    if (this.save.finance.loanDebt === 0 && (this.save.finance.creditCard?.used || 0) === 0) {
+      this.save.finance.slikKol = 1;
+    }
     this.persist();
     return true;
+  }
+
+  // ==================== FULL BANKING, TABUNGAN KHUSUS, KARTU KREDIT/SLIK, VALAS, PEGADAIAN, NIB & PASPOR (the-driver-2!) ====================
+  selectMainBank(bankId) {
+    if (!INDONESIAN_BANKS.some((b) => b.id === bankId)) return false;
+    this.save.finance.bankId = bankId;
+    this.persist();
+    return true;
+  }
+
+  getActiveBankName() {
+    const econ = this.getEconomy();
+    if (econ.isInternational) return econ.bankName;
+    const b = INDONESIAN_BANKS.find((x) => x.id === (this.save.finance?.bankId || 'bca')) || INDONESIAN_BANKS[0];
+    return b.name;
+  }
+
+  depositToMainBank(amount) {
+    const amt = Math.min(this.save.cash || 0, Math.round(amount));
+    if (amt <= 0) return { ok: false, reason: 'Uang tunai kosong' };
+    if (!this.spendMoney(amt, false, `Setor ATM ${this.getActiveBankName()}`)) return { ok: false, reason: 'Tunai kurang' };
+    this.save.finance.bankBalance = (this.save.finance.bankBalance || 0) + amt;
+    this.addTransaction('Bank', amt, `Setor Masuk ${this.getActiveBankName()}`);
+    this.persist();
+    return { ok: true, amount: amt };
+  }
+
+  withdrawFromMainBank(amount) {
+    const bal = this.save.finance.bankBalance || 0;
+    const amt = Math.min(bal, Math.round(amount));
+    if (amt <= 0) return { ok: false, reason: 'Saldo rekening bank kosong' };
+    this.save.finance.bankBalance = bal - amt;
+    this.save.cash += amt;
+    this.addTransaction('Bank', -amt, `Tarik ATM ${this.getActiveBankName()} (Gratis)`);
+    this.addTransaction('Tunai', amt, 'Tarik Tunai ATM Bank');
+    this.persist();
+    return { ok: true, amount: amt };
+  }
+
+  transferEwalletToMainBank(amount) {
+    const amt = Math.min(this.save.dana || 0, Math.round(amount));
+    if (amt <= 0) return { ok: false, reason: `Saldo ${this.getEconomy().ewalletName} kosong` };
+    this.save.dana -= amt;
+    this.save.finance.bankBalance = (this.save.finance.bankBalance || 0) + amt;
+    this.addTransaction(this.getEconomy().ewalletName, -amt, `Transfer ke ${this.getActiveBankName()} (Gratis)`);
+    this.addTransaction('Bank', amt, `Masuk dari ${this.getEconomy().ewalletName}`);
+    this.persist();
+    return { ok: true, amount: amt };
+  }
+
+  moveToTabunganKhusus(amount) {
+    const amt = Math.min(this.save.finance.bankBalance || 0, Math.round(amount));
+    if (amt <= 0) return { ok: false, reason: 'Setor dulu ke Rekening Bank utama!' };
+    this.save.finance.bankBalance -= amt;
+    this.save.finance.tabunganKhusus = (this.save.finance.tabunganKhusus || 0) + amt;
+    this.addTransaction('Bank', -amt, 'Kunci ke Tabungan Khusus (Aman)');
+    this.persist();
+    return { ok: true, amount: amt };
+  }
+
+  takeFromTabunganKhusus(amount) {
+    const amt = Math.min(this.save.finance.tabunganKhusus || 0, Math.round(amount));
+    if (amt <= 0) return { ok: false, reason: 'Tabungan Khusus kosong' };
+    this.save.finance.tabunganKhusus -= amt;
+    this.save.finance.bankBalance = (this.save.finance.bankBalance || 0) + amt;
+    this.addTransaction('Bank', amt, 'Cairkan Tabungan Khusus');
+    this.persist();
+    return { ok: true, amount: amt };
+  }
+
+  getCreditCardLimit() {
+    const base = 3000000;
+    const branchBonus = (this.save.branches?.length || 0) * 5000000;
+    const nibBonus = this.save.finance?.nib ? 2500000 : 0;
+    const ratingBonus = this.save.rating >= 4.7 ? 2000000 : 0;
+    const ci = Math.max(1, this.getCostIndex() * 0.5);
+    const kolPenalty = (this.save.finance?.slikKol || 1) >= 4 ? 0 : 1;
+    return Math.round((base + branchBonus + nibBonus + ratingBonus) * ci * kolPenalty);
+  }
+
+  activateCreditCard() {
+    const cc = this.save.finance.creditCard || { active: false, limit: 3000000, used: 0, overdueCycles: 0 };
+    if (cc.active) return { ok: false, reason: 'Kartu Kredit sudah aktif!' };
+    if ((this.save.finance.slikKol || 1) >= 3) return { ok: false, reason: 'Perbaiki skor SLIK OJK dulu ke Kol 1-2!' };
+    cc.active = true;
+    cc.limit = this.getCreditCardLimit();
+    this.save.finance.creditCard = cc;
+    this.persist();
+    return { ok: true, limit: cc.limit };
+  }
+
+  drawCreditCardCash(amount) {
+    const cc = this.save.finance.creditCard;
+    if (!cc || !cc.active) return { ok: false, reason: 'Aktifkan Kartu Kredit / PayLater dulu!' };
+    if ((this.save.finance.slikKol || 1) >= 4) return { ok: false, reason: 'Limit dibekukan (SLIK Kol 4-5)!' };
+    cc.limit = this.getCreditCardLimit();
+    const avail = Math.max(0, cc.limit - (cc.used || 0));
+    const draw = Math.min(avail, Math.round(amount));
+    if (draw <= 0) return { ok: false, reason: 'Sisa limit PayLater/CC habis!' };
+    const billed = Math.round(draw * 1.03); // 3% cash-advance / PayLater fee
+    cc.used = (cc.used || 0) + billed;
+    this.save.cash += draw;
+    this.addTransaction('Tunai', draw, `Tarik Dana PayLater/CC (+3%: ${this.fmt(billed)})`);
+    this.persist();
+    return { ok: true, draw, billed };
+  }
+
+  repayCreditCard(amount) {
+    const cc = this.save.finance.creditCard;
+    if (!cc || !cc.used) return { ok: false, reason: 'Tidak ada tagihan Kartu Kredit' };
+    const pay = Math.min(cc.used, Math.round(amount), this.save.cash);
+    if (pay <= 0) return { ok: false, reason: 'Uang tunai kurang untuk bayar tagihan' };
+    if (!this.spendMoney(pay, false, 'Bayar Tagihan Kartu Kredit / PayLater')) return { ok: false, reason: 'Tunai kurang' };
+    cc.used = Math.max(0, cc.used - pay);
+    if (cc.used === 0) {
+      cc.overdueCycles = 0;
+      this.save.finance.slikKol = Math.max(1, (this.save.finance.slikKol || 1) - 1);
+    }
+    this.persist();
+    return { ok: true, paid: pay };
+  }
+
+  _tickCreditCardAndSlik(cycles = 1) {
+    const cc = this.save.finance?.creditCard;
+    if (!cc || !cc.active || (cc.used || 0) <= 0) return;
+    cc.used = Math.round(cc.used * Math.pow(1.015, cycles)); // 1.5% bunga per siklus jika belum lunas
+    cc.overdueCycles = (cc.overdueCycles || 0) + cycles;
+    if (cc.overdueCycles >= 3) {
+      this.save.finance.slikKol = Math.min(5, (this.save.finance.slikKol || 1) + 1);
+    }
+  }
+
+  // Money Changer / Tabungan Valas (Daily Fluctuating FX Rates!)
+  getValasRate(code) {
+    const item = VALAS_CATALOG.find((v) => v.code === code);
+    if (!item) return 16200;
+    const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+    const mult = getDailyMarketMultiplier(cycleKey, `fx_${code}`, 1.0);
+    // Gentle realistic daily FX fluctuation (-5% to +6%)
+    const rate = item.baseRate * (0.97 + (mult - 0.88) * 0.25);
+    return Math.round(rate * 10) / 10;
+  }
+
+  buyValas(code, units) {
+    const item = VALAS_CATALOG.find((v) => v.code === code);
+    if (!item || units <= 0) return { ok: false, reason: 'Valas tidak ditemukan' };
+    const rate = this.getValasRate(code);
+    const costIdr = Math.round(units * rate * 1.015); // 1.5% money changer spread
+    if (!this.spendMoney(costIdr, false, `Beli Valas ${item.symbol}${units} ${code}`)) {
+      return { ok: false, reason: `Tunai kurang (butuh ${this.fmt(costIdr)})` };
+    }
+    if (!this.save.finance.valas) this.save.finance.valas = {};
+    this.save.finance.valas[code] = Number(((this.save.finance.valas[code] || 0) + units).toFixed(2));
+    this.persist();
+    return { ok: true, costIdr, units, code };
+  }
+
+  sellValas(code, units) {
+    const item = VALAS_CATALOG.find((v) => v.code === code);
+    const cur = (this.save.finance.valas && this.save.finance.valas[code]) || 0;
+    const sellAmt = Math.min(cur, units);
+    if (!item || sellAmt <= 0) return { ok: false, reason: `Saldo valas ${code} kosong` };
+    const rate = this.getValasRate(code);
+    const gainIdr = Math.round(sellAmt * rate * 0.985); // 1.5% spread
+    this.save.finance.valas[code] = Number(Math.max(0, cur - sellAmt).toFixed(2));
+    this.save.cash += gainIdr;
+    this.addTransaction('Tunai', gainIdr, `Tukar Valas ${item.symbol}${sellAmt} ${code} → Tunai`);
+    this.persist();
+    return { ok: true, gainIdr, units: sellAmt, code };
+  }
+
+  // Pegadaian Resmi (Gadai Emas Antam atau Yamaha RX-King untuk cairkan tunai cepat!)
+  pawnGold(grams = 1) {
+    if ((this.save.finance.goldGrams || 0) < grams) return { ok: false, reason: 'Emas Antam tidak cukup untuk digadai!' };
+    const appraisal = this.getTodayGoldPrice() * grams;
+    const loanCash = Math.round(appraisal * 0.78);
+    const redeemCost = Math.round(loanCash * 1.05);
+    this.save.finance.goldGrams = Number((this.save.finance.goldGrams - grams).toFixed(2));
+    if (!Array.isArray(this.save.finance.pawned)) this.save.finance.pawned = [];
+    this.save.finance.pawned.push({
+      id: `pgd_${Date.now()}`,
+      type: 'gold',
+      qty: grams,
+      label: `Emas Antam ${grams}g`,
+      loanCash,
+      redeemCost
+    });
+    this.save.cash += loanCash;
+    this.addTransaction('Tunai', loanCash, `Gadai Emas ${grams}g (Pegadaian)`);
+    this.persist();
+    return { ok: true, loanCash, redeemCost };
+  }
+
+  pawnVehicle(vehId = 'rxking') {
+    if (!this.save.ownedVehicles.includes(vehId)) return { ok: false, reason: 'Kendaraan belum dimiliki' };
+    if ((this.save.finance.pawned || []).some((p) => p.type === 'vehicle' && p.vehId === vehId)) {
+      return { ok: false, reason: 'Kendaraan sedang digadai!' };
+    }
+    const veh = VEHICLES.find((v) => v.id === vehId);
+    if (!veh || !veh.price) return { ok: false, reason: 'Tidak bisa digadai' };
+    const loanCash = Math.round(veh.price * 0.65);
+    const redeemCost = Math.round(loanCash * 1.06);
+    this.save.ownedVehicles = this.save.ownedVehicles.filter((v) => v !== vehId);
+    if (this.save.activeVehicle === vehId) this.save.activeVehicle = this.save.ownedVehicles[0] || 'jalan_kaki';
+    if (!Array.isArray(this.save.finance.pawned)) this.save.finance.pawned = [];
+    this.save.finance.pawned.push({
+      id: `pgd_${Date.now()}`,
+      type: 'vehicle',
+      vehId,
+      label: veh.name,
+      loanCash,
+      redeemCost
+    });
+    this.save.cash += loanCash;
+    this.addTransaction('Tunai', loanCash, `Gadai ${veh.name} (Pegadaian)`);
+    this.persist();
+    return { ok: true, loanCash, redeemCost };
+  }
+
+  redeemPawn(pawnId) {
+    const list = this.save.finance.pawned || [];
+    const idx = list.findIndex((p) => p.id === pawnId);
+    if (idx < 0) return { ok: false, reason: 'Surat gadai tidak ditemukan' };
+    const item = list[idx];
+    if (!this.spendMoney(item.redeemCost, false, `Tebus Gadai: ${item.label}`)) {
+      return { ok: false, reason: `Butuh Tunai ${this.fmt(item.redeemCost)} untuk menebus` };
+    }
+    list.splice(idx, 1);
+    if (item.type === 'gold') {
+      this.save.finance.goldGrams = Number(((this.save.finance.goldGrams || 0) + item.qty).toFixed(2));
+    } else if (item.type === 'vehicle') {
+      if (!this.save.ownedVehicles.includes(item.vehId)) this.save.ownedVehicles.push(item.vehId);
+      this.save.activeVehicle = item.vehId;
+    }
+    this.persist();
+    return { ok: true, item };
+  }
+
+  // NIB (OSS) Legalitas UMKM, Pajak PPh Final 0,5% & E-Paspor RI
+  registerNib() {
+    if (this.save.finance.nib) return { ok: false, reason: 'NIB OSS sudah terdaftar ✓' };
+    const cost = this.getScaledCost(150000, 'local');
+    if (!this.spendMoney(cost, false, 'Urus Legalitas NIB OSS & Materai')) {
+      return { ok: false, reason: `Butuh Tunai ${this.fmt(cost)}` };
+    }
+    const num = `NIB-2026-${Math.floor(100000 + Math.random() * 899999)}`;
+    this.save.finance.nib = { number: num, issuedAt: this.rt.dateKey };
+    this.save.rating = Math.min(5.0, Number((this.save.rating + 0.08).toFixed(2)));
+    this.persist();
+    return { ok: true, number: num };
+  }
+
+  payUmkmTax() {
+    const owed = Math.round(this.save.finance.taxOwed || 0);
+    if (owed <= 0) return { ok: false, reason: 'Tidak ada pajak tertunggak ✓' };
+    if (!this.spendMoney(owed, false, 'Bayar Pajak UMKM (PPh Final 0,5%)')) {
+      return { ok: false, reason: `Butuh Tunai ${this.fmt(owed)}` };
+    }
+    this.save.finance.taxOwed = 0;
+    this.save.rating = Math.min(5.0, Number((this.save.rating + 0.05).toFixed(2)));
+    this.save.finance.slikKol = Math.max(1, (this.save.finance.slikKol || 1) - 1);
+    this.persist();
+    return { ok: true, paid: owed };
+  }
+
+  buyPassport() {
+    if (this.save.finance.hasPassport) return { ok: false, reason: 'E-Paspor sudah aktif ✓' };
+    const cost = 650000;
+    if (!this.spendMoney(cost, false, 'Pembuatan E-Paspor RI (Imigrasi)')) {
+      return { ok: false, reason: `Butuh Tunai ${this.fmt(cost)}` };
+    }
+    this.save.finance.hasPassport = true;
+    this.persist();
+    return { ok: true };
   }
 
   depositToBank(amount) {
@@ -2473,7 +2908,7 @@ export class GameState {
     left -= ch;
     this.save.stock.beef = Math.max(0, this.save.stock.beef - left);
 
-    const perPortion = Math.round((this.save.prices.roujiamo || 20000) * (this.save.geo.pricePower || 1.0));
+    const perPortion = this.getBaseMenuPrice('beef');
     const totalPay = Math.round(perPortion * 15 * 1.15); // +15% paket lengkap!
     this.save.dana += totalPay;
     this.save.dailyStats.danaSales += totalPay;
@@ -2481,7 +2916,7 @@ export class GameState {
     this.save.totalPortionsSold += 15;
     this.save.finance.lastCateringDate = this.rt.dateKey;
     const label = this.rt.events.isRamadhan ? 'Pre-Order Bukber (15p)' : 'Borongan Katering Kantor (15p)';
-    this.addTransaction('DANA', totalPay, label);
+    this.addTransaction(this.getEconomy().ewalletName, totalPay, label);
     this._pushReview('Panitia Acara', 'Google Maps', 5, `Pesan 15 porsi ${label} datang hangat semua, top!`);
     this.persist();
     return { ok: true, totalPay, label };
@@ -2492,7 +2927,7 @@ export class GameState {
     if (!emp.hired) return { ok: false, reason: 'Belum punya karyawan' };
     if (this.save.finance.thrPaidYear === this.rt.year) return { ok: false, reason: 'THR tahun ini sudah dibayar ✓' };
     const thr = emp.monthlySalary;
-    if (!this.spendMoney(thr, true, `THR Lebaran ${emp.name}`)) return { ok: false, reason: `Butuh ${formatRp(thr)} untuk THR` };
+    if (!this.spendMoney(thr, true, `THR Lebaran ${emp.name}`)) return { ok: false, reason: `Butuh ${this.fmt(thr)} untuk THR` };
     this.save.dailyStats.salaryPaid += thr;
     this.save.finance.thrPaidYear = this.rt.year;
     emp.mood = 100;

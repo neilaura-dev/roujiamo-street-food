@@ -25,11 +25,15 @@ import {
   PACKAGING_TIERS,
   DAILY_MISSIONS,
   KUR_LOANS,
-  KAMPUNG_GIFTS,
-  formatRp,
-  formatRpShort,
-  formatHudRp
+  KAMPUNG_GIFTS
 } from './config.js';
+import {
+  INDONESIAN_BANKS,
+  VALAS_CATALOG,
+  SLIK_LABELS,
+  formatMoney,
+  formatMoneyShort
+} from './world_economy.js';
 import { sound } from './audio.js';
 import { sprites } from './sprites.js';
 import { ParticleSystem } from './particles.js';
@@ -52,7 +56,9 @@ const hudWeatherIcon = document.getElementById('hud-weather-icon');
 const hudTempText = document.getElementById('hud-temp-text');
 const hudEatIcon = document.getElementById('hud-eat-icon');
 const hudHungerText = document.getElementById('hud-hunger-text');
+const hudCashIcon = document.getElementById('hud-cash-icon');
 const hudCashText = document.getElementById('hud-cash-text');
+const hudDanaIcon = document.getElementById('hud-dana-icon');
 const hudDanaText = document.getElementById('hud-dana-text');
 const shopBadge = document.getElementById('shop-badge');
 const eventBanner = document.getElementById('event-banner');
@@ -81,7 +87,9 @@ const continueMoneySpan = document.getElementById('continue-money');
 // Prep Modal
 const prepModal = document.getElementById('prep-modal');
 const prepDateTitle = document.getElementById('prep-date-title');
+const prepCashIcon = document.getElementById('prep-cash-icon');
 const prepCashSpan = document.getElementById('prep-cash');
+const prepDanaLbl = document.getElementById('prep-dana-lbl');
 const prepDanaSpan = document.getElementById('prep-dana');
 const prepStatusBadge = document.getElementById('prep-status-badge');
 const prepRtClock = document.getElementById('prep-rt-clock');
@@ -123,7 +131,9 @@ const btnOpenCart = document.getElementById('btn-open-cart');
 
 // In-Shift Shop
 const shopModal = document.getElementById('shop-modal');
+const shopCashIcon = document.getElementById('shop-cash-icon');
 const shopCashSpan = document.getElementById('shop-cash');
+const shopDanaLbl = document.getElementById('shop-dana-lbl');
 const shopDanaSpan = document.getElementById('shop-dana');
 const shopContent = document.getElementById('shop-content');
 const btnCloseShop = document.getElementById('btn-close-shop');
@@ -145,8 +155,11 @@ const eatContent = document.getElementById('eat-content');
 const btnCloseEat = document.getElementById('btn-close-eat');
 
 const walletModal = document.getElementById('wallet-modal');
+const walletModalTitle = document.getElementById('wallet-modal-title');
 const walletFeeNote = document.getElementById('wallet-fee-note');
+const walletCashLbl = document.getElementById('wallet-cash-lbl');
 const walletCashEl = document.getElementById('wallet-cash');
+const walletDanaLbl = document.getElementById('wallet-dana-lbl');
 const walletDanaEl = document.getElementById('wallet-dana');
 const walletTxList = document.getElementById('wallet-tx-list');
 const btnCloseWallet = document.getElementById('btn-close-wallet');
@@ -155,6 +168,7 @@ const btnWd100 = document.getElementById('btn-wd-100');
 const btnWd500 = document.getElementById('btn-wd-500');
 const btnWd1m = document.getElementById('btn-wd-1m');
 const btnDep500 = document.getElementById('btn-dep-500');
+const btnOpenBankFromWallet = document.getElementById('btn-open-bank-from-wallet');
 
 const closeStoreModal = document.getElementById('close-store-modal');
 const btnTogglePrepClose = document.getElementById('btn-toggle-prep-close');
@@ -199,6 +213,11 @@ const state = new GameState();
 const particles = new ParticleSystem();
 const hands = new FirstPersonHands();
 const renderer = new GameRenderer();
+
+// Active-country currency formatters (Rp in Indonesia, € in Germany/EU, $ in USA, ¥ in Japan, etc.!)
+const fmt = (idr) => state.fmt(idr);
+const fmtShort = (idr) => state.fmtShort(idr);
+const fmtHud = (idr) => state.fmtHud(idr);
 
 let viewW = 390, viewH = 844;
 let currentShopTab = 'restock';
@@ -273,7 +292,7 @@ function syncStartOverlay() {
   // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
   if (state.hasSavedProgress) {
     btnContinuePlay.classList.remove('hidden');
-    continueMoneySpan.textContent = formatRp(state.getTotalMoney());
+    continueMoneySpan.textContent = fmt(state.getTotalMoney());
     btnStartPlay.classList.add('hidden');
   } else {
     btnContinuePlay.classList.add('hidden');
@@ -306,8 +325,11 @@ function updateHud() {
   hudEatIcon.textContent = state.save.isSick ? '🤒' : '🍽️';
   hudHungerText.textContent = `${hPct}%`;
   btnEat.classList.toggle('low', hPct < 28 || state.save.isSick);
-  if (hudCashText) hudCashText.textContent = formatHudRp(state.save.cash);
-  if (hudDanaText) hudDanaText.textContent = formatHudRp(state.save.dana);
+  const econ = state.getEconomy();
+  if (hudCashIcon) hudCashIcon.textContent = econ.cashIcon;
+  if (hudCashText) hudCashText.textContent = fmtHud(state.save.cash);
+  if (hudDanaIcon) hudDanaIcon.textContent = econ.ewalletIcon;
+  if (hudDanaText) hudDanaText.textContent = fmtHud(state.save.dana);
   shopBadge.classList.toggle('hidden', !state.hasLowStock());
 
   const ev = state.rt.events.primary;
@@ -399,7 +421,7 @@ function actionTapDisplayRack(variant = 'beef') {
       sound.playPaperWrap();
       const targetRack = (L.displayRacks && L.displayRacks[put.variant]) || L.displayRack;
       const ic = put.variant === 'lamb' ? '🐐' : put.variant === 'chicken' ? '🍗' : '🥩';
-      particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} ${put.count}/${state.getDisplaySlotCap()} • ${formatRpShort(put.price)}`, '#fde047', 11.5);
+      particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} ${put.count}/${state.getDisplaySlotCap()} • ${fmtShort(put.price)}`, '#fde047', 11.5);
     } else {
       sound.playError();
       particles.spawnPopup(rack.cx, rack.y - 4, put.reason, '#fca5a5', 11);
@@ -821,13 +843,14 @@ canvas.addEventListener('pointerup', (e) => {
 function showOfflineReportModal(rep) {
   offEmpName.textContent = rep.employeeName;
   const totalSales = rep.grossCash + rep.grossDana;
+  const econ = state.getEconomy();
   offlineReportBody.innerHTML = `
     <div class="eod-row"><span>Durasi Offline</span><strong>${rep.durationLabel}</strong></div>
     <div class="eod-row"><span>Terjual (Roujiamo • Display)</span><strong>${rep.soldRoujiamo}p • ${rep.soldDisplay}p</strong></div>
-    <div class="eod-row"><span>💵 Setoran Tunai</span><strong class="green-text">+${formatRp(rep.grossCash)}</strong></div>
-    <div class="eod-row"><span>💙 Masuk DANA (QRIS/Ojol)</span><strong class="dana-text">+${formatRp(rep.grossDana)}</strong></div>
-    <div class="eod-row"><span>Potongan Ojol (18%)</span><strong class="red-text">-${formatRp(rep.ojolComm)}</strong></div>
-    <div class="eod-row eod-total"><span>Total Pemasukan</span><strong class="green-text">+${formatRp(totalSales)}</strong></div>
+    <div class="eod-row"><span>${econ.cashIcon} Setoran Tunai</span><strong class="green-text">+${fmt(rep.grossCash)}</strong></div>
+    <div class="eod-row"><span>${econ.ewalletIcon} Masuk ${econ.ewalletName}</span><strong class="dana-text">+${fmt(rep.grossDana)}</strong></div>
+    <div class="eod-row"><span>Potongan Delivery (18%)</span><strong class="red-text">-${fmt(rep.ojolComm)}</strong></div>
+    <div class="eod-row eod-total"><span>Total Pemasukan</span><strong class="green-text">+${fmt(totalSales)}</strong></div>
     ${rep.stopReason ? `<p style="font-size:11.5px;color:#fde047;margin-top:6px;">📌 ${rep.stopReason}</p>` : ''}
     ${rep.dramaNote ? `<p style="font-size:11.5px;color:#fca5a5;margin-top:6px;">${rep.dramaNote}</p>` : ''}
     ${rep.spoilageNotice ? `<p style="font-size:11.5px;color:#fdba74;margin-top:6px;">🧊 ${rep.spoilageNotice}</p>` : ''}
@@ -877,10 +900,13 @@ function openPrepPhase(resetAll = false) {
 
 function renderPrepModal() {
   state.refreshRealTime();
+  const econ = state.getEconomy();
   const cityLabel = state.save.geo.district || state.save.geo.city || 'Jakarta';
-  prepDateTitle.textContent = `🌅 ${state.rt.dayName} • ${cityLabel}`;
-  prepCashSpan.textContent = formatRp(state.save.cash);
-  prepDanaSpan.textContent = formatRp(state.save.dana);
+  prepDateTitle.textContent = `🌅 ${state.rt.dayName} • ${cityLabel} (${econ.currencyCode})`;
+  if (prepCashIcon) prepCashIcon.textContent = econ.cashIcon;
+  prepCashSpan.textContent = fmt(state.save.cash);
+  if (prepDanaLbl) prepDanaLbl.textContent = `${econ.ewalletIcon} ${econ.ewalletName}`;
+  prepDanaSpan.textContent = fmt(state.save.dana);
   prepRtClock.textContent = `${state.rt.dayShort} ${state.rt.clockText} ${state.rt.tzLabel}`;
   prepRtWeather.textContent = `${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C`;
   if (prepCityLabel) prepCityLabel.textContent = cityLabel.slice(0, 14);
@@ -954,20 +980,21 @@ btnContinuePlay.addEventListener('click', () => openPrepPhase(false));
 
 function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
   container.innerHTML = '';
-  // ALL purchases MUST be paid with Cash (Tunai)! Money in DANA must be withdrawn first.
+  // ALL purchases MUST be paid with Cash (Tunai)! Money in DANA/e-wallet/Bank must be withdrawn first.
   const totalWallet = state.save.cash || 0;
+  const econ = state.getEconomy();
 
-  if (state.save.dana > state.getDanaWithdrawFee()) {
+  if (state.save.dana > state.getDanaWithdrawFee() || (state.save.finance?.bankBalance || 0) > 0) {
     const cashBanner = document.createElement('div');
     cashBanner.className = 'shop-item';
     cashBanner.style.borderColor = 'rgba(56,189,248,0.52)';
     cashBanner.style.background = 'rgba(2, 100, 200, 0.16)';
     cashBanner.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">💵 Belanja Wajib Tunai • <span class="dana-text">DANA ${formatRp(state.save.dana)}</span></div>
-        <div class="shop-item-desc">Tarik dulu saldo DANA ke Tunai sebelum belanja! ${state.getDanaWithdrawFee() === 0 ? '(Gratis ATM Bank)' : `(Admin Agen ${formatRp(state.getDanaWithdrawFee())})`}</div>
+        <div class="shop-item-title">${econ.cashIcon} Belanja Wajib Tunai (${econ.currencyCode}) • <span class="dana-text">${econ.ewalletName} ${fmt(state.save.dana)}</span></div>
+        <div class="shop-item-desc">Tarik dulu saldo ${econ.ewalletName}/Bank ke Tunai! ${state.getDanaWithdrawFee() === 0 ? '(Gratis ATM Bank)' : `(Admin Agen ${fmt(state.getDanaWithdrawFee())})`} • Indeks biaya ${state.save.geo.country}: <strong>${econ.costIndex}x</strong></div>
       </div>
-      <button class="shop-buy-btn" style="background:linear-gradient(180deg,#0284c7,#0369a1);border-color:#7dd3fc;">💸 Tarik DANA</button>
+      <button class="shop-buy-btn" style="background:linear-gradient(180deg,#0284c7,#0369a1);border-color:#7dd3fc;">💸 Tarik</button>
     `;
     cashBanner.querySelector('button').addEventListener('click', () => {
       openWalletModal(onRefresh);
@@ -984,8 +1011,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     const rxText = (state.getActiveVehicleObj().marketDiscount || 0) > 0 ? ' • 🏍️ Diskon Kendaraan Aktif!' : '';
     info.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🏪 Pasar Induk &amp; Harga Bahan${rxText}</div>
-        <div class="shop-item-desc">${hasWholesale ? '✅ Diskon Grosir -16% aktif! ' : 'Pergi ke Pasar Induk untuk diskon grosir -16%! '}Batas Kulkas Lv.${state.save.upgrades.kulkas_freezer}.</div>
+        <div class="shop-item-title">🏪 Pasar Induk &amp; Harga Bahan (${econ.currencyCode})${rxText}</div>
+        <div class="shop-item-desc">${hasWholesale ? '✅ Diskon Grosir -16% aktif! ' : 'Pergi ke Pasar Induk untuk diskon grosir -16%! '}Kulkas Lv.${state.save.upgrades.kulkas_freezer}.</div>
       </div>
       <button class="shop-buy-btn ${hasWholesale ? 'owned' : ''}" ${hasWholesale ? 'disabled' : ''}>${hasWholesale ? 'Grosir ✓' : '🏪 Grosir'}</button>
     `;
@@ -1015,7 +1042,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         </div>
         <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
           <button class="shop-buy-btn btn-buy-one" ${full || totalWallet < cost ? 'disabled' : ''}>
-            ${full ? 'Penuh' : `+${item.packQty} • ${formatRpShort(cost)}`}
+            ${full ? 'Penuh' : `+${item.packQty} • ${fmtShort(cost)}`}
           </button>
           ${!full && (maxCap - qty) > item.packQty ? `<button class="price-step-btn btn-buy-fill" style="font-size:10px;padding:3px 6px;" ${totalWallet < cost ? 'disabled' : ''}>⚡ Penuhi</button>` : ''}
         </div>
@@ -1034,7 +1061,6 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(card);
     });
   } else if (tabName === 'lapak') {
-    // SEWA LAPAK & TEMPAT USAHA (Selalu tersedia saat persiapan maupun saat jualan!)
     const curLoc = state.getActiveLocationObj();
     const ownsRx = state.save.ownedVehicles.includes('rxking');
     const ownsPickup = state.save.ownedVehicles.includes('pickup');
@@ -1043,10 +1069,11 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     statusBanner.className = 'shop-item';
     statusBanner.style.borderColor = 'rgba(245,193,86,0.5)';
     const activeCont = state.save.lapakContract.locationId === curLoc.id && state.save.lapakContract.daysLeft > 0;
+    const curDailyScaled = state.getScaledCost(curLoc.dailyFee, 'local');
     statusBanner.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">📍 Tempat Aktif: <strong class="gold-text">${curLoc.name}</strong></div>
-        <div class="shop-item-desc">Keramaian: <strong>${curLoc.crowdMult}x</strong> • ${curLoc.rainShield ? '☔ Anti Hujan' : '🌦️ Terbuka'} • ${activeCont ? `<span class="green-text">Kontrak sisa ${state.save.lapakContract.daysLeft} siklus</span>` : (curLoc.dailyFee ? `Sewa ${formatRp(curLoc.dailyFee)}/siklus` : 'Bebas Sewa!')}</div>
+        <div class="shop-item-desc">Keramaian: <strong>${curLoc.crowdMult}x</strong> • ${curLoc.rainShield ? '☔ Anti Hujan' : '🌦️ Terbuka'} • ${activeCont ? `<span class="green-text">Kontrak sisa ${state.save.lapakContract.daysLeft} siklus</span>` : (curDailyScaled ? `Sewa ${fmt(curDailyScaled)}/siklus` : 'Bebas Sewa!')}</div>
       </div>
     `;
     container.appendChild(statusBanner);
@@ -1057,20 +1084,24 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const locked = (loc.requiresVehicle && !ownsAnyMotor) || (isRukoBuy && !ownedRuko);
       const active = state.save.activeLocation === loc.id;
       const hasContract = state.save.lapakContract.locationId === loc.id && state.save.lapakContract.daysLeft > 0;
+      const dailyScaled = state.getScaledCost(loc.dailyFee, 'local');
+      const weeklyScaled = state.getScaledCost(loc.weeklyFee, 'local');
+      const monthlyScaled = state.getScaledCost(loc.monthlyFee, 'local');
+      const rukoBuyScaled = isRukoBuy ? state.getScaledCost(loc.buyPrice, 'property') : 0;
       const lc = document.createElement('div');
       lc.className = 'shop-item';
       if (active) lc.style.borderColor = 'rgba(105,224,131,0.55)';
       lc.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">🏪 ${loc.name} ${hasContract ? `<span class="green-text">(Kontrak ${state.save.lapakContract.daysLeft}x)</span>` : ''}</div>
-          <div class="shop-item-desc">${loc.desc}${loc.dailyFee ? ` • Harian ${formatRp(loc.dailyFee)}` : ''}</div>
+          <div class="shop-item-desc">${loc.desc}${dailyScaled ? ` • Harian ${fmt(dailyScaled)}` : ''}</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
           ${isRukoBuy && !ownedRuko
-            ? `<button class="shop-buy-btn btn-buy-ruko" ${totalWallet < loc.buyPrice ? 'disabled' : ''}>Beli ${formatRpShort(loc.buyPrice)}</button>`
-            : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Aktif ✓' : locked ? 'Butuh Motor' : (loc.dailyFee ? `Sewa ${formatRpShort(loc.dailyFee)}` : 'Pilih')}</button>`}
-          ${loc.weeklyFee > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-week-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < loc.weeklyFee ? 'disabled' : ''}>7x ${formatRpShort(loc.weeklyFee)}</button>` : ''}
-          ${loc.monthlyFee > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-month-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < loc.monthlyFee ? 'disabled' : ''}>30x ${formatRpShort(loc.monthlyFee)}</button>` : ''}
+            ? `<button class="shop-buy-btn btn-buy-ruko" ${totalWallet < rukoBuyScaled ? 'disabled' : ''}>Beli ${fmtShort(rukoBuyScaled)}</button>`
+            : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Aktif ✓' : locked ? 'Butuh Motor' : (dailyScaled ? `Sewa ${fmtShort(dailyScaled)}` : 'Pilih')}</button>`}
+          ${weeklyScaled > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-week-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < weeklyScaled ? 'disabled' : ''}>7x ${fmtShort(weeklyScaled)}</button>` : ''}
+          ${monthlyScaled > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-month-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < monthlyScaled ? 'disabled' : ''}>30x ${fmtShort(monthlyScaled)}</button>` : ''}
         </div>
       `;
       const buyRukoBtn = lc.querySelector('.btn-buy-ruko');
@@ -1109,7 +1140,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     pHead.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">📣 Promosi &amp; Iklan Gerobak</div>
-        <div class="shop-item-desc">${act ? `<strong class="green-text">AKTIF: ${act.icon} ${act.name} (sisa ${Math.ceil(act.timer)} menit game)</strong>` : 'Jalankan brosur, iklan Ojol, atau endorse Food Vlogger biar antrean makin ramai!'}</div>
+        <div class="shop-item-desc">${act ? `<strong class="green-text">AKTIF: ${act.icon} ${act.name} (sisa ${Math.ceil(act.timer)} menit game)</strong>` : 'Jalankan brosur, iklan Delivery, atau endorse Food Vlogger biar antrean makin ramai!'}</div>
       </div>
     `;
     container.appendChild(pHead);
@@ -1118,13 +1149,14 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const card = document.createElement('div');
       card.className = 'shop-item';
       const isActive = state.activePromo && state.activePromo.id === p.id;
+      const pCost = state.getScaledCost(p.cost, 'local');
       card.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">${p.icon} ${p.name}</div>
           <div class="shop-item-desc">${p.desc}</div>
         </div>
-        <button class="shop-buy-btn ${isActive ? 'owned' : ''}" ${isActive || totalWallet < p.cost ? 'disabled' : ''}>
-          ${isActive ? 'Aktif ✓' : formatRp(p.cost)}
+        <button class="shop-buy-btn ${isActive ? 'owned' : ''}" ${isActive || totalWallet < pCost ? 'disabled' : ''}>
+          ${isActive ? 'Aktif ✓' : fmt(pCost)}
         </button>
       `;
       card.querySelector('button').addEventListener('click', () => {
@@ -1135,14 +1167,13 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(card);
     });
 
-    // 🎯 Target / Misi Harian Berhadiah Tunai & Rating!
     const mHead = document.createElement('div');
     mHead.className = 'shop-item';
     mHead.style.borderColor = 'rgba(105,224,131,0.45)';
     mHead.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🎯 Misi Target Penjualan (Bonus Tunai!)</div>
-        <div class="shop-item-desc">Selesaikan target untuk klaim hadiah uang tunai &amp; naikkan rating lapak!</div>
+        <div class="shop-item-desc">Selesaikan target untuk klaim hadiah tunai (${econ.currencyCode}) &amp; naikkan rating lapak!</div>
       </div>
     `;
     container.appendChild(mHead);
@@ -1152,12 +1183,13 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const claimed = (state.save.claimedMissions || []).includes(m.id);
       const ready = !claimed && curVal >= m.target;
       const pct = Math.min(100, Math.round((curVal / m.target) * 100));
+      const rewScaled = state.getScaledCost(m.rewardCash, 'local');
       const mc = document.createElement('div');
       mc.className = 'shop-item';
       mc.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">${m.icon} ${m.title} <span class="gold-text">(${Math.min(curVal, m.target)}/${m.target})</span></div>
-          <div class="shop-item-desc">Hadiah: <strong class="green-text">+${formatRp(m.rewardCash)} Tunai</strong> &amp; +★${m.rewardRating}</div>
+          <div class="shop-item-desc">Hadiah: <strong class="green-text">+${fmt(rewScaled)} Tunai</strong> &amp; +★${m.rewardRating}</div>
           <div class="stock-bar-wrap"><div class="stock-bar-fill" style="width:${pct}%"></div></div>
         </div>
         <button class="shop-buy-btn ${claimed ? 'owned' : ''}" ${!ready ? 'disabled' : ''}>
@@ -1166,70 +1198,69 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       `;
       mc.querySelector('button').addEventListener('click', () => {
         const r = state.claimDailyMission(m.id);
-        if (r.ok) { sound.playPayment(false, true); showToast(`🎁 Misi selesai! +${formatRp(r.rewardCash)} Tunai!`); onRefresh(); updateHud(); }
+        if (r.ok) { sound.playPayment(false, true); showToast(`🎁 Misi selesai! +${fmt(r.rewardCash)} Tunai!`); onRefresh(); updateHud(); }
       });
       container.appendChild(mc);
     });
   } else if (tabName === 'menu') {
-    // 1. Atur Harga Jual Roujiamo Sapi & Ayam secara terpisah!
+    const stepSpec = state.getMenuStep();
     const fairB = state.getFairRoujiamoPrice('beef');
-    const curB = state.save.prices.beef || 22000;
+    const curB = state.getBaseMenuPrice('beef');
     const demB = Math.round(state.getPriceDemandFactor('beef') * 100);
     const bCard = document.createElement('div');
     bCard.className = 'shop-item';
     bCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🥩 Roujiamo Sapi: <strong class="gold-text">${formatRp(curB)}</strong></div>
-        <div class="shop-item-desc">Wajar ~${formatRp(fairB)} • Minat: <strong>${demB}%</strong></div>
+        <div class="shop-item-title">🥩 Roujiamo Sapi: <strong class="gold-text">${fmt(curB)}</strong></div>
+        <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairB)} • Minat: <strong>${demB}%</strong></div>
       </div>
       <div class="price-ctrl">
-        <button class="price-step-btn btn-minus">-1rb</button>
-        <button class="price-step-btn btn-plus">+1rb</button>
+        <button class="price-step-btn btn-minus">-${stepSpec.label}</button>
+        <button class="price-step-btn btn-plus">+${stepSpec.label}</button>
       </div>
     `;
-    bCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('beef', -1000); sound.playBunPickup(); onRefresh(); });
-    bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', 1000); sound.playBunPickup(); onRefresh(); });
+    bCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('beef', -stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
+    bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(bCard);
 
     const fairC = state.getFairRoujiamoPrice('chicken');
-    const curC = state.save.prices.chicken || 18000;
+    const curC = state.getBaseMenuPrice('chicken');
     const demC = Math.round(state.getPriceDemandFactor('chicken') * 100);
     const cCard = document.createElement('div');
     cCard.className = 'shop-item';
     cCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🍗 Roujiamo Ayam: <strong class="gold-text">${formatRp(curC)}</strong></div>
-        <div class="shop-item-desc">Wajar ~${formatRp(fairC)} • Minat: <strong>${demC}%</strong></div>
+        <div class="shop-item-title">🍗 Roujiamo Ayam: <strong class="gold-text">${fmt(curC)}</strong></div>
+        <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairC)} • Minat: <strong>${demC}%</strong></div>
       </div>
       <div class="price-ctrl">
-        <button class="price-step-btn btn-minus">-1rb</button>
-        <button class="price-step-btn btn-plus">+1rb</button>
+        <button class="price-step-btn btn-minus">-${stepSpec.label}</button>
+        <button class="price-step-btn btn-plus">+${stepSpec.label}</button>
       </div>
     `;
-    cCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('chicken', -1000); sound.playBunPickup(); onRefresh(); });
-    cCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('chicken', 1000); sound.playBunPickup(); onRefresh(); });
+    cCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('chicken', -stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
+    cCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('chicken', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(cCard);
 
     const fairL = state.getFairRoujiamoPrice('lamb');
-    const curL = state.save.prices.lamb || 26000;
+    const curL = state.getBaseMenuPrice('lamb');
     const demL = Math.round(state.getPriceDemandFactor('lamb') * 100);
     const lCard = document.createElement('div');
     lCard.className = 'shop-item';
     lCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🐐 Roujiamo Kambing: <strong class="gold-text">${formatRp(curL)}</strong></div>
-        <div class="shop-item-desc">Wajar ~${formatRp(fairL)} • Minat: <strong>${demL}%</strong> (Spesial premium!)</div>
+        <div class="shop-item-title">🐐 Roujiamo Kambing: <strong class="gold-text">${fmt(curL)}</strong></div>
+        <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairL)} • Minat: <strong>${demL}%</strong> (Spesial premium!)</div>
       </div>
       <div class="price-ctrl">
-        <button class="price-step-btn btn-minus">-1rb</button>
-        <button class="price-step-btn btn-plus">+1rb</button>
+        <button class="price-step-btn btn-minus">-${stepSpec.label}</button>
+        <button class="price-step-btn btn-plus">+${stepSpec.label}</button>
       </div>
     `;
-    lCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('lamb', -1000); sound.playBunPickup(); onRefresh(); });
-    lCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('lamb', 1000); sound.playBunPickup(); onRefresh(); });
+    lCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('lamb', -stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
+    lCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('lamb', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(lCard);
 
-    // 2. Status Rak Display 3 Sekat (Sapi | Ayam | Kambing) & Langganan Tetap
     const sCap = state.getDisplaySlotCap();
     const regCount = Object.values(state.save.regularCustomers || {}).filter((v) => v >= 2).length;
     const dispCard = document.createElement('div');
@@ -1242,10 +1273,10 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     `;
     container.appendChild(dispCard);
 
-    // 2b. Kemasan Premium & Resep Rahasia Nusantara (Naikkan Harga Jual Wajar!)
     PACKAGING_TIERS.filter((pk) => pk.price > 0).forEach((pk) => {
       const owned = (state.save.ownedPackaging || []).includes(pk.id);
       const equipped = state.save.packagingId === pk.id;
+      const pkPrice = state.getScaledCost(pk.price, 'property');
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
@@ -1253,8 +1284,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           <div class="shop-item-title">📦 ${pk.name}</div>
           <div class="shop-item-desc">${pk.desc}</div>
         </div>
-        <button class="shop-buy-btn ${equipped ? 'owned' : ''}" ${equipped || (!owned && totalWallet < pk.price) ? 'disabled' : ''}>
-          ${equipped ? 'Dipakai ✓' : owned ? 'Pakai' : formatRp(pk.price)}
+        <button class="shop-buy-btn ${equipped ? 'owned' : ''}" ${equipped || (!owned && totalWallet < pkPrice) ? 'disabled' : ''}>
+          ${equipped ? 'Dipakai ✓' : owned ? 'Pakai' : fmt(pkPrice)}
         </button>
       `;
       card.querySelector('button').addEventListener('click', () => {
@@ -1265,6 +1296,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
 
     SECRET_RECIPES.forEach((rec) => {
       const owned = (state.save.ownedRecipes || []).includes(rec.id);
+      const rPrice = state.getScaledCost(rec.price, 'property');
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
@@ -1272,8 +1304,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           <div class="shop-item-title">${rec.icon} ${rec.name}</div>
           <div class="shop-item-desc">${rec.desc}</div>
         </div>
-        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < rec.price ? 'disabled' : ''}>
-          ${owned ? 'Dikuasai ✓' : formatRp(rec.price)}
+        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < rPrice ? 'disabled' : ''}>
+          ${owned ? 'Dikuasai ✓' : fmt(rPrice)}
         </button>
       `;
       card.querySelector('button').addEventListener('click', () => {
@@ -1282,7 +1314,6 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(card);
     });
 
-    // 3. Jumat Berkah Sedekah (aktif setiap hari Jumat!)
     const isFri = state.rt.dow === 5;
     const doneFri = state.save.jumatBerkahDoneDate === state.rt.dateKey;
     const jbCard = document.createElement('div');
@@ -1290,7 +1321,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     jbCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🤲 Jumat Berkah (5 Porsi Sedekah)</div>
-        <div class="shop-item-desc">${isFri ? 'Hari Jumat! Bagikan 5 Roujiamo gratis untuk naikkan rating & berkah' : 'Aktif otomatis setiap hari Jumat sesuai kalender WIB'}</div>
+        <div class="shop-item-desc">${isFri ? 'Hari Jumat! Bagikan 5 Roujiamo gratis untuk naikkan rating & berkah' : 'Aktif otomatis setiap hari Jumat'}</div>
       </div>
       <button class="shop-buy-btn ${doneFri ? 'owned' : ''}" ${!isFri || doneFri ? 'disabled' : ''}>${doneFri ? 'Selesai ✓' : 'Bagikan'}</button>
     `;
@@ -1303,13 +1334,15 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
   } else if (tabName === 'staff') {
     const emp = state.save.employee;
     const umr = state.getUmr2026();
+    const salStep = state.getSalaryStep();
+    if (draftHireSalary < umr * 0.45 || draftHireSalary > umr * 2.5) draftHireSalary = umr;
     const umrBox = document.createElement('div');
     umrBox.className = 'shop-item';
     umrBox.style.borderColor = 'rgba(56,189,248,0.45)';
     umrBox.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">📋 Acuan UMR 2026 (${state.save.geo.city}): <strong class="dana-text">${formatRp(umr)}/bln</strong></div>
-        <div class="shop-item-desc">Gaji ≥ UMR = rajin, bantu display &amp; jaga lapak saat kamu logout. Gaji &lt; UMR rawan resign / selisih kas!</div>
+        <div class="shop-item-title">📋 UMR 2026 (${state.save.geo.city}, ${state.save.geo.country}): <strong class="dana-text">${fmt(umr)}/bln</strong></div>
+        <div class="shop-item-desc">Gaji ≥ UMR = rajin layani pembeli sesuai pesanan dari etalase &amp; jaga lapak saat logout. Gaji &lt; UMR rawan resign!</div>
       </div>
     `;
     container.appendChild(umrBox);
@@ -1320,16 +1353,16 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const pctUmr = Math.round((draftHireSalary / umr) * 100);
       salBox.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">💵 Tentukan Gaji Bulanan: <strong class="${pctUmr >= 100 ? 'green-text' : 'red-text'}">${formatRp(draftHireSalary)}</strong></div>
-          <div class="shop-item-desc">${pctUmr}% dari UMR 2026 (~${formatRp(Math.round(draftHireSalary / 30))}/hari)</div>
+          <div class="shop-item-title">💵 Tentukan Gaji Bulanan: <strong class="${pctUmr >= 100 ? 'green-text' : 'red-text'}">${fmt(draftHireSalary)}</strong></div>
+          <div class="shop-item-desc">${pctUmr}% dari UMR 2026 (~${fmt(Math.round(draftHireSalary / 30))}/hari)</div>
         </div>
         <div class="price-ctrl">
-          <button class="price-step-btn btn-s-min">-250rb</button>
-          <button class="price-step-btn btn-s-plus">+250rb</button>
+          <button class="price-step-btn btn-s-min">-${salStep.label}</button>
+          <button class="price-step-btn btn-s-plus">+${salStep.label}</button>
         </div>
       `;
-      salBox.querySelector('.btn-s-min').addEventListener('click', () => { draftHireSalary = Math.max(1500000, draftHireSalary - 250000); sound.playBunPickup(); onRefresh(); });
-      salBox.querySelector('.btn-s-plus').addEventListener('click', () => { draftHireSalary = Math.min(20000000, draftHireSalary + 250000); sound.playBunPickup(); onRefresh(); });
+      salBox.querySelector('.btn-s-min').addEventListener('click', () => { draftHireSalary = Math.max(Math.round(umr * 0.45), draftHireSalary - salStep.stepIdr); sound.playBunPickup(); onRefresh(); });
+      salBox.querySelector('.btn-s-plus').addEventListener('click', () => { draftHireSalary = Math.min(Math.round(umr * 2.5), draftHireSalary + salStep.stepIdr); sound.playBunPickup(); onRefresh(); });
       container.appendChild(salBox);
 
       EMPLOYEE_CANDIDATES.forEach((cand) => {
@@ -1357,18 +1390,17 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       card.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">${emp.avatar} ${emp.name} • Mood <strong class="${emp.mood >= 70 ? 'green-text' : 'red-text'}">${emp.mood}%</strong></div>
-          <div class="shop-item-desc">Gaji: <strong>${formatRp(emp.monthlySalary)}/bln</strong> (${pctUmr}% UMR) • Total jual offline: ${formatRp(emp.totalOfflineSales)}</div>
+          <div class="shop-item-desc">Gaji: <strong>${fmt(emp.monthlySalary)}/bln</strong> (${pctUmr}% UMR) • Total jual offline: ${fmt(emp.totalOfflineSales)}</div>
         </div>
         <div class="price-ctrl">
-          <button class="price-step-btn btn-sal-m">-250rb</button>
-          <button class="price-step-btn btn-sal-p">+250rb</button>
+          <button class="price-step-btn btn-sal-m">-${salStep.label}</button>
+          <button class="price-step-btn btn-sal-p">+${salStep.label}</button>
         </div>
       `;
-      card.querySelector('.btn-sal-m').addEventListener('click', () => { state.setEmployeeSalary(emp.monthlySalary - 250000); sound.playBunPickup(); onRefresh(); });
-      card.querySelector('.btn-sal-p').addEventListener('click', () => { state.setEmployeeSalary(emp.monthlySalary + 250000); sound.playBunPickup(); onRefresh(); });
+      card.querySelector('.btn-sal-m').addEventListener('click', () => { state.setEmployeeSalary(emp.monthlySalary - salStep.stepIdr); sound.playBunPickup(); onRefresh(); });
+      card.querySelector('.btn-sal-p').addEventListener('click', () => { state.setEmployeeSalary(emp.monthlySalary + salStep.stepIdr); sound.playBunPickup(); onRefresh(); });
       container.appendChild(card);
 
-      // Offline Standby Toggle
       const stToggle = document.createElement('div');
       stToggle.className = 'shop-item';
       stToggle.innerHTML = `
@@ -1381,17 +1413,16 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       stToggle.querySelector('button').addEventListener('click', () => { state.toggleEmployeeOfflineStandby(); sound.playSwitchClick(); onRefresh(); });
       container.appendChild(stToggle);
 
-      // Pelatihan Karyawan Lv.1-5
       const tLvl = emp.trainLevel || 1;
-      const tCost = 450000 * tLvl;
+      const tCost = state.getScaledCost(450000 * tLvl, 'property');
       const trainCard = document.createElement('div');
       trainCard.className = 'shop-item';
       trainCard.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">🎓 Pelatihan Karyawan <span class="gold-text">Lv.${tLvl}/5</span></div>
-          <div class="shop-item-desc">Karyawan makin cekatan goreng kompor sebelah &amp; layani pembeli (+14%/Lv)</div>
+          <div class="shop-item-desc">Karyawan makin cepat layani pesanan pembeli dari etalase (+14%/Lv)</div>
         </div>
-        <button class="shop-buy-btn ${tLvl >= 5 ? 'owned' : ''}" ${tLvl >= 5 || totalWallet < tCost ? 'disabled' : ''}>${tLvl >= 5 ? 'MAX ✓' : formatRpShort(tCost)}</button>
+        <button class="shop-buy-btn ${tLvl >= 5 ? 'owned' : ''}" ${tLvl >= 5 || totalWallet < tCost ? 'disabled' : ''}>${tLvl >= 5 ? 'MAX ✓' : fmtShort(tCost)}</button>
       `;
       trainCard.querySelector('button').addEventListener('click', () => {
         const r = state.trainEmployee();
@@ -1400,13 +1431,12 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       });
       container.appendChild(trainCard);
 
-      // Pay Accrued Salary + Fire option
       const payCard = document.createElement('div');
       payCard.className = 'shop-item';
       payCard.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">💸 Gaji Terutang: <strong class="${emp.unpaidSalary > 0 ? 'red-text' : 'green-text'}">${formatRp(emp.unpaidSalary)}</strong></div>
-          <div class="shop-item-desc">Terakumulasi otomatis tiap ganti tanggal (${formatRp(Math.round(emp.monthlySalary / 30))}/hr)</div>
+          <div class="shop-item-title">💸 Gaji Terutang: <strong class="${emp.unpaidSalary > 0 ? 'red-text' : 'green-text'}">${fmt(emp.unpaidSalary)}</strong></div>
+          <div class="shop-item-desc">Terakumulasi tiap siklus (${fmt(Math.round(emp.monthlySalary / 30))}/hr)</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px;">
           <button class="shop-buy-btn btn-pay" ${emp.unpaidSalary <= 0 || totalWallet <= 0 ? 'disabled' : ''}>Bayar</button>
@@ -1427,6 +1457,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     const ownsAnyMotor = ownsRx || ownsPickup;
 
     const rx = VEHICLES.find((v) => v.id === 'rxking');
+    const rxPrice = state.getScaledCost(rx.price, 'global');
     const rxCard = document.createElement('div');
     rxCard.className = 'shop-item';
     rxCard.innerHTML = `
@@ -1435,8 +1466,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         <div class="shop-item-title">${rx.name}</div>
         <div class="shop-item-desc">${rx.desc}</div>
       </div>
-      <button class="shop-buy-btn ${ownsRx ? 'owned' : ''}" ${(ownsRx && state.save.activeVehicle === 'rxking') || (!ownsRx && totalWallet < rx.price) ? 'disabled' : ''}>
-        ${ownsRx ? (state.save.activeVehicle === 'rxking' ? 'Dipakai ✓' : 'Pakai') : formatRpShort(rx.price)}
+      <button class="shop-buy-btn ${ownsRx ? 'owned' : ''}" ${(ownsRx && state.save.activeVehicle === 'rxking') || (!ownsRx && totalWallet < rxPrice) ? 'disabled' : ''}>
+        ${ownsRx ? (state.save.activeVehicle === 'rxking' ? 'Dipakai ✓' : 'Pakai') : fmtShort(rxPrice)}
       </button>
     `;
     rxCard.querySelector('button').addEventListener('click', () => {
@@ -1445,9 +1476,9 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     });
     container.appendChild(rxCard);
 
-    // Mobil Pick-Up Operasional (Endgame Logistic Vehicle!)
     const pu = VEHICLES.find((v) => v.id === 'pickup');
     if (pu) {
+      const puPrice = state.getScaledCost(pu.price, 'global');
       const puCard = document.createElement('div');
       puCard.className = 'shop-item';
       puCard.innerHTML = `
@@ -1455,8 +1486,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           <div class="shop-item-title">🛻 ${pu.name}</div>
           <div class="shop-item-desc">${pu.desc}</div>
         </div>
-        <button class="shop-buy-btn ${ownsPickup ? 'owned' : ''}" ${(ownsPickup && state.save.activeVehicle === 'pickup') || (!ownsPickup && totalWallet < pu.price) ? 'disabled' : ''}>
-          ${ownsPickup ? (state.save.activeVehicle === 'pickup' ? 'Dipakai ✓' : 'Pakai') : formatRpShort(pu.price)}
+        <button class="shop-buy-btn ${ownsPickup ? 'owned' : ''}" ${(ownsPickup && state.save.activeVehicle === 'pickup') || (!ownsPickup && totalWallet < puPrice) ? 'disabled' : ''}>
+          ${ownsPickup ? (state.save.activeVehicle === 'pickup' ? 'Dipakai ✓' : 'Pakai') : fmtShort(puPrice)}
         </button>
       `;
       puCard.querySelector('button').addEventListener('click', () => {
@@ -1467,6 +1498,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     }
 
     if (ownsAnyMotor) {
+      const oilCost = state.getScaledCost(65000, 'local');
       const stc = document.createElement('div');
       stc.className = 'shop-item';
       stc.innerHTML = `
@@ -1474,79 +1506,82 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           <div class="shop-item-title">⛽ Bensin ${Math.round(state.save.fuelPct)}% • 🛢️ Oli ${Math.round(state.save.oilPct)}%</div>
           <div class="shop-item-desc">Rawat kendaraan biar bensin tetap irit</div>
         </div>
-        <button class="shop-buy-btn" ${state.save.oilPct >= 95 || totalWallet < 65000 ? 'disabled' : ''}>Oli ${formatRp(65000)}</button>
+        <button class="shop-buy-btn" ${state.save.oilPct >= 95 || totalWallet < oilCost ? 'disabled' : ''}>Oli ${fmt(oilCost)}</button>
       `;
       stc.querySelector('button').addEventListener('click', () => { if (state.serviceEngineOil()) { sound.playUpgrade(); onRefresh(); updateHud(); } });
       container.appendChild(stc);
 
       FUEL_OPTIONS.forEach((fl) => {
+        const flPrice = state.getScaledCost(fl.price, 'local');
         const fc = document.createElement('div');
         fc.className = 'shop-item';
         fc.innerHTML = `
-          <div class="shop-item-info"><div class="shop-item-title">⛽ SPBU ${fl.name}</div><div class="shop-item-desc">${fl.desc}</div></div>
-          <button class="shop-buy-btn" ${state.save.fuelPct >= 99 || totalWallet < fl.price ? 'disabled' : ''}>${state.save.fuelPct >= 99 ? 'Penuh' : formatRp(fl.price)}</button>
+          <div class="shop-item-info"><div class="shop-item-title">⛽ SPBU ${fl.name}</div><div class="shop-item-desc">+${fl.fillPct}% tangki bensin</div></div>
+          <button class="shop-buy-btn" ${state.save.fuelPct >= 99 || totalWallet < flPrice ? 'disabled' : ''}>${state.save.fuelPct >= 99 ? 'Penuh' : fmt(flPrice)}</button>
         `;
         fc.querySelector('button').addEventListener('click', () => { if (state.buyFuel(fl.id)) { sound.playLiquidPour(); onRefresh(); updateHud(); } });
         container.appendChild(fc);
       });
 
+      const rcCost = state.getScaledCost(55000, 'local');
       const rc = document.createElement('div');
       rc.className = 'shop-item';
       rc.innerHTML = `
         <div class="shop-item-info"><div class="shop-item-title">🧥 Jas Hujan</div><div class="shop-item-desc">Anti masuk angin saat belanja hujan</div></div>
-        <button class="shop-buy-btn ${state.save.hasRaincoat ? 'owned' : ''}" ${state.save.hasRaincoat || totalWallet < 55000 ? 'disabled' : ''}>${state.save.hasRaincoat ? 'Punya ✓' : formatRp(55000)}</button>
+        <button class="shop-buy-btn ${state.save.hasRaincoat ? 'owned' : ''}" ${state.save.hasRaincoat || totalWallet < rcCost ? 'disabled' : ''}>${state.save.hasRaincoat ? 'Punya ✓' : fmt(rcCost)}</button>
       `;
       rc.querySelector('button').addEventListener('click', () => { if (state.buyRaincoat()) { sound.playUpgrade(); onRefresh(); updateHud(); } });
       container.appendChild(rc);
     }
   } else if (tabName === 'aset') {
-    // 1. Kuota Internet HP (Wajib untuk Ojol & QRIS!)
     const dataCard = document.createElement('div');
     dataCard.className = 'shop-item';
-    dataCard.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">📶 Kuota Internet HP: <span class="${state.save.dataGb <= 0.5 ? 'red-text' : 'dana-text'}">${state.save.dataGb.toFixed(1)} GB</span></div><div class="shop-item-desc">Dipakai orderan Gojek/Grab/ShopeeFood &amp; QRIS DANA</div></div>`;
+    dataCard.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">📶 Kuota Internet HP: <span class="${state.save.dataGb <= 0.5 ? 'red-text' : 'dana-text'}">${state.save.dataGb.toFixed(1)} GB</span></div><div class="shop-item-desc">Dipakai orderan Delivery &amp; ${econ.ewalletName}</div></div>`;
     container.appendChild(dataCard);
 
     DATA_PLANS.forEach((plan) => {
+      const pCost = state.getScaledCost(plan.cost, 'local');
       const dc = document.createElement('div');
       dc.className = 'shop-item';
       dc.innerHTML = `
         <div class="shop-item-info"><div class="shop-item-title">📶 ${plan.name}</div><div class="shop-item-desc">${plan.desc}</div></div>
-        <button class="shop-buy-btn" ${totalWallet < plan.cost ? 'disabled' : ''}>${formatRp(plan.cost)}</button>
+        <button class="shop-buy-btn" ${totalWallet < pCost ? 'disabled' : ''}>${fmt(pCost)}</button>
       `;
       dc.querySelector('button').addEventListener('click', () => { if (state.buyDataPlan(plan.id)) { sound.playDanaQris(); onRefresh(); updateHud(); } });
       container.appendChild(dc);
     });
 
-    // 2. Token Listrik Rumah
     const kwhCard = document.createElement('div');
     kwhCard.className = 'shop-item';
-    kwhCard.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">⚡ Listrik Rumah: <span class="${state.save.homeKwh <= 3 ? 'red-text' : 'gold-text'}">${state.save.homeKwh.toFixed(1)} kWh</span></div><div class="shop-item-desc">Isi token listrik tempat tinggal pakai DANA</div></div>`;
+    kwhCard.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">⚡ Listrik Tempat Tinggal: <span class="${state.save.homeKwh <= 3 ? 'red-text' : 'gold-text'}">${state.save.homeKwh.toFixed(1)} kWh</span></div><div class="shop-item-desc">Isi token / tagihan listrik tempat tinggal</div></div>`;
     container.appendChild(kwhCard);
 
     TOKEN_OPTIONS.forEach((tok) => {
+      const tCost = state.getScaledCost(tok.cost, 'local');
       const tc = document.createElement('div');
       tc.className = 'shop-item';
       tc.innerHTML = `
-        <div class="shop-item-info"><div class="shop-item-title">⚡ ${tok.name}</div><div class="shop-item-desc">+${tok.kwhGain} kWh listrik rumah</div></div>
-        <button class="shop-buy-btn" ${totalWallet < tok.cost ? 'disabled' : ''}>${formatRp(tok.cost)}</button>
+        <div class="shop-item-info"><div class="shop-item-title">⚡ Listrik +${tok.kwhGain} kWh</div><div class="shop-item-desc">+${tok.kwhGain} kWh listrik tempat tinggal</div></div>
+        <button class="shop-buy-btn" ${totalWallet < tCost ? 'disabled' : ''}>${fmt(tCost)}</button>
       `;
       tc.querySelector('button').addEventListener('click', () => { if (state.buyHomeToken(tok.id)) { sound.playDanaQris(); onRefresh(); updateHud(); } });
       container.appendChild(tc);
     });
 
-    // 3. Properti & Rumah
     HOMES.forEach((hm) => {
       const owned = state.save.ownedHomes.includes(hm.id);
       const active = state.save.homeId === hm.id;
+      const hmPrice = state.getScaledCost(hm.price, 'property');
+      const rentScaled = state.getScaledCost(hm.dailyRent, 'local');
       const hc = document.createElement('div');
       hc.className = 'shop-item';
       hc.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">🏠 ${hm.name}</div>
-          <div class="shop-item-desc">${hm.desc}</div>
+          <div class="shop-item-desc">${hm.dailyRent > 0 ? `Sewa ${fmt(rentScaled)}/siklus • ` : 'BEBAS sewa selamanya! • '}+${Math.round(hm.stockBonus * 100)}% stok</div>
         </div>
-        <button class="shop-buy-btn ${active ? 'owned' : ''}" ${active || (!owned && totalWallet < hm.price) ? 'disabled' : ''}>
-          ${active ? 'Ditempati ✓' : owned ? 'Pindah' : formatRp(hm.price)}
+        <button class="shop-buy-btn ${active ? 'owned' : ''}" ${active || (!owned && totalWallet < hmPrice) ? 'disabled' : ''}>
+          ${active ? 'Ditempati ✓' : owned ? 'Pindah' : fmt(hmPrice)}
         </button>
       `;
       hc.querySelector('button').addEventListener('click', () => {
@@ -1555,14 +1590,14 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(hc);
     });
 
-    // 4. Handphone & Perabot
     PHONES.filter((p) => p.price > 0).forEach((ph) => {
       const owned = state.save.ownedPhones.includes(ph.id);
+      const phPrice = state.getScaledCost(ph.price, 'global');
       const pc = document.createElement('div');
       pc.className = 'shop-item';
       pc.innerHTML = `
         <div class="shop-item-info"><div class="shop-item-title">📱 ${ph.name}</div><div class="shop-item-desc">${ph.desc}</div></div>
-        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < ph.price ? 'disabled' : ''}>${owned ? 'Punya ✓' : formatRp(ph.price)}</button>
+        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < phPrice ? 'disabled' : ''}>${owned ? 'Punya ✓' : fmt(phPrice)}</button>
       `;
       pc.querySelector('button').addEventListener('click', () => {
         if (state.buyPhone(ph.id)) { sound.playUpgrade(); showToast(`📱 ${ph.name} aktif!`); onRefresh(); updateHud(); }
@@ -1572,11 +1607,12 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
 
     HOUSEHOLD_ITEMS.forEach((hi) => {
       const owned = state.save.ownedHousehold.includes(hi.id);
+      const hiPrice = state.getScaledCost(hi.price, 'global');
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
         <div class="shop-item-info"><div class="shop-item-title">${hi.icon} ${hi.name}</div><div class="shop-item-desc">${hi.desc}</div></div>
-        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < hi.price ? 'disabled' : ''}>${owned ? 'Punya ✓' : formatRp(hi.price)}</button>
+        <button class="shop-buy-btn ${owned ? 'owned' : ''}" ${owned || totalWallet < hiPrice ? 'disabled' : ''}>${owned ? 'Punya ✓' : fmt(hiPrice)}</button>
       `;
       card.querySelector('button').addEventListener('click', () => {
         if (state.buyHousehold(hi.id)) { sound.playUpgrade(); onRefresh(); updateHud(); }
@@ -1584,11 +1620,10 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(card);
     });
   } else {
-    // 6 Upgrades Lv 1-10 (NO cleaver speed upgrade!)
     UPGRADES.forEach((upg) => {
       const lvl = state.save.upgrades[upg.id] || 1;
       const isMax = lvl >= upg.maxLevel;
-      const cost = isMax ? 0 : upg.costs[lvl - 1];
+      const cost = isMax ? 0 : state.getScaledCost(upg.costs[lvl - 1], 'property');
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
@@ -1596,7 +1631,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           <div class="shop-item-title">${upg.icon} ${upg.name} <span class="gold-text">Lv.${lvl}/${upg.maxLevel}</span></div>
           <div class="shop-item-desc">${upg.desc}</div>
         </div>
-        <button class="shop-buy-btn ${isMax ? 'owned' : ''}" ${isMax || totalWallet < cost ? 'disabled' : ''}>${isMax ? 'MAX ✓' : formatRp(cost)}</button>
+        <button class="shop-buy-btn ${isMax ? 'owned' : ''}" ${isMax || totalWallet < cost ? 'disabled' : ''}>${isMax ? 'MAX ✓' : fmt(cost)}</button>
       `;
       card.querySelector('button').addEventListener('click', () => {
         if (state.buyUpgrade(upg.id)) { sound.playUpgrade(); onRefresh(); updateHud(); }
@@ -1678,27 +1713,29 @@ function renderWorldMapModal() {
       const brCost = spot.branchSetupCost || (spot.isInternational ? 180000000 : 22000000);
       const sb = resolveStreetBiome(spot, state.rt.month, state.weather);
 
+      const spotUmrLocal = formatMoneyShort(spot.umr2026, spot);
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">📍 ${spot.district} <span class="gold-text">(${spot.city})</span></div>
-          <div class="shop-item-desc">UMR: ${formatRpShort(spot.umr2026)} • Daya beli ${spot.pricePower}x • ${sb.style.replace(/_/g, ' ')} • ${distKm.toLocaleString('id-ID')} km</div>
+          <div class="shop-item-title">📍 ${spot.district} <span class="gold-text">(${spot.city})</span> <span class="dana-text" style="font-size:10px;">${spot.currencyCode || 'IDR'}</span></div>
+          <div class="shop-item-desc">UMR: ${spotUmrLocal}/bln • Biaya hidup ${spot.costIndex || spot.pricePower}x • ${sb.style.replace(/_/g, ' ')} • ${distKm.toLocaleString('id-ID')} km</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px;">
           <button class="shop-buy-btn btn-move ${isCurrent ? 'owned' : ''}" ${isCurrent ? 'disabled' : ''}>
-            ${isCurrent ? 'Di Sini ✓' : (moveCost === 0 ? 'Pindah Gratis' : `Pindah ${formatRpShort(moveCost)}`)}
+            ${isCurrent ? 'Di Sini ✓' : (moveCost === 0 ? 'Pindah Gratis' : `Pindah ${fmtShort(moveCost)}`)}
           </button>
           <button class="shop-buy-btn btn-branch ${hasBranch ? 'owned' : ''}" ${hasBranch || state.save.cash < brCost ? 'disabled' : ''}>
-            ${hasBranch ? 'Cabang ✓' : `🏢 ${formatRpShort(brCost)}`}
+            ${hasBranch ? 'Cabang ✓' : `🏢 ${fmtShort(brCost)}`}
           </button>
         </div>
       `;
       card.querySelector('.btn-move').addEventListener('click', () => {
         const res = state.relocateToWorldSpot(spot);
         if (res.ok) {
+          draftHireSalary = state.getUmr2026();
           sound.playUpgrade();
-          showToast(`🗺️ Pindah lapak ke ${spot.district}, ${spot.province}!`, 3200);
+          showToast(`🗺️ Pindah ke ${spot.district}, ${spot.country}! Mata uang: ${res.economy.currencyCode} (${res.economy.currencySymbol.trim()}) • Harga & UMR disesuaikan!`, 4200);
           renderWorldMapModal();
           updateHud();
         } else {
@@ -1761,7 +1798,9 @@ function closeEmpireModal() {
 function renderEmpireModal() {
   const f = state.save.finance;
   const brs = state.save.branches || [];
-  empireSub.textContent = `Cabang: ${brs.length} • ★ ${state.save.rating.toFixed(1)} • Hutang KUR: ${formatRpShort(f.loanDebt || 0)}`;
+  const econ = state.getEconomy();
+  const slik = SLIK_LABELS[f.slikKol || 1] || SLIK_LABELS[1];
+  empireSub.textContent = `Cabang: ${brs.length} • Bank: ${fmtShort(f.bankBalance || 0)} • SLIK ${slik.name.split(' ')[0]} ${slik.kol}`;
   empireContent.innerHTML = '';
   const totalWallet = state.save.cash || 0;
 
@@ -1775,13 +1814,13 @@ function renderEmpireModal() {
     catCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">${catLabel}</div>
-        <div class="shop-item-desc">Pakai 15 roti, 15 daging &amp; 15 bungkus → bayar langsung +15% ke DANA!</div>
+        <div class="shop-item-desc">Pakai 15 roti, 15 daging &amp; 15 bungkus → bayar langsung +15% ke ${econ.ewalletName}!</div>
       </div>
       <button class="shop-buy-btn ${catDone ? 'owned' : ''}" ${catDone ? 'disabled' : ''}>${catDone ? 'Selesai ✓' : 'Terima'}</button>
     `;
     catCard.querySelector('button').addEventListener('click', () => {
       const r = state.acceptCateringOrder();
-      if (r.ok) { sound.playDanaQris(); showToast(`📦 ${r.label} cair +${formatRp(r.totalPay)} ke DANA!`); renderEmpireModal(); updateHud(); }
+      if (r.ok) { sound.playDanaQris(); showToast(`📦 ${r.label} cair +${fmt(r.totalPay)} ke ${econ.ewalletName}!`); renderEmpireModal(); updateHud(); }
       else { sound.playError(); showToast(r.reason); }
     });
     empireContent.appendChild(catCard);
@@ -1793,13 +1832,13 @@ function renderEmpireModal() {
     sumCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🏢 Total ${brs.length} Cabang Aktif</div>
-        <div class="shop-item-desc">Laba siap klaim: <strong class="green-text">${formatRp(totalPending)}</strong> • Buka cabang baru di 🗺️ Peta Dunia!</div>
+        <div class="shop-item-desc">Laba siap klaim: <strong class="green-text">${fmt(totalPending)}</strong> • Buka cabang baru di 🗺️ Peta Dunia!</div>
       </div>
-      <button class="shop-buy-btn" ${totalPending <= 0 ? 'disabled' : ''}>Klaim DANA</button>
+      <button class="shop-buy-btn" ${totalPending <= 0 ? 'disabled' : ''}>Klaim</button>
     `;
     sumCard.querySelector('button').addEventListener('click', () => {
       const got = state.claimAllBranchIncome();
-      if (got > 0) { sound.playDanaQris(); showToast(`💙 Laba cabang +${formatRp(got)} masuk DANA!`); renderEmpireModal(); updateHud(); }
+      if (got > 0) { sound.playDanaQris(); showToast(`💙 Laba cabang +${fmt(got)} masuk ${econ.ewalletName}!`); renderEmpireModal(); updateHud(); }
     });
     empireContent.appendChild(sumCard);
 
@@ -1817,9 +1856,9 @@ function renderEmpireModal() {
         bc.innerHTML = `
           <div class="shop-item-info">
             <div class="shop-item-title">${br.isInternational ? '🌍' : '🇮🇩'} ${br.district}, ${br.province}</div>
-            <div class="shop-item-desc">Stok: <strong class="${br.stockPct <= 20 ? 'red-text' : 'gold-text'}">${Math.round(br.stockPct)}%</strong> • Laba ~${formatRpShort(br.hourlyNet)}/jam • Siap: ${formatRpShort(br.pendingIncome || 0)}</div>
+            <div class="shop-item-desc">Stok: <strong class="${br.stockPct <= 20 ? 'red-text' : 'gold-text'}">${Math.round(br.stockPct)}%</strong> • Laba ~${fmtShort(br.hourlyNet)}/jam • Siap: ${fmtShort(br.pendingIncome || 0)}</div>
           </div>
-          <button class="shop-buy-btn" ${br.stockPct >= 95 || totalWallet < restockCost ? 'disabled' : ''}>Stok ${formatRpShort(restockCost)}</button>
+          <button class="shop-buy-btn" ${br.stockPct >= 95 || totalWallet < restockCost ? 'disabled' : ''}>Stok ${fmtShort(restockCost)}</button>
         `;
         bc.querySelector('button').addEventListener('click', () => {
           const r = state.restockBranch(br.id);
@@ -1830,70 +1869,301 @@ function renderEmpireModal() {
       });
     }
   } else if (currentEmpireTab === 'bank') {
-    // 1. Gold Antam Investment (Daily Fluctuating Price!)
-    const goldPrice = state.getTodayGoldPrice();
-    const gCard = document.createElement('div');
-    gCard.className = 'shop-item';
-    gCard.innerHTML = `
+    const bankName = state.getActiveBankName();
+    const atmStep = state.getScaledCost(250000, 'local');
+
+    // 1. Rekening Bank Utama (ATM Setor/Tarik GRATIS + Pilih Bank di Indonesia!)
+    const mainBankCard = document.createElement('div');
+    mainBankCard.className = 'shop-item';
+    mainBankCard.style.borderColor = 'rgba(56,189,248,0.55)';
+    const bankBtnsHtml = !econ.isInternational
+      ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">${INDONESIAN_BANKS.map((b) => `<button class="price-step-btn btn-pick-bank ${(f.bankId || 'bca') === b.id ? 'active-filter' : ''}" data-bid="${b.id}" style="font-size:10px;padding:2px 6px;">${b.name.replace('Bank ', '')}</button>`).join('')}</div>`
+      : '';
+    mainBankCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🪙 Emas Antam: <strong class="gold-text">${(f.goldGrams || 0).toFixed(1)} gram</strong></div>
-        <div class="shop-item-desc">Harga hari ini: <strong>${formatRp(goldPrice)}/g</strong> (Simpanan aman dana darurat)</div>
+        <div class="shop-item-title">🏦 ${bankName}: <strong class="dana-text">${fmt(f.bankBalance || 0)}</strong></div>
+        <div class="shop-item-desc">Tarik/Setor ATM <strong>GRATIS Admin</strong> &amp; aman dari copet! ${econ.isInternational ? `(Partner lokal ${state.save.geo.country})` : ''}</div>
+        ${bankBtnsHtml}
       </div>
-      <div class="price-ctrl">
-        <button class="price-step-btn btn-buy-g" ${totalWallet < goldPrice ? 'disabled' : ''}>Beli 1g</button>
-        <button class="price-step-btn btn-sell-g" ${(f.goldGrams || 0) < 1 ? 'disabled' : ''}>Jual 1g</button>
+      <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
+        <button class="price-step-btn btn-bank-dep" ${totalWallet <= 0 ? 'disabled' : ''}>+Setor ${fmtShort(Math.min(totalWallet || atmStep, atmStep))}</button>
+        <button class="price-step-btn btn-bank-wd" ${(f.bankBalance || 0) <= 0 ? 'disabled' : ''}>💸 Tarik ATM</button>
+        <button class="price-step-btn btn-ew-to-bank" ${(state.save.dana || 0) <= 0 ? 'disabled' : ''}>${econ.ewalletIcon}→Bank</button>
       </div>
     `;
-    gCard.querySelector('.btn-buy-g').addEventListener('click', () => { if (state.buyGold(1)) { sound.playUpgrade(); renderEmpireModal(); updateHud(); } });
-    gCard.querySelector('.btn-sell-g').addEventListener('click', () => { if (state.sellGold(1)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
-    empireContent.appendChild(gCard);
+    mainBankCard.querySelectorAll('.btn-pick-bank').forEach((btn) => {
+      btn.addEventListener('click', () => { state.selectMainBank(btn.dataset.bid); sound.playBunPickup(); renderEmpireModal(); });
+    });
+    mainBankCard.querySelector('.btn-bank-dep').addEventListener('click', () => {
+      const r = state.depositToMainBank(Math.min(state.save.cash, atmStep));
+      if (r.ok) { sound.playDanaQris(); showToast(`🏦 Setor ${fmt(r.amount)} ke ${bankName}!`); renderEmpireModal(); updateHud(); }
+    });
+    mainBankCard.querySelector('.btn-bank-wd').addEventListener('click', () => {
+      const r = state.withdrawFromMainBank(Math.min(f.bankBalance || 0, Math.max(atmStep, Math.round((f.bankBalance || 0) * 0.5))));
+      if (r.ok) { sound.playPayment(false, true); showToast(`💵 Tarik ATM ${fmt(r.amount)} GRATIS!`); renderEmpireModal(); updateHud(); }
+    });
+    mainBankCard.querySelector('.btn-ew-to-bank').addEventListener('click', () => {
+      const r = state.transferEwalletToMainBank(state.save.dana);
+      if (r.ok) { sound.playDanaQris(); showToast(`🏦 Transfer ${fmt(r.amount)} dari ${econ.ewalletName} → ${bankName} (GRATIS)!`); renderEmpireModal(); updateHud(); }
+    });
+    empireContent.appendChild(mainBankCard);
 
-    // 2. Bank Deposit (0.25% daily interest!)
+    // 2. Tabungan Khusus / Dana Darurat (Terkunci aman — tidak terpotong cicilan/tagihan otomatis!)
+    const tkCard = document.createElement('div');
+    tkCard.className = 'shop-item';
+    tkCard.style.borderColor = 'rgba(74,222,128,0.45)';
+    tkCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🔒 Tabungan Khusus: <strong class="green-text">${fmt(f.tabunganKhusus || 0)}</strong></div>
+        <div class="shop-item-desc">Dana darurat/modal Ruko &amp; LN — <strong>AMAN</strong>, tidak pernah terpotong tagihan otomatis!</div>
+      </div>
+      <div class="price-ctrl">
+        <button class="price-step-btn btn-tk-in" ${(f.bankBalance || 0) <= 0 ? 'disabled' : ''}>Kunci</button>
+        <button class="price-step-btn btn-tk-out" ${(f.tabunganKhusus || 0) <= 0 ? 'disabled' : ''}>Cairkan</button>
+      </div>
+    `;
+    tkCard.querySelector('.btn-tk-in').addEventListener('click', () => {
+      const r = state.moveToTabunganKhusus(Math.min(f.bankBalance || 0, atmStep));
+      if (r.ok) { sound.playUpgrade(); showToast(`🔒 ${fmt(r.amount)} dikunci di Tabungan Khusus!`); renderEmpireModal(); updateHud(); }
+    });
+    tkCard.querySelector('.btn-tk-out').addEventListener('click', () => {
+      const r = state.takeFromTabunganKhusus(f.tabunganKhusus || 0);
+      if (r.ok) { sound.playDanaQris(); showToast(`🔓 ${fmt(r.amount)} dicairkan ke Rekening Bank!`); renderEmpireModal(); updateHud(); }
+    });
+    empireContent.appendChild(tkCard);
+
+    // 3. Deposito Bank Berjangka (0.25%/siklus)
+    const depStep = state.getScaledCost(500000, 'local');
     const dCard = document.createElement('div');
     dCard.className = 'shop-item';
     dCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🏦 Deposito Bank: <strong class="dana-text">${formatRp(f.depositBalance || 0)}</strong></div>
-        <div class="shop-item-desc">Bunga 0.25% tiap ganti tanggal (~7.5%/bulan)</div>
+        <div class="shop-item-title">📈 Deposito Berjangka: <strong class="gold-text">${fmt(f.depositBalance || 0)}</strong></div>
+        <div class="shop-item-desc">Bunga 0.25% tiap siklus (~7.5%/bln) + bebas biaya tarik ATM!</div>
       </div>
       <div class="price-ctrl">
-        <button class="price-step-btn btn-dep" ${totalWallet < 500000 ? 'disabled' : ''}>+500rb</button>
+        <button class="price-step-btn btn-dep" ${totalWallet < depStep ? 'disabled' : ''}>+${fmtShort(depStep)}</button>
         <button class="price-step-btn btn-wd" ${(f.depositBalance || 0) <= 0 ? 'disabled' : ''}>Tarik</button>
       </div>
     `;
-    dCard.querySelector('.btn-dep').addEventListener('click', () => { if (state.depositToBank(500000)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+    dCard.querySelector('.btn-dep').addEventListener('click', () => { if (state.depositToBank(depStep)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
     dCard.querySelector('.btn-wd').addEventListener('click', () => { if (state.withdrawFromBank(f.depositBalance)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
     empireContent.appendChild(dCard);
 
-    // 3. KUR Bank Loans & Repay
+    // 4. Kartu Kredit / PayLater Usaha + Skor SLIK OJK (Kol 1 - Kol 5)
+    const cc = f.creditCard || { active: false, limit: 3000000, used: 0 };
+    const ccLimit = state.getCreditCardLimit();
+    const ccAvail = Math.max(0, ccLimit - (cc.used || 0));
+    const ccDrawAmt = Math.min(ccAvail, state.getScaledCost(500000, 'local'));
+    const ccCard = document.createElement('div');
+    ccCard.className = 'shop-item';
+    ccCard.style.borderColor = cc.used > 0 ? 'rgba(251,146,60,0.6)' : 'rgba(167,139,250,0.45)';
+    ccCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">💳 Kartu Kredit / PayLater • <span style="color:${slik.color};">SLIK ${slik.name}</span></div>
+        <div class="shop-item-desc">${cc.active ? `Limit: <strong>${fmtShort(ccLimit)}</strong> • Terpakai: <strong class="${cc.used > 0 ? 'red-text' : 'green-text'}">${fmt(cc.used || 0)}</strong> (Bunga 1.5%/siklus)` : `Dana talangan instan untuk belanja stok saat tunai menipis • ${slik.desc}`}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
+        ${!cc.active
+          ? `<button class="shop-buy-btn btn-cc-act">Aktifkan</button>`
+          : `<button class="price-step-btn btn-cc-draw" ${ccDrawAmt <= 0 ? 'disabled' : ''}>Tarik ${fmtShort(ccDrawAmt)}</button>
+             <button class="shop-buy-btn btn-cc-pay" ${(cc.used || 0) <= 0 || totalWallet <= 0 ? 'disabled' : ''}>Lunasi</button>`}
+      </div>
+    `;
+    const actBtn = ccCard.querySelector('.btn-cc-act');
+    if (actBtn) actBtn.addEventListener('click', () => {
+      const r = state.activateCreditCard();
+      if (r.ok) { sound.playUpgrade(); showToast(`💳 Kartu Kredit / PayLater aktif! Limit ${fmt(r.limit)}`); renderEmpireModal(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
+    const drawBtn = ccCard.querySelector('.btn-cc-draw');
+    if (drawBtn) drawBtn.addEventListener('click', () => {
+      const r = state.drawCreditCardCash(ccDrawAmt);
+      if (r.ok) { sound.playPayment(false, true); showToast(`💳 Dana tunai +${fmt(r.draw)} cair dari PayLater!`); renderEmpireModal(); updateHud(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
+    const payCcBtn = ccCard.querySelector('.btn-cc-pay');
+    if (payCcBtn) payCcBtn.addEventListener('click', () => {
+      const r = state.repayCreditCard(cc.used);
+      if (r.ok) { sound.playDanaQris(); showToast(`✓ Tagihan Kartu Kredit dibayar ${fmt(r.paid)}!`); renderEmpireModal(); updateHud(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
+    empireContent.appendChild(ccCard);
+
+    // 5. Legalitas NIB (OSS) & Pajak UMKM (PPh Final 0,5%)
+    const nibCost = state.getScaledCost(150000, 'local');
+    const taxOwed = Math.round(f.taxOwed || 0);
+    const nibCard = document.createElement('div');
+    nibCard.className = 'shop-item';
+    nibCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">📋 Legalitas NIB (OSS) ${f.nib ? `<span class="green-text">${f.nib.number} ✓</span>` : ''}</div>
+        <div class="shop-item-desc">${f.nib ? 'Bebas razia Satpol PP, diskon bunga KUR &amp; naikkan limit kredit!' : 'Daftar NIB resmi UMKM → aman dari razia, diskon KUR &amp; +rating!'} • Pajak UMKM (0,5%): <strong class="${taxOwed > 0 ? 'gold-text' : 'green-text'}">${fmt(taxOwed)}</strong></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
+        ${!f.nib ? `<button class="shop-buy-btn btn-nib" ${totalWallet < nibCost ? 'disabled' : ''}>Daftar ${fmtShort(nibCost)}</button>` : ''}
+        <button class="price-step-btn btn-tax" ${taxOwed <= 0 || totalWallet < taxOwed ? 'disabled' : ''}>${taxOwed > 0 ? `Bayar Pajak` : 'Pajak Lunas ✓'}</button>
+      </div>
+    `;
+    const nibBtn = nibCard.querySelector('.btn-nib');
+    if (nibBtn) nibBtn.addEventListener('click', () => {
+      const r = state.registerNib();
+      if (r.ok) { sound.playUpgrade(); showToast(`📋 NIB OSS ${r.number} terbit! Lapakmu resmi & rating naik!`); renderEmpireModal(); updateHud(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
+    nibCard.querySelector('.btn-tax').addEventListener('click', () => {
+      const r = state.payUmkmTax();
+      if (r.ok) { sound.playDanaQris(); showToast(`✓ Pajak UMKM ${fmt(r.paid)} lunas! SLIK & rating terjaga!`); renderEmpireModal(); updateHud(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
+    empireContent.appendChild(nibCard);
+
+    // 6. KUR Bank Loans & Repay
     if ((f.loanDebt || 0) > 0) {
+      const repStep = state.getScaledCost(1000000, 'local');
       const repCard = document.createElement('div');
       repCard.className = 'shop-item';
       repCard.style.borderColor = 'rgba(255,124,124,0.5)';
       repCard.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">📑 Sisa Hutang KUR: <strong class="red-text">${formatRp(f.loanDebt)}</strong></div>
-          <div class="shop-item-desc">Cicilan otomatis tiap ganti tanggal atau bayar manual kapan saja</div>
+          <div class="shop-item-title">📑 Sisa Hutang KUR: <strong class="red-text">${fmt(f.loanDebt)}</strong></div>
+          <div class="shop-item-desc">Cicilan otomatis dari tunai/rekening bank tiap siklus (jaga SLIK Kol 1!)</div>
         </div>
-        <button class="shop-buy-btn" ${totalWallet < 500000 ? 'disabled' : ''}>Bayar 1jt</button>
+        <button class="shop-buy-btn" ${totalWallet <= 0 ? 'disabled' : ''}>Bayar ${fmtShort(Math.min(f.loanDebt, repStep))}</button>
       `;
-      repCard.querySelector('button').addEventListener('click', () => { if (state.repayKurLoan(1000000)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+      repCard.querySelector('button').addEventListener('click', () => { if (state.repayKurLoan(repStep)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
       empireContent.appendChild(repCard);
     }
     KUR_LOANS.forEach((loan) => {
       const lc = document.createElement('div');
       lc.className = 'shop-item';
       lc.innerHTML = `
-        <div class="shop-item-info"><div class="shop-item-title">🏛️ ${loan.name}</div><div class="shop-item-desc">${loan.desc}</div></div>
-        <button class="shop-buy-btn">Ajukan</button>
+        <div class="shop-item-info"><div class="shop-item-title">🏛️ ${loan.name} (${fmtShort(loan.principal)})</div><div class="shop-item-desc">${loan.desc} → cair ke Rekening Bank!</div></div>
+        <button class="shop-buy-btn" ${(f.slikKol || 1) >= 3 ? 'disabled' : ''}>Ajukan</button>
       `;
       lc.querySelector('button').addEventListener('click', () => {
         const r = state.takeKurLoan(loan.id);
-        if (r.ok) { sound.playDanaQris(); showToast(`🏛️ ${loan.name} cair ke DANA!`); renderEmpireModal(); updateHud(); }
+        if (r.ok) { sound.playDanaQris(); showToast(`🏛️ ${loan.name} cair ke Rekening Bank!`); renderEmpireModal(); updateHud(); }
         else { sound.playError(); showToast(r.reason); }
       });
       empireContent.appendChild(lc);
     });
+  } else if (currentEmpireTab === 'valas') {
+    // 1. Money Changer / Tabungan Valas Global (USD, EUR, SGD, JPY, SAR!)
+    const vHead = document.createElement('div');
+    vHead.className = 'shop-item';
+    vHead.style.borderColor = 'rgba(253,224,71,0.5)';
+    vHead.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">💱 Money Changer &amp; Tabungan Valas Global</div>
+        <div class="shop-item-desc">Tukar uang ke mata uang asing (kurs fluktuatif harian) untuk investasi atau modal pindah negara!</div>
+      </div>
+    `;
+    empireContent.appendChild(vHead);
+
+    VALAS_CATALOG.forEach((vc) => {
+      const rate = state.getValasRate(vc.code);
+      const held = (f.valas && f.valas[vc.code]) || 0;
+      const lotCost = Math.round(vc.lot * rate * 1.015);
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${vc.flag} ${vc.code} (${vc.name}): <strong class="gold-text">${vc.symbol}${held}</strong></div>
+          <div class="shop-item-desc">Kurs: 1 ${vc.code} ≈ Rp ${Math.round(rate).toLocaleString('id-ID')} • Lot ${vc.symbol}${vc.lot} ≈ ${fmtShort(lotCost)}</div>
+        </div>
+        <div class="price-ctrl">
+          <button class="price-step-btn btn-v-buy" ${totalWallet < lotCost ? 'disabled' : ''}>Beli</button>
+          <button class="price-step-btn btn-v-sell" ${held < vc.lot ? 'disabled' : ''}>Jual</button>
+        </div>
+      `;
+      card.querySelector('.btn-v-buy').addEventListener('click', () => {
+        const r = state.buyValas(vc.code, vc.lot);
+        if (r.ok) { sound.playUpgrade(); showToast(`💱 Beli ${vc.symbol}${vc.lot} ${vc.code}!`); renderEmpireModal(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      card.querySelector('.btn-v-sell').addEventListener('click', () => {
+        const r = state.sellValas(vc.code, vc.lot);
+        if (r.ok) { sound.playPayment(false, true); showToast(`💵 Jual ${vc.symbol}${vc.lot} ${vc.code} → +${fmt(r.gainIdr)} Tunai!`); renderEmpireModal(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      empireContent.appendChild(card);
+    });
+
+    // 2. Emas Antam & Pegadaian Resmi
+    const goldPrice = state.getTodayGoldPrice();
+    const gCard = document.createElement('div');
+    gCard.className = 'shop-item';
+    gCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🪙 Emas Antam: <strong class="gold-text">${(f.goldGrams || 0).toFixed(1)} gram</strong></div>
+        <div class="shop-item-desc">Harga hari ini: <strong>${fmt(goldPrice)}/g</strong> • Bisa digadai di Pegadaian tanpa jual putus!</div>
+      </div>
+      <div class="price-ctrl">
+        <button class="price-step-btn btn-buy-g" ${totalWallet < goldPrice ? 'disabled' : ''}>Beli 1g</button>
+        <button class="price-step-btn btn-sell-g" ${(f.goldGrams || 0) < 1 ? 'disabled' : ''}>Jual 1g</button>
+        <button class="price-step-btn btn-pawn-g" ${(f.goldGrams || 0) < 1 ? 'disabled' : ''}>Gadai</button>
+      </div>
+    `;
+    gCard.querySelector('.btn-buy-g').addEventListener('click', () => { if (state.buyGold(1)) { sound.playUpgrade(); renderEmpireModal(); updateHud(); } });
+    gCard.querySelector('.btn-sell-g').addEventListener('click', () => { if (state.sellGold(1)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+    gCard.querySelector('.btn-pawn-g').addEventListener('click', () => {
+      const r = state.pawnGold(1);
+      if (r.ok) { sound.playPayment(false, true); showToast(`⚖️ Gadai 1g Emas cair +${fmt(r.loanCash)} Tunai!`); renderEmpireModal(); updateHud(); }
+    });
+    empireContent.appendChild(gCard);
+
+    // Pegadaian Motor RX-King + Daftar Barang Digadai (Tebus!)
+    if (state.save.ownedVehicles.includes('rxking')) {
+      const rxPawn = document.createElement('div');
+      rxPawn.className = 'shop-item';
+      rxPawn.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">⚖️ Pegadaian: Gadai Yamaha RX-King</div>
+          <div class="shop-item-desc">Cairkan tunai cepat 65% nilai motor untuk modal darurat — bisa ditebus lagi kapan saja!</div>
+        </div>
+        <button class="shop-buy-btn">Gadai</button>
+      `;
+      rxPawn.querySelector('button').addEventListener('click', () => {
+        const r = state.pawnVehicle('rxking');
+        if (r.ok) { sound.playPayment(false, true); showToast(`⚖️ RX-King digadai → +${fmt(r.loanCash)} Tunai!`); renderEmpireModal(); updateHud(); }
+      });
+      empireContent.appendChild(rxPawn);
+    }
+    (f.pawned || []).forEach((pw) => {
+      const pCard = document.createElement('div');
+      pCard.className = 'shop-item';
+      pCard.style.borderColor = 'rgba(251,146,60,0.55)';
+      pCard.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">📜 Surat Gadai: ${pw.label}</div>
+          <div class="shop-item-desc">Biaya tebus (+sewa modal): <strong class="gold-text">${fmt(pw.redeemCost)}</strong></div>
+        </div>
+        <button class="shop-buy-btn" ${totalWallet < pw.redeemCost ? 'disabled' : ''}>Tebus</button>
+      `;
+      pCard.querySelector('button').addEventListener('click', () => {
+        const r = state.redeemPawn(pw.id);
+        if (r.ok) { sound.playUpgrade(); showToast(`✓ ${pw.label} berhasil ditebus kembali!`); renderEmpireModal(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      empireContent.appendChild(pCard);
+    });
+
+    // 3. E-Paspor RI (Imigrasi — Diskon -20% pindah luar negeri!)
+    const passCard = document.createElement('div');
+    passCard.className = 'shop-item';
+    passCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🛂 E-Paspor RI (Imigrasi) ${f.hasPassport ? '<span class="green-text">Aktif ✓</span>' : ''}</div>
+        <div class="shop-item-desc">Diskon -20% ongkos pindah &amp; izin buka lapak di luar negeri (Jerman, Jepang, AS, dll)!</div>
+      </div>
+      <button class="shop-buy-btn ${f.hasPassport ? 'owned' : ''}" ${f.hasPassport || totalWallet < 650000 ? 'disabled' : ''}>${f.hasPassport ? 'Punya ✓' : fmtShort(650000)}</button>
+    `;
+    passCard.querySelector('button').addEventListener('click', () => {
+      const r = state.buyPassport();
+      if (r.ok) { sound.playUpgrade(); showToast('🛂 E-Paspor RI terbit! Diskon -20% pindah luar negeri aktif!'); renderEmpireModal(); updateHud(); }
+    });
+    empireContent.appendChild(passCard);
 
     // 4. THR Karyawan (Ramadhan / Lebaran!)
     if (state.save.employee.hired) {
@@ -1903,7 +2173,7 @@ function renderEmpireModal() {
       thrCard.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">🕌 THR Karyawan (${state.save.employee.name})</div>
-          <div class="shop-item-desc">1x Gaji Bulanan UMR (${formatRp(state.save.employee.monthlySalary)}) — Mood 100% &amp; Rating naik!</div>
+          <div class="shop-item-desc">1x Gaji Bulanan UMR (${fmt(state.save.employee.monthlySalary)}) — Mood 100% &amp; Rating naik!</div>
         </div>
         <button class="shop-buy-btn ${thrDone ? 'owned' : ''}" ${thrDone || totalWallet < state.save.employee.monthlySalary ? 'disabled' : ''}>${thrDone ? 'Lunas ✓' : 'Bayar THR'}</button>
       `;
@@ -1920,7 +2190,7 @@ function renderEmpireModal() {
       const kc = document.createElement('div');
       kc.className = 'shop-item';
       kc.innerHTML = `
-        <div class="shop-item-info"><div class="shop-item-title">💌 ${kg.name}</div><div class="shop-item-desc">${kg.desc}</div></div>
+        <div class="shop-item-info"><div class="shop-item-title">💌 ${kg.name} (${fmtShort(kg.cost)})</div><div class="shop-item-desc">${kg.desc}</div></div>
         <button class="shop-buy-btn" ${totalWallet < kg.cost ? 'disabled' : ''}>Kirim</button>
       `;
       kc.querySelector('button').addEventListener('click', () => {
@@ -1929,7 +2199,7 @@ function renderEmpireModal() {
       empireContent.appendChild(kc);
     });
   } else {
-    // Google Maps / GoFood / GrabFood Reviews!
+    // Google Maps / Delivery Reviews!
     const revs = state.save.reviews || [];
     revs.forEach((rv) => {
       const rc = document.createElement('div');
@@ -1959,8 +2229,11 @@ empTabBtns.forEach((btn) => {
 // In-Shift Quick Shop
 function openInShiftShop() { if (state.mode === 'playing') state.mode = 'paused'; shopModal.classList.remove('hidden'); renderInShiftShop(); }
 function renderInShiftShop() {
-  shopCashSpan.textContent = formatRp(state.save.cash);
-  shopDanaSpan.textContent = formatRp(state.save.dana);
+  const econ = state.getEconomy();
+  if (shopCashIcon) shopCashIcon.textContent = econ.cashIcon;
+  shopCashSpan.textContent = fmt(state.save.cash);
+  if (shopDanaLbl) shopDanaLbl.textContent = `${econ.ewalletIcon} ${econ.ewalletName}`;
+  shopDanaSpan.textContent = fmt(state.save.dana);
   renderShopTabInto(shopContent, currentShopTab, () => renderInShiftShop(), false);
 }
 function closeInShiftShop() { shopModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; updateHud(); }
@@ -1986,11 +2259,12 @@ function renderEatModal() {
   const totalWallet = state.save.cash || 0;
 
   MEAL_OPTIONS.forEach((meal) => {
+    const mCost = meal.usesOwnStock ? 0 : state.getScaledCost(meal.cost, 'local');
     const mc = document.createElement('div');
     mc.className = 'shop-item';
     mc.innerHTML = `
       <div class="shop-item-info"><div class="shop-item-title">🍽️ ${meal.name} (+${meal.hungerGain}%)</div><div class="shop-item-desc">${meal.desc}</div></div>
-      <button class="shop-buy-btn" ${(!meal.usesOwnStock && totalWallet < meal.cost) ? 'disabled' : ''}>${meal.cost === 0 ? 'Makan' : formatRp(meal.cost)}</button>
+      <button class="shop-buy-btn" ${(!meal.usesOwnStock && totalWallet < mCost) ? 'disabled' : ''}>${mCost === 0 ? 'Makan' : fmt(mCost)}</button>
     `;
     mc.querySelector('button').addEventListener('click', () => {
       const res = state.eatMeal(meal.id);
@@ -2001,11 +2275,12 @@ function renderEatModal() {
   });
 
   MEDICINE_OPTIONS.forEach((med) => {
+    const medCost = state.getScaledCost(med.cost, 'local');
     const mc = document.createElement('div');
     mc.className = 'shop-item';
     mc.innerHTML = `
       <div class="shop-item-info"><div class="shop-item-title">💊 ${med.name} (+${med.healthGain}% Sehat)</div><div class="shop-item-desc">${med.desc}</div></div>
-      <button class="shop-buy-btn" ${totalWallet < med.cost || (state.save.health >= 99 && !state.save.isSick) ? 'disabled' : ''}>${formatRp(med.cost)}</button>
+      <button class="shop-buy-btn" ${totalWallet < medCost || (state.save.health >= 99 && !state.save.isSick) ? 'disabled' : ''}>${fmt(medCost)}</button>
     `;
     mc.querySelector('button').addEventListener('click', () => {
       const res = state.buyMedicine(med.id);
@@ -2027,21 +2302,34 @@ function openWalletModal(onCloseCb = null) {
   walletModal.classList.remove('hidden');
   renderWalletModal();
 }
+function getWalletQuickAmounts() {
+  return {
+    a1: state.getScaledCost(100000, 'local'),
+    a2: state.getScaledCost(500000, 'local'),
+    a3: state.getScaledCost(1000000, 'local'),
+    dep: state.getScaledCost(500000, 'local')
+  };
+}
 function renderWalletModal() {
+  const econ = state.getEconomy();
   const fee = state.getDanaWithdrawFee();
+  const q = getWalletQuickAmounts();
+  if (walletModalTitle) walletModalTitle.textContent = `${econ.ewalletIcon} Dompet ${econ.ewalletName} & Tunai (${econ.currencyCode})`;
+  if (walletCashLbl) walletCashLbl.textContent = `${econ.cashIcon} Uang Tunai (${econ.currencyCode})`;
+  if (walletDanaLbl) walletDanaLbl.textContent = `${econ.ewalletIcon} Saldo ${econ.ewalletName} (Bank: ${fmtShort(state.save.finance?.bankBalance || 0)})`;
   if (walletFeeNote) {
     walletFeeNote.textContent = fee === 0
-      ? 'Belanja wajib 💵 Tunai • Tarik Tunai ATM Bank GRATIS (punya Deposito)'
-      : `Belanja wajib 💵 Tunai • Tarik DANA via Agen/Indomaret (Admin ${formatRp(fee)})`;
+      ? `Belanja wajib ${econ.cashIcon} Tunai • Tarik Tunai ATM ${state.getActiveBankName()} GRATIS!`
+      : `Belanja wajib ${econ.cashIcon} Tunai • Tarik ${econ.ewalletName} Agen (Admin ${fmt(fee)} — GRATIS via Bank!)`;
   }
-  walletCashEl.textContent = formatRp(state.save.cash);
-  walletDanaEl.textContent = formatRp(state.save.dana);
+  walletCashEl.textContent = fmt(state.save.cash);
+  walletDanaEl.textContent = fmt(state.save.dana);
   const canWd = state.save.dana > fee;
   btnWithdrawDana.disabled = !canWd;
-  if (btnWd100) btnWd100.disabled = state.save.dana < 100000;
-  if (btnWd500) btnWd500.disabled = state.save.dana < 500000;
-  if (btnWd1m) btnWd1m.disabled = state.save.dana < 1000000;
-  if (btnDep500) btnDep500.disabled = state.save.cash < 500000;
+  if (btnWd100) { btnWd100.textContent = `💸 ${fmtShort(q.a1)}`; btnWd100.disabled = state.save.dana < q.a1; }
+  if (btnWd500) { btnWd500.textContent = `💸 ${fmtShort(q.a2)}`; btnWd500.disabled = state.save.dana < q.a2; }
+  if (btnWd1m) { btnWd1m.textContent = `💸 ${fmtShort(q.a3)}`; btnWd1m.disabled = state.save.dana < q.a3; }
+  if (btnDep500) { btnDep500.textContent = `🏦 Setor ${fmtShort(q.dep)} → ${econ.ewalletName}`; btnDep500.disabled = state.save.cash < q.dep; }
   walletTxList.innerHTML = '';
   if (!state.transactions.length) {
     walletTxList.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:12px;">Belum ada transaksi</div>';
@@ -2051,10 +2339,10 @@ function renderWalletModal() {
     const row = document.createElement('div');
     row.className = 'tx-row';
     const isPlus = tx.amount >= 0;
-    const chColor = tx.channel === 'DANA' ? 'dana-text' : 'green-text';
+    const chColor = tx.channel === 'Tunai' ? 'green-text' : 'dana-text';
     row.innerHTML = `
       <div class="tx-left"><strong>${tx.note}</strong><span class="tx-time">${tx.time} • ${tx.channel}</span></div>
-      <strong class="${isPlus ? chColor : 'red-text'}">${isPlus ? '+' : ''}${formatRp(tx.amount)}</strong>
+      <strong class="${isPlus ? chColor : 'red-text'}">${isPlus ? '+' : ''}${fmt(tx.amount)}</strong>
     `;
     walletTxList.appendChild(row);
   });
@@ -2063,7 +2351,7 @@ function handleWithdraw(amount) {
   const res = state.withdrawDanaToCash(amount);
   if (res.ok) {
     sound.playPayment(false, true);
-    showToast(`💵 Tunai +${formatRp(res.netCash)}${res.fee > 0 ? ` (Admin ${formatRp(res.fee)})` : ' (Gratis ATM!)'}`);
+    showToast(`💵 Tunai +${fmt(res.netCash)}${res.fee > 0 ? ` (Admin ${fmt(res.fee)})` : ' (Gratis ATM!)'}`);
     renderWalletModal();
     updateHud();
     if (walletOnCloseCb) walletOnCloseCb();
@@ -2086,13 +2374,20 @@ btnWallet.addEventListener('click', () => openWalletModal());
 if (btnWalletDana) btnWalletDana.addEventListener('click', () => openWalletModal());
 btnCloseWallet.addEventListener('click', closeWalletModal);
 btnWithdrawDana.addEventListener('click', () => handleWithdraw(state.save.dana));
-if (btnWd100) btnWd100.addEventListener('click', () => handleWithdraw(100000));
-if (btnWd500) btnWd500.addEventListener('click', () => handleWithdraw(500000));
-if (btnWd1m) btnWd1m.addEventListener('click', () => handleWithdraw(1000000));
+if (btnWd100) btnWd100.addEventListener('click', () => handleWithdraw(getWalletQuickAmounts().a1));
+if (btnWd500) btnWd500.addEventListener('click', () => handleWithdraw(getWalletQuickAmounts().a2));
+if (btnWd1m) btnWd1m.addEventListener('click', () => handleWithdraw(getWalletQuickAmounts().a3));
 if (btnDep500) btnDep500.addEventListener('click', () => {
-  const res = state.depositCashToDana(500000);
-  if (res.ok) { sound.playDanaQris(); showToast('🏦 Rp 500.000 tunai disimpan aman ke DANA!'); renderWalletModal(); updateHud(); if (walletOnCloseCb) walletOnCloseCb(); }
+  const q = getWalletQuickAmounts();
+  const res = state.depositCashToDana(q.dep);
+  if (res.ok) { sound.playDanaQris(); showToast(`🏦 ${fmt(res.amount)} tunai disimpan aman ke ${state.getEconomy().ewalletName}!`); renderWalletModal(); updateHud(); if (walletOnCloseCb) walletOnCloseCb(); }
   else { sound.playError(); showToast(res.reason); }
+});
+if (btnOpenBankFromWallet) btnOpenBankFromWallet.addEventListener('click', () => {
+  walletModal.classList.add('hidden');
+  currentEmpireTab = 'bank';
+  empTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === 'bank'));
+  openEmpireModal();
 });
 
 // Manual Close Store Controls (Includes 1-tap "Tutup Sementara — Masak & Isi Etalase" mode!)
@@ -2142,17 +2437,17 @@ function showEndOfDayModal() {
   document.getElementById('eod-portions').textContent = `${s.portionsSold}p`;
   document.getElementById('eod-display').textContent = `${s.displaySold}p`;
   document.getElementById('eod-rating').textContent = `★ ${avgStar}`;
-  document.getElementById('eod-cash-sales').textContent = formatRp(s.cashSales);
-  document.getElementById('eod-dana-sales').textContent = formatRp(s.danaSales);
-  document.getElementById('eod-ojol-comm').textContent = formatRp(s.ojolCommission);
-  document.getElementById('eod-shop-exp').textContent = formatRp(shopAndSalary);
-  document.getElementById('eod-elec-exp').textContent = formatRp(livingAndElec);
+  document.getElementById('eod-cash-sales').textContent = fmt(s.cashSales);
+  document.getElementById('eod-dana-sales').textContent = fmt(s.danaSales);
+  document.getElementById('eod-ojol-comm').textContent = fmt(s.ojolCommission);
+  document.getElementById('eod-shop-exp').textContent = fmt(shopAndSalary);
+  document.getElementById('eod-elec-exp').textContent = fmt(livingAndElec);
 
   const profitEl = document.getElementById('eod-profit');
-  profitEl.textContent = `${profit >= 0 ? '+' : ''}${formatRp(profit)}`;
+  profitEl.textContent = `${profit >= 0 ? '+' : ''}${fmt(profit)}`;
   profitEl.className = profit >= 0 ? 'green-text' : 'red-text';
-  document.getElementById('eod-cash-bal').textContent = formatRp(state.save.cash);
-  document.getElementById('eod-dana-bal').textContent = formatRp(state.save.dana);
+  document.getElementById('eod-cash-bal').textContent = fmt(state.save.cash);
+  document.getElementById('eod-dana-bal').textContent = fmt(state.save.dana);
   eodModal.classList.remove('hidden');
 }
 
@@ -2260,14 +2555,17 @@ const stateCallbacks = {
       return;
     }
     const qTag = `${res.customer.qtyWanted}p`;
+    const econ = state.getEconomy();
     if (res.isQRIS) {
       sound.playDanaQris();
-      const label = res.isOjol ? `${res.customer.platform.brand} (${qTag}) → DANA +${formatRp(res.paidTotal)}` : `DANA +${formatRp(res.paidTotal)} (${qTag})`;
+      const delivIdx = res.customer.isOjol ? (res.customer.platform.id === 'grab' ? 1 : res.customer.platform.id === 'shopeefood' ? 2 : 0) : 0;
+      const delivName = res.customer.isOjol ? ((econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || res.customer.platform.brand) : econ.ewalletName;
+      const label = res.isOjol ? `${delivName} (${qTag}) +${fmt(res.paidTotal)}` : `${econ.ewalletName} +${fmt(res.paidTotal)} (${qTag})`;
       particles.spawnPopup(px, py, label, '#7dd3fc', 13.5);
-      showToast(`💙 DANA (${qTag}): ${formatRp(res.paidTotal)}${res.commissionCut > 0 ? ` (-18% Ojol)` : ''}`, 2300);
+      showToast(`${econ.ewalletIcon} ${econ.ewalletName} (${qTag}): ${fmt(res.paidTotal)}${res.commissionCut > 0 ? ` (-18% Delivery)` : ''}`, 2300);
     } else {
       sound.playPayment(false, res.isPipingHot);
-      particles.spawnPopup(px, py, `Tunai +${formatRp(res.paidTotal)} (${qTag})`, '#86efac', 14.5);
+      particles.spawnPopup(px, py, `Tunai +${fmt(res.paidTotal)} (${qTag})`, '#86efac', 14.5);
     }
     updateHud();
   },
@@ -2325,7 +2623,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=24').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=25').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

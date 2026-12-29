@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=24" />
+  <link rel="stylesheet" href="./styles.css?v=25" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -30,11 +30,11 @@
           <button id="btn-eat" class="hud-pill hud-hunger" title="Makan &amp; Kesehatan">
             <span id="hud-eat-icon">🍽️</span><span id="hud-hunger-text">90%</span>
           </button>
-          <button id="btn-wallet" class="hud-pill hud-money" title="Uang Tunai (Ketuk untuk Dompet)">
-            <span>💵</span><span id="hud-cash-text">320rb</span>
+          <button id="btn-wallet" class="hud-pill hud-money" title="Uang Tunai (Ketuk untuk Dompet &amp; ATM)">
+            <span id="hud-cash-icon">💵</span><span id="hud-cash-text">320rb</span>
           </button>
-          <button id="btn-wallet-dana" class="hud-pill hud-dana" title="Saldo DANA (Ketuk untuk Mutasi &amp; Tarik)">
-            <span>💙</span><span id="hud-dana-text">140rb</span>
+          <button id="btn-wallet-dana" class="hud-pill hud-dana" title="Dompet Digital (Ketuk untuk Mutasi &amp; Tarik)">
+            <span id="hud-dana-icon">💙</span><span id="hud-dana-text">140rb</span>
           </button>
         </div>
       </div>
@@ -79,7 +79,7 @@
         <div class="modal-header">
           <div>
             <h2 id="prep-date-title">🌅 Persiapan Lapak</h2>
-            <p class="modal-sub">💵 <strong class="green-text" id="prep-cash">Rp 0</strong> • 💙 DANA <strong class="dana-text" id="prep-dana">Rp 0</strong></p>
+            <p class="modal-sub"><span id="prep-cash-icon">💵</span> <strong class="green-text" id="prep-cash">Rp 0</strong> • <span id="prep-dana-lbl">💙 DANA</span> <strong class="dana-text" id="prep-dana">Rp 0</strong></p>
           </div>
           <span class="prep-badge" id="prep-status-badge">0/3</span>
         </div>
@@ -133,7 +133,7 @@
         <div class="modal-header">
           <div>
             <h2>🛒 Pasar, Staff &amp; Kelola</h2>
-            <p class="modal-sub">💵 <strong class="green-text" id="shop-cash">Rp 0</strong> • 💙 DANA <strong class="dana-text" id="shop-dana">Rp 0</strong></p>
+            <p class="modal-sub"><span id="shop-cash-icon">💵</span> <strong class="green-text" id="shop-cash">Rp 0</strong> • <span id="shop-dana-lbl">💙 DANA</span> <strong class="dana-text" id="shop-dana">Rp 0</strong></p>
           </div>
           <button id="btn-close-shop" class="btn-close" aria-label="Tutup">✕</button>
         </div>
@@ -199,7 +199,8 @@
 
         <div class="shop-tabs">
           <button class="emp-tab-btn active" data-tab="branches">🏢 Cabang</button>
-          <button class="emp-tab-btn" data-tab="bank">🏦 Bank/Emas</button>
+          <button class="emp-tab-btn" data-tab="bank">🏦 Bank</button>
+          <button class="emp-tab-btn" data-tab="valas">💱 Valas/Gadai</button>
           <button class="emp-tab-btn" data-tab="reviews">⭐ Ulasan</button>
         </div>
 
@@ -240,18 +241,18 @@
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2>💙 Dompet DANA &amp; Laci Tunai</h2>
-            <p class="modal-sub" id="wallet-fee-note">Belanja wajib 💵 Tunai — Tarik DANA lewat Agen (Admin Rp 2.500)</p>
+            <h2 id="wallet-modal-title">💙 Dompet &amp; Laci Tunai</h2>
+            <p class="modal-sub" id="wallet-fee-note">Belanja wajib 💵 Tunai — Tarik saldo lewat Agen/ATM Bank</p>
           </div>
           <button id="btn-close-wallet" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="wallet-cards">
           <div class="wallet-box cash-box">
-            <span>💵 Uang Tunai (Untuk Belanja)</span>
+            <span id="wallet-cash-lbl">💵 Uang Tunai (Untuk Belanja)</span>
             <strong id="wallet-cash">Rp 0</strong>
           </div>
           <div class="wallet-box dana-box">
-            <span>💙 Saldo DANA (QRIS &amp; Ojol)</span>
+            <span id="wallet-dana-lbl">💙 Saldo DANA (QRIS &amp; Ojol)</span>
             <strong id="wallet-dana">Rp 0</strong>
           </div>
         </div>
@@ -262,7 +263,8 @@
           <button id="btn-withdraw-dana" class="price-step-btn active-filter" style="padding:7px 3px;">💸 Semua</button>
         </div>
         <div class="wallet-actions-row" style="display:flex; gap:6px;">
-          <button id="btn-dep-500" class="btn-secondary" style="padding:7px 10px; font-size:12px;">🏦 Setor Tunai Rp 500rb → DANA (Aman)</button>
+          <button id="btn-dep-500" class="btn-secondary" style="padding:7px 10px; font-size:12px;">🏦 Setor Tunai → Dompet</button>
+          <button id="btn-open-bank-from-wallet" class="btn-accent" style="padding:7px 10px; font-size:12px; width:auto; white-space:nowrap;">🏦 Bank &amp; ATM</button>
         </div>
         <div class="mutasi-title">Mutasi Transaksi</div>
         <div id="wallet-tx-list" class="shop-content"></div>
@@ -354,6 +356,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=24"></script>
+  <script type="module" src="./js/game.js?v=25"></script>
 </body>
 </html>
