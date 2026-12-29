@@ -118,6 +118,7 @@ const prepChiliBtn = document.getElementById('prep-chili');
 const prepShopContent = document.getElementById('prep-shop-content');
 const prepTabBtns = document.querySelectorAll('.prep-tab-btn');
 const btnPrepRestockAll = document.getElementById('btn-prep-restock-all');
+const btnOpenCartCook = document.getElementById('btn-open-cart-cook');
 const btnOpenCart = document.getElementById('btn-open-cart');
 
 // In-Shift Shop
@@ -156,6 +157,7 @@ const btnWd1m = document.getElementById('btn-wd-1m');
 const btnDep500 = document.getElementById('btn-dep-500');
 
 const closeStoreModal = document.getElementById('close-store-modal');
+const btnTogglePrepClose = document.getElementById('btn-toggle-prep-close');
 const btnCloseAfterQueue = document.getElementById('btn-close-after-queue');
 const btnCloseImmediately = document.getElementById('btn-close-immediately');
 const btnCancelClose = document.getElementById('btn-cancel-close');
@@ -335,6 +337,7 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.oilBottles, 4)) return { type: 'oilBottles' };
   if (hitRect(x, y, L.bagZone, 8)) return { type: 'bag' };
   for (const t of L.trays) if (hitRect(x, y, t, 2)) return { type: 'tray', item: t };
+  if (L.storeToggleBtn && hitRect(x, y, L.storeToggleBtn, 3)) return { type: 'storeToggle' };
   if (L.displayBeefRack && hitRect(x, y, L.displayBeefRack, 3)) return { type: 'displayBeef' };
   if (L.displayChickenRack && hitRect(x, y, L.displayChickenRack, 3)) return { type: 'displayChicken' };
   if (L.displayLambRack && hitRect(x, y, L.displayLambRack, 3)) return { type: 'displayLamb' };
@@ -785,6 +788,10 @@ canvas.addEventListener('pointerup', (e) => {
     case 'wallet': openWalletModal(); break;
     case 'cleanBtn': actionCleanGriddle(); break;
     case 'oilBottles': actionDrizzleOil(); break;
+    case 'storeToggle':
+      sound.playSwitchClick();
+      state.setStoreOpenMode(!state.storeOpen, stateCallbacks);
+      break;
     case 'displayBeef': actionTapDisplayRack('beef'); break;
     case 'displayChicken': actionTapDisplayRack('chicken'); break;
     case 'displayLamb': actionTapDisplayRack('lamb'); break;
@@ -930,6 +937,17 @@ btnOpenCart.addEventListener('click', () => {
   state.openCartShift();
   updateHud();
 });
+
+if (btnOpenCartCook) {
+  btnOpenCartCook.addEventListener('click', () => {
+    sound.init(); requestScreenWakeLock();
+    prepModal.classList.add('hidden');
+    hudBar.classList.remove('hidden');
+    state.openCartShift();
+    state.setStoreOpenMode(false, stateCallbacks);
+    updateHud();
+  });
+}
 
 btnStartPlay.addEventListener('click', () => openPrepPhase(true));
 btnContinuePlay.addEventListener('click', () => openPrepPhase(false));
@@ -2077,11 +2095,24 @@ if (btnDep500) btnDep500.addEventListener('click', () => {
   else { sound.playError(); showToast(res.reason); }
 });
 
-// Manual Close Store Controls
+// Manual Close Store Controls (Includes 1-tap "Tutup Sementara — Masak & Isi Etalase" mode!)
 btnCloseStore.addEventListener('click', () => {
   if (state.mode === 'playing') state.mode = 'paused';
+  if (btnTogglePrepClose) {
+    btnTogglePrepClose.textContent = state.storeOpen
+      ? '🔒 Tutup Sementara (Masak & Isi Etalase)'
+      : '🔥 Buka Toko Sekarang (Terima Pembeli)';
+  }
   closeStoreModal.classList.remove('hidden');
 });
+if (btnTogglePrepClose) {
+  btnTogglePrepClose.addEventListener('click', () => {
+    closeStoreModal.classList.add('hidden');
+    if (state.mode === 'paused') state.mode = 'playing';
+    sound.playSwitchClick();
+    state.setStoreOpenMode(!state.storeOpen, stateCallbacks);
+  });
+}
 btnCancelClose.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; });
 btnCloseAfterQueue.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); state.requestCloseAfterQueue(stateCallbacks); });
 btnCloseImmediately.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); state.closeNow(stateCallbacks); });
@@ -2293,7 +2324,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=22').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=23').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

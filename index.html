@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -120,8 +120,9 @@
         <div id="prep-shop-content" class="shop-content"></div>
 
         <div class="modal-footer">
-          <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja Cepat</button>
-          <button id="btn-open-cart" class="btn-primary">🔥 Buka Toko (<span id="btn-open-hour-txt">13.00</span>)</button>
+          <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja</button>
+          <button id="btn-open-cart-cook" class="btn-secondary" style="width:auto;padding:10px 10px;font-size:12px;white-space:nowrap;">🍳 Masak Dulu</button>
+          <button id="btn-open-cart" class="btn-primary">🔥 Buka (<span id="btn-open-hour-txt">13.00</span>)</button>
         </div>
       </div>
     </section>
@@ -276,14 +277,15 @@
           <h2>Mau Tutup Gerobak?</h2>
         </div>
         <div class="eod-stats">
-          <p style="font-size:13px; color:var(--muted); text-align:center; line-height:1.45;">
-            Toko tidak tutup otomatis — kamu bebas memilih selesaikan sisa antrean dulu atau langsung tutup sekarang.
+          <p style="font-size:12.5px; color:var(--muted); text-align:center; line-height:1.45;">
+            Kamu bisa <strong>tutup sementara</strong> dulu biar bebas masak &amp; isi penuh 3 etalase (25+ per sekat), atau tutup total untuk lihat rekap.
           </p>
         </div>
         <div class="eod-actions">
-          <button id="btn-close-after-queue" class="btn-primary">⏳ Selesaikan Sisa Antrean Lalu Tutup</button>
-          <button id="btn-close-immediately" class="btn-secondary">🚪 Tutup Langsung Sekarang</button>
-          <button id="btn-cancel-close" class="btn-danger-outline" style="width:100%;">Batal, Lanjut Jualan</button>
+          <button id="btn-toggle-prep-close" class="btn-accent" style="width:100%;">🔒 Tutup Sementara (Masak &amp; Isi Etalase)</button>
+          <button id="btn-close-after-queue" class="btn-primary">⏳ Selesaikan Sisa Antrean Lalu Rekap</button>
+          <button id="btn-close-immediately" class="btn-secondary">🚪 Tutup &amp; Rekap Sekarang</button>
+          <button id="btn-cancel-close" class="btn-danger-outline" style="width:100%;">Batal</button>
         </div>
       </div>
     </section>
@@ -352,6 +354,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=22"></script>
+  <script type="module" src="./js/game.js?v=23"></script>
 </body>
 </html>

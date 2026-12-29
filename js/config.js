@@ -322,9 +322,9 @@ export const DATA_PLANS = [
 
 // Kandidat Karyawan (1 slot karyawan utama, gaji bebas diatur dengan acuan UMR 2026!)
 export const EMPLOYEE_CANDIDATES = [
-  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Gercep menggoreng daging di kompor sebelah & isi Rak Display Roujiamo' },
-  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Super cepat layani pembeli dari Display & rajin bersihkan plat seng' },
-  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Jago masak & jaga lapak real-time saat kamu sedang logout' }
+  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Cepat melayani pembeli sesuai pesanan (Sapi/Ayam/Kambing) dari Etalase!' },
+  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Teliti sajikan varian pesanan tepat & rajin bersihkan plat seng' },
+  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Cekatan layani antrean panjang & jaga lapak real-time saat kamu logout' }
 ];
 
 export const CUSTOMER_STYLES = [

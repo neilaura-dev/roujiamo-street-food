@@ -189,6 +189,8 @@ export class GameState {
     this.rtTimer = 0;
     this.shiftOpenClock = this.rt.clockText;
     this.shiftCloseClock = null;
+    this.storeOpen = true;
+    this.closingQueueMode = false;
 
     // Dynamic weather engine (cycles naturally every 2-3.5 in-game hours / real minutes by city climate!)
     this.liveWeather = generateDynamicWeather(this.save.geo, this.rt.month, this.rt.hourFloat, null);
@@ -196,6 +198,8 @@ export class GameState {
     this.weatherTimer = 110 + Math.random() * 90; // in-game minutes (= real seconds) until next weather shift!
 
     this.closingQueueMode = false;
+    this.storeOpen = true; // true = menerima pembeli | false = Tutup Sementara (Mode Masak & Isi Etalase!)
+    this.employeeEmptyCallCooldown = 0;
     this.rainWarnCooldown = 0;
     this.hungryWarnCooldown = 0;
     this.hygieneWarnCooldown = 0;
@@ -671,8 +675,8 @@ export class GameState {
   }
 
   getDisplaySlotCap() {
-    const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 3);
-    return 4 + extra; // 4 Sapi + 4 Ayam + 4 Kambing at Lv1 -> up to 10 each (30 total) at Lv10!
+    const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 2);
+    return 25 + extra * 5; // Minimal 25 per etalase (25 Sapi + 25 Ayam + 25 Kambing = 75 total) -> up to 70/etalase at Lv10!
   }
 
   getDisplayCapacity() {
@@ -1055,11 +1059,26 @@ export class GameState {
     };
     this.shiftOpenClock = this.rt.clockText;
     this.shiftCloseClock = null;
+    this.storeOpen = true;
+    this.closingQueueMode = false;
 
     const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
     this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
     this.grill = { readyBuns: Math.min(5, Math.max(1, this.save.stock.buns)), maxBuns: 5, bakeTimer: 0 };
     this.persist();
+  }
+
+  setStoreOpenMode(isOpen, callbacks = {}) {
+    this.storeOpen = !!isOpen;
+    this.closingQueueMode = false;
+    if (this.storeOpen) {
+      this.shiftOpenClock = this.rt.clockText;
+      this.spawnTimer = Math.min(this.spawnTimer, 1.5);
+      callbacks.onToast?.(`🔥 Toko DIBUKA (${this.rt.clockText})! Pembeli mulai berdatangan!`);
+    } else {
+      callbacks.onToast?.('🔒 Toko ditutup sementara — bebas masak & isi penuh 3 etalase!');
+    }
+    return this.storeOpen;
   }
 
   requestCloseAfterQueue(callbacks = {}) {
@@ -1235,7 +1254,7 @@ export class GameState {
     return { ok: true, variant, label, price, count: this.save.displayRoujiamo.length };
   }
 
-  // Hand 1 ready Roujiamo straight from Sapi / Ayam / Kambing Display section into the front customer's bag!
+    // Hand 1 ready Roujiamo straight from Sapi / Ayam / Kambing Display section into the front customer's bag!
   serveDisplayRoujiamo(callbacks = {}, byEmployee = false, preferredVariant = null) {
     const front = this.getFrontCustomer();
     if (!front) return { ok: false, reason: 'Belum ada pembeli' };
@@ -1245,9 +1264,10 @@ export class GameState {
     const targetVar = preferredVariant || front.wantedVariant || 'beef';
     let idx = this.save.displayRoujiamo.findIndex((it) => (it.variant || 'beef') === targetVar);
     if (idx < 0) {
-      if (preferredVariant && !byEmployee) {
-        const vName = preferredVariant === 'lamb' ? 'Kambing' : preferredVariant === 'chicken' ? 'Ayam' : 'Sapi';
-        return { ok: false, reason: `Etalase ${vName} kosong!` };
+      const vName = targetVar === 'lamb' ? 'Kambing' : targetVar === 'chicken' ? 'Ayam' : 'Sapi';
+      if (byEmployee || preferredVariant) {
+        // Employee STRICTLY serves the exact variant ordered by the customer!
+        return { ok: false, reason: `Etalase ${vName} kosong!`, missingVariant: targetVar };
       }
       idx = 0;
     }
@@ -1751,51 +1771,42 @@ export class GameState {
       }
     }
 
-    // SUPER-RESPONSIVE Online Employee Assistant (2 independent loops: SERVE FAST + FRY ROUJIAMO ON SIDE STOVE!)
+    // DEDICATED FRONT-COUNTER EMPLOYEE: Strictly serves customers their EXACT ordered variant from the 3 Display Racks!
+    // (Player cooks & stocks the 3 Display Racks — Employee handles front-counter serving & cleaning!)
+    this.employeeStove.frying = false;
+    this.employeeStove.progress = 0;
+    if (this.employeeEmptyCallCooldown > 0) this.employeeEmptyCallCooldown = Math.max(0, this.employeeEmptyCallCooldown - dt);
+
     if (this.save.employee.hired) {
       const umrRatio = this.save.employee.monthlySalary / this.getUmr2026();
       const trainBoost = 1 + ((this.save.employee.trainLevel || 1) - 1) * 0.14;
       const speedMult = (umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38) * trainBoost;
 
-      // 1. ULTRA-FAST SERVE LOOP (~0.75s per portion from Warm Display Rack straight to customer's bag!)
       const front = this.getFrontCustomer();
-      if (front && front.qtyReceived < front.qtyWanted && this.save.displayRoujiamo.length > 0) {
-        this.employeeServeTimer -= dt * speedMult;
-        if (this.employeeServeTimer <= 0) {
-          this.employeeServeTimer = 0.72;
-          const res = this.serveDisplayRoujiamo(callbacks, true);
-          if (res.ok) {
-            this.employeeBubble = { text: `✓ Saji ${res.label}!`, timer: 1.5 };
-            callbacks.onEmployeeAssist?.(`Roujiamo ${res.label}`, false);
+      if (front && front.qtyReceived < front.qtyWanted) {
+        const want = front.wantedVariant || 'beef';
+        const availCount = this.getDisplayItems(want).length;
+        if (availCount > 0) {
+          this.employeeServeTimer -= dt * speedMult;
+          if (this.employeeServeTimer <= 0) {
+            this.employeeServeTimer = 0.72;
+            const res = this.serveDisplayRoujiamo(callbacks, true, want);
+            if (res.ok) {
+              const ic = want === 'lamb' ? '🐐' : want === 'chicken' ? '🍗' : '🥩';
+              this.employeeBubble = { text: `✓ Saji ${ic}${res.label}!`, timer: 1.5 };
+              callbacks.onEmployeeAssist?.(`Roujiamo ${res.label}`, false);
+            }
           }
+        } else if (this.employeeEmptyCallCooldown <= 0) {
+          this.employeeEmptyCallCooldown = 4.2;
+          const vName = want === 'lamb' ? '🐐Kambing' : want === 'chicken' ? '🍗Ayam' : '🥩Sapi';
+          this.employeeBubble = { text: `📣 Bos! ${vName} habis!`, timer: 2.8 };
         }
       } else {
         this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.45);
       }
 
-      // 2. REALISTIC SIDE-STOVE FRYING LOOP (~14.5s per fresh Roujiamo cooked into Sapi / Ayam / Kambing Display!)
-      const slotCap = this.getDisplaySlotCap();
-      const canCookAny = ['beef', 'chicken', 'lamb'].some((v) => this.getDisplayItems(v).length < slotCap && (this.save.stock[v] || 0) > 0);
-      const canCook = canCookAny && this.save.lpgPercent > 1 && this.save.stock.buns > 0 && this.save.stock.wrappers > 0;
-      if (canCook) {
-        this.employeeCookTimer -= dt * speedMult;
-        const pct = Math.max(0, Math.min(100, Math.round((1 - this.employeeCookTimer / this.employeeCookDuration) * 100)));
-        this.employeeStove = { frying: true, itemShort: 'Roujiamo', progress: pct, timer: 1.0 };
-        if (this.employeeCookTimer <= 0) {
-          this.employeeCookTimer = this.employeeCookDuration;
-          const cook = this.employeeFryRoujiamoToDisplay();
-          if (cook.ok) {
-            this.employeeStove = { frying: true, itemShort: cook.label, progress: 100, timer: 1.2 };
-            this.employeeBubble = { text: `🍳 +1 ${cook.label}→Display`, timer: 2.0 };
-            callbacks.onEmployeeAssist?.(cook.label, true);
-          }
-        }
-      } else {
-        this.employeeStove.frying = false;
-        this.employeeStove.progress = 0;
-      }
-
-      // 3. Auto-clean griddle periodically when UMR-compliant
+      // Auto-clean griddle periodically when UMR-compliant
       if (umrRatio >= 0.95 && this.save.hygiene < 72) {
         this.employeeCleanTimer -= dt;
         if (this.employeeCleanTimer <= 0) {
@@ -1839,9 +1850,9 @@ export class GameState {
       }
     }
 
-    // Realistic Real-Time Customer Pacing (balanced so real-time WIB doesn't print money too fast!)
+    // Realistic Customer Pacing (ONLY spawns when storeOpen === true and not in closingQueueMode!)
     const activeCustomers = this.customers.filter((c) => !c.leaving);
-    if (!this.closingQueueMode && activeCustomers.length < 4) {
+    if (this.storeOpen && !this.closingQueueMode && activeCustomers.length < 4) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnCustomer();

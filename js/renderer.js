@@ -270,13 +270,17 @@ export class GameRenderer {
     const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: stoveBayH - flameBtnH - 3 };
     const glassBtn = { x: w - 84, y: streetH - 24, w: 78, h: 20 };
     const bagZone = { x: w * 0.14, y: eaveY + 10, w: w * 0.44, h: streetH - eaveY - 12, cx: w * 0.34, cy: streetH * 0.78 };
+    const tempPillW = 52;
+    const tempPillX = plateX + plateW - tempPillW - 2;
+    const storeToggleW = Math.min(Math.max(82, tempPillX - plateX - 6), 168);
+    const storeToggleBtn = { x: plateX + 2, y: plateY - 16.5, w: storeToggleW, h: 15 };
 
     this.layout = {
       w, h, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
       trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
       displayRack, displayBeefRack, displayChickenRack, displayLambRack, displayRacks,
       meatZone, meatZones, addBeefBtn, addChickenBtn, addLambBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
-      stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone
+      stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone, storeToggleBtn
     };
     return this.layout;
   }
@@ -875,19 +879,20 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== HIRED EMPLOYEE WITH SIDE FRYING STOVE & WOK ====================
+  // ==================== DEDICATED FRONT-COUNTER SERVER EMPLOYEE ====================
   _drawEmployeeAssistant(ctx, L, state) {
     const emp = state.save.employee;
     if (!emp || !emp.hired) return;
     const ex = L.w * 0.14;
     const ey = L.streetH - 2;
-    const isFrying = !!(state.employeeStove && state.employeeStove.frying);
-    const bob = Math.sin(this.time * (isFrying ? 7.5 : 3.1)) * (isFrying ? 1.8 : 1.2);
+    const isServing = !!(state.employeeBubble && state.employeeBubble.text.includes('Saji'));
+    const isCalling = !!(state.employeeBubble && state.employeeBubble.text.includes('habis'));
+    const bob = Math.sin(this.time * (isServing ? 7.5 : 3.0)) * (isServing ? 1.8 : 1.1);
 
     ctx.save();
     ctx.translate(ex, ey);
 
-    // 1. Employee Character (behind the side frying stove!)
+    // Employee Character standing alert at the front counter ready to hand exact ordered Roujiamo!
     ctx.save();
     ctx.translate(0, bob);
     ctx.fillStyle = '#1e3a5f';
@@ -904,56 +909,11 @@ export class GameRenderer {
     ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(0, -50, 3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
 
-    // Animated spatula arm stirring the side frying wok when frying!
-    const stir = isFrying ? Math.sin(this.time * 14) * 6 : 0;
+    // Animated serving arm reaching gently toward customer when handing an order!
+    const reach = isServing ? Math.sin(this.time * 14) * 5 + 8 : 0;
     ctx.strokeStyle = '#d5a179'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(12, -30); ctx.lineTo(18 + stir * 0.4, -18); ctx.stroke();
-    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(18 + stir * 0.4, -18); ctx.lineTo(24 + stir, -12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(12, -30); ctx.lineTo(18 + reach, -22 - (isServing ? 4 : 0)); ctx.stroke();
     ctx.restore();
-
-    // 2. Side Frying Stove & Wok right beside the employee!
-    const sx = 22, sy = -12;
-    // Stove body
-    ctx.fillStyle = '#27272a'; ctx.strokeStyle = '#71717a'; ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.roundRect(sx - 16, sy + 4, 32, 11, 3); ctx.fill(); ctx.stroke();
-
-    // Glowing blue/orange gas flame underneath wok when actively frying!
-    if (isFrying) {
-      const flick = Math.sin(this.time * 24) * 1.4;
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.92)';
-      ctx.beginPath(); ctx.ellipse(sx, sy + 4, 10 + flick, 4.2, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.95)';
-      ctx.beginPath(); ctx.ellipse(sx, sy + 5, 6.5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Cast-iron frying pan / wok filled with sizzling golden food!
-    ctx.fillStyle = '#18181b'; ctx.strokeStyle = '#52525b'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(sx, sy - 1, 15, 0.08 * Math.PI, 0.92 * Math.PI); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = isFrying ? '#f59e0b' : '#78350f';
-    ctx.beginPath(); ctx.ellipse(sx, sy - 1, 12.5, 4.2, 0, 0, Math.PI * 2); ctx.fill();
-
-    // Sizzling golden morsels & rising cooking steam when frying!
-    if (isFrying) {
-      for (let k = -1; k <= 1; k++) {
-        const hop = Math.abs(Math.sin(this.time * 12 + k * 2)) * 2.5;
-        ctx.fillStyle = k === 0 ? '#fde047' : '#d97706';
-        ctx.beginPath(); ctx.ellipse(sx + k * 5.2, sy - 2.5 - hop, 3.2, 2.0, 0, 0, Math.PI * 2); ctx.fill();
-      }
-      const stRise = (this.time * 22) % 18;
-      ctx.fillStyle = `rgba(255, 248, 232, ${0.42 * (1 - stRise / 18)})`;
-      ctx.beginPath();
-      ctx.arc(sx - 4, sy - 8 - stRise, 3.5 + stRise * 0.16, 0, Math.PI * 2);
-      ctx.arc(sx + 5, sy - 11 - ((stRise + 9) % 18), 3.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Realistic cooking progress bar above employee's side wok!
-      const prog = Math.max(0, Math.min(100, state.employeeStove.progress || 0));
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.beginPath(); ctx.roundRect(sx - 16, sy - 21, 32, 6, 3); ctx.fill();
-      ctx.fillStyle = '#fb923c';
-      ctx.beginPath(); ctx.roundRect(sx - 15, sy - 20, Math.max(2, (30 * prog) / 100), 4, 2); ctx.fill();
-    }
 
     // Name tag (clamped so it never clips off left edge)
     const empLabel = emp.name.slice(0, 9);
@@ -965,11 +925,11 @@ export class GameRenderer {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, empLabel, tagX + tagW / 2, -7, tagW - 6, 7.5, 6.2, 800);
 
-    // Action bubble when employee fries or serves — clamped cleanly right of lightSwitch & below roof eave!
+    // Action bubble when employee serves exact order or alerts boss that an ordered variant is empty!
     if (state.employeeBubble) {
       const bTxt = state.employeeBubble.text;
       ctx.font = '800 8px -apple-system, sans-serif';
-      const bw = Math.min(116, Math.max(70, ctx.measureText(bTxt).width + 14));
+      const bw = Math.min(124, Math.max(72, ctx.measureText(bTxt).width + 14));
       const bh = 17;
       const minAbsX = L.lightSwitch.x + L.lightSwitch.w + 4;
       const maxAbsX = L.w - bw - 8;
@@ -977,10 +937,10 @@ export class GameRenderer {
       const absBy = Math.max(L.eaveY + 5, ey - 84);
       const localBx = absBx - ex;
       const localBy = absBy - ey;
-      ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
-      ctx.strokeStyle = isFrying ? '#f97316' : '#16a34a'; ctx.lineWidth = 1.4;
+      ctx.fillStyle = isCalling ? 'rgba(254, 242, 242, 0.96)' : 'rgba(255, 251, 235, 0.96)';
+      ctx.strokeStyle = isCalling ? '#dc2626' : '#16a34a'; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.roundRect(localBx, localBy, bw, bh, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isFrying ? '#c2410c' : '#166534';
+      ctx.fillStyle = isCalling ? '#b91c1c' : '#166534';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       this._drawFitText(ctx, bTxt, localBx + bw / 2, localBy + bh / 2 + 0.5, bw - 8, 8, 6.4, 800);
     }
@@ -1295,20 +1255,26 @@ export class GameRenderer {
     ctx.strokeStyle = '#d4dde6'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(plate.x + 1.5, plate.y + 1.5, plate.w - 3, plate.h - 3, 10); ctx.stroke();
 
-    // Top bezel strip (dedicated 18px above plate): LEFT = Jam Usaha (Buka..Tutup Bebas), RIGHT = Temperature Pill!
+    // Top bezel strip (dedicated 18px above plate): LEFT = 1-tap Store Open/Close-to-Cook Pill, RIGHT = Temperature Pill!
     const tempPillW = 52, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 16.5;
+    const stb = L.storeToggleBtn || { x: plate.x + 2, y: tempPillY, w: Math.min(Math.max(82, tempPillX - plate.x - 6), 168), h: 15 };
+    const isClosedPrep = !state.storeOpen;
     const openTxt = state.closingQueueMode
       ? `⏳ Tutup stlh antrean`
-      : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Tutup Bebas`;
-    const hoursPillMaxW = Math.max(70, tempPillX - plate.x - 6);
-    const hoursPillW = Math.min(hoursPillMaxW, 152);
-    ctx.fillStyle = state.closingQueueMode ? 'rgba(154, 52, 18, 0.92)' : 'rgba(15, 36, 26, 0.90)';
-    ctx.strokeStyle = state.closingQueueMode ? '#fdba74' : 'rgba(105, 224, 131, 0.55)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.roundRect(plate.x + 2, tempPillY, hoursPillW, 15, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : '#bbf7d0';
+      : isClosedPrep
+        ? `🔒 TUTUP (Masak Stok) • Buka`
+        : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Tutup Masak`;
+    ctx.fillStyle = state.closingQueueMode
+      ? 'rgba(154, 52, 18, 0.92)'
+      : isClosedPrep ? 'rgba(146, 64, 14, 0.95)' : 'rgba(15, 36, 26, 0.92)';
+    ctx.strokeStyle = state.closingQueueMode
+      ? '#fdba74'
+      : isClosedPrep ? '#fde047' : 'rgba(105, 224, 131, 0.6)';
+    ctx.lineWidth = isClosedPrep ? 1.5 : 1.1;
+    ctx.beginPath(); ctx.roundRect(stb.x, stb.y, stb.w, stb.h, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : isClosedPrep ? '#fef08a' : '#bbf7d0';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, openTxt, plate.x + 2 + hoursPillW / 2, tempPillY + 7.7, hoursPillW - 10, 8.2, 6.2, 800);
+    this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 8, 8.0, 5.8, 800);
 
     const isHot = temp >= 72, isCold = temp < 48;
     ctx.fillStyle = isHot ? '#b91c1c' : isCold ? '#1e3a5f' : '#92400e';
