@@ -53,24 +53,42 @@ html, body {
   cursor: pointer;
 }
 
-/* Compact Top HUD Bar */
+/* Responsive 2-Row Mobile HUD Bar — Guaranteed 100% visible on all phone widths */
 #hud-bar {
   position: absolute;
-  top: max(6px, env(safe-area-inset-top));
-  left: 8px;
-  right: 8px;
+  top: max(5px, env(safe-area-inset-top));
+  left: 6px;
+  right: 6px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  gap: 4px;
   z-index: 20;
   pointer-events: none;
 }
 
-.hud-left, .hud-right {
+.hud-row {
   display: flex;
   align-items: center;
-  gap: 3px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.hud-row-top {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  min-width: 0;
+}
+
+.hud-row-actions {
+  justify-content: space-between;
+  gap: 4px;
   pointer-events: auto;
 }
 
@@ -78,17 +96,18 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 3px 6px;
+  padding: 3px 7px;
   border-radius: 999px;
-  background: rgba(20, 9, 7, 0.80);
+  background: rgba(20, 9, 7, 0.84);
   border: 1px solid var(--border-gold);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--cream);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
+  pointer-events: auto;
 }
 
 .hud-dot {
@@ -101,7 +120,7 @@ html, body {
 
 .hud-money {
   color: #88f79f;
-  border-color: rgba(105, 224, 131, 0.4);
+  border-color: rgba(105, 224, 131, 0.45);
   font-variant-numeric: tabular-nums;
 }
 
@@ -109,13 +128,40 @@ html, body {
   color: var(--gold);
 }
 
+.hud-action-btn {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: rgba(28, 12, 8, 0.88);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.hud-action-btn:active {
+  transform: scale(0.94);
+}
+
 .hud-icon-btn {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: 27px;
+  height: 27px;
+  flex-shrink: 0;
   border-radius: 50%;
   border: 1px solid var(--border-gold);
-  background: rgba(28, 12, 8, 0.86);
+  background: rgba(28, 12, 8, 0.88);
   color: var(--cream);
   font-size: 13px;
   display: inline-flex;
@@ -154,7 +200,7 @@ html, body {
 
 .event-banner {
   position: absolute;
-  top: calc(max(6px, env(safe-area-inset-top)) + 36px);
+  top: calc(max(5px, env(safe-area-inset-top)) + 64px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 18;

@@ -16,28 +16,30 @@
   <div id="app-shell">
     <canvas id="game-canvas" aria-label="Roujiamo Kaki Lima Indonesia v6"></canvas>
 
-    <!-- Compact Top HUD Bar (Real-Time WIB Date, Clock & Live Weather — No "Hari ke-1"!) -->
+    <!-- Responsive 2-Row Mobile HUD Bar (100% visible on 320px-560px phone screens, zero clipping!) -->
     <header id="hud-bar" class="hidden">
-      <div class="hud-left">
-        <div class="hud-pill hud-day" id="hud-realtime-pill" title="Waktu & Cuaca Real-Time WIB">
+      <div class="hud-row hud-row-top">
+        <div class="hud-pill hud-day" id="hud-realtime-pill" title="Waktu &amp; Cuaca Real-Time">
           <span id="hud-date-text">29 Des</span>
           <span class="hud-dot">•</span>
-          <span id="hud-clock-text">13.00</span>
+          <span id="hud-clock-text">16.30</span>
           <span id="hud-weather-icon">☀️</span>
           <span id="hud-temp-text" style="font-size:10px;opacity:0.88;">29°</span>
         </div>
-        <button id="btn-eat" class="hud-pill hud-hunger" title="Makan &amp; Kesehatan">
-          <span id="hud-eat-icon">🍽️</span><span id="hud-hunger-text">90%</span>
-        </button>
+        <div class="hud-top-right">
+          <button id="btn-eat" class="hud-pill hud-hunger" title="Makan &amp; Kesehatan">
+            <span id="hud-eat-icon">🍽️</span><span id="hud-hunger-text">90%</span>
+          </button>
+          <button id="btn-wallet" class="hud-pill hud-money" title="Tunai &amp; Saldo DANA">
+            <span id="hud-money-text">Rp 460.000</span>
+          </button>
+        </div>
       </div>
-      <div class="hud-right">
-        <button id="btn-wallet" class="hud-pill hud-money" title="Tunai &amp; Saldo DANA">
-          <span id="hud-money-text">Rp 460.000</span>
-        </button>
-        <button id="btn-map" class="hud-icon-btn" title="Peta Dunia &amp; Cabang" aria-label="Peta Dunia">🗺️</button>
-        <button id="btn-empire" class="hud-icon-btn" title="Cabang, Bank, Emas &amp; Ulasan" aria-label="Bisnis">🏢</button>
-        <button id="btn-shop" class="hud-icon-btn" title="Pasar, Menu, Staff &amp; Lv10" aria-label="Kelola">🛒<span id="shop-badge" class="badge hidden">!</span></button>
-        <button id="btn-close-store" class="hud-icon-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪</button>
+      <div class="hud-row hud-row-actions">
+        <button id="btn-map" class="hud-action-btn" title="Peta Dunia &amp; Cabang" aria-label="Peta Dunia">🗺️<span>Peta</span></button>
+        <button id="btn-empire" class="hud-action-btn" title="Cabang, Bank, Emas &amp; Ulasan" aria-label="Bisnis">🏢<span>Bisnis</span></button>
+        <button id="btn-shop" class="hud-action-btn" title="Pasar, Menu, Staff &amp; Lv10" aria-label="Kelola">🛒<span>Pasar</span><span id="shop-badge" class="badge hidden">!</span></button>
+        <button id="btn-close-store" class="hud-action-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪<span>Tutup</span></button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>

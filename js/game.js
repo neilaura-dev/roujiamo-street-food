@@ -257,7 +257,8 @@ function updateHud() {
   hudEatIcon.textContent = state.save.isSick ? '🤒' : '🍽️';
   hudHungerText.textContent = `${hPct}%`;
   btnEat.classList.toggle('low', hPct < 28 || state.save.isSick);
-  hudMoneyText.textContent = formatRp(state.getTotalMoney());
+  const totMoney = state.getTotalMoney();
+  hudMoneyText.textContent = totMoney >= 10000000 ? formatRpShort(totMoney) : formatRp(totMoney);
   shopBadge.classList.toggle('hidden', !state.hasLowStock());
 
   const ev = state.rt.events.primary;
