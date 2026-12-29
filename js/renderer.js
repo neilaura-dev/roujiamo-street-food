@@ -1515,6 +1515,13 @@ export class GameRenderer {
     ctx.beginPath(); ctx.roundRect(z.x + 3, z.y + 3, z.w - 6, 14, 4.5); ctx.fill();
     ctx.fillStyle = '#ffe0a3'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, `Roti (${state.save.stock.buns})`, z.cx, z.y + 10.2, z.w - 10, 8.4, 6.5, 800);
+    if (state.grill.bakeProgress > 0.02 && count < state.grill.maxBuns) {
+      const bw = z.w - 10;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.beginPath(); ctx.roundRect(z.x + 5, z.y + 18, bw, 3.5, 2); ctx.fill();
+      ctx.fillStyle = state.griddle.flameLevel === 3 ? '#fb923c' : '#fde047';
+      ctx.beginPath(); ctx.roundRect(z.x + 5, z.y + 18, Math.max(2, bw * state.grill.bakeProgress), 3.5, 2); ctx.fill();
+    }
     ctx.restore();
   }
 

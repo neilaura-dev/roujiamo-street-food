@@ -1551,17 +1551,26 @@ export class GameState {
       this.batch.cookProgress = Math.min(100, this.batch.cookProgress + heatRate * sizePenalty * burnerBoost * dt);
     }
 
-    // REALISTIC FLATBREAD TOASTING TIME (~10-14s per toasted crispy bun!)
+    // FLATBREAD TOASTING TIME — 2x faster & scales directly with Flame Level (bigger flame = much faster buns!)
     if (this.grill.readyBuns < this.grill.maxBuns && this.save.stock.buns > this.grill.readyBuns) {
-      const heatFactor = this.griddle.temp >= 95 ? 1.15 : (this.griddle.temp >= 65 ? 0.85 : (this.griddle.temp >= 45 ? 0.35 : 0.08));
-      const bakeDuration = Math.max(8.5, 13.5 - (burnerLvl - 1) * 0.5);
-      this.grill.bakeTimer += dt * heatFactor;
+      const fl = this.save.lpgPercent > 0 ? this.griddle.flameLevel : 0;
+      let flameSpeed = 0.04;
+      if (fl === 3) flameSpeed = this.griddle.temp >= 115 ? 2.10 : 1.75;      // Api Besar (~3.2s/roti di Lv1!)
+      else if (fl === 2) flameSpeed = this.griddle.temp >= 88 ? 1.28 : 1.05;  // Api Sedang (~5.3s/roti di Lv1 — 2x lebih cepat!)
+      else if (fl === 1) flameSpeed = this.griddle.temp >= 62 ? 0.78 : 0.62;  // Api Kecil (~8.7s/roti di Lv1)
+      else flameSpeed = this.griddle.temp >= 65 ? 0.30 : (this.griddle.temp >= 45 ? 0.12 : 0.02); // Api Mati (sisa panas saja)
+
+      const bakeDuration = Math.max(4.0, 6.8 - (burnerLvl - 1) * 0.28);
+      this.grill.bakeTimer += dt * flameSpeed;
+      this.grill.bakeProgress = Math.min(1, this.grill.bakeTimer / bakeDuration);
       if (this.grill.bakeTimer >= bakeDuration) {
         this.grill.bakeTimer = 0;
+        this.grill.bakeProgress = 0;
         this.grill.readyBuns++;
       }
     } else {
       this.grill.bakeTimer = 0;
+      this.grill.bakeProgress = 0;
     }
 
     // Hygiene warning if plate gets greasy/dirty
