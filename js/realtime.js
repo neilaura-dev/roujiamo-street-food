@@ -2,6 +2,7 @@
 // Real Astronomy Sun Elevation, and Open-Meteo Live Weather Engine (with offline seasonal fallback).
 
 const HARI_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const HARI_FULL_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 // Default coordinates (Jakarta WIB) — dynamically overridden by World Map in v7!
@@ -17,14 +18,16 @@ export const DEFAULT_GEO = {
   umr2026: 5730000
 };
 
-export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO, gameMinutes = null) {
+export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO, gameMinutes = null, gameDow = null) {
   const tzOffsetMs = (geo.tzOffsetHours ?? 7) * 3600 * 1000;
   // Real-world date components used ONLY in background for real-world seasonal events (never shown as calendar date!)
   const shifted = new Date(nowDate.getTime() + tzOffsetMs);
   const year = shifted.getUTCFullYear();
   const month = shifted.getUTCMonth() + 1; // 1..12
   const day = shifted.getUTCDate(); // 1..31
-  const dow = shifted.getUTCDay(); // 0=Sun..6=Sat
+  const dow = (typeof gameDow === 'number' && Number.isFinite(gameDow))
+    ? (((Math.floor(gameDow) % 7) + 7) % 7)
+    : shifted.getUTCDay(); // 0=Minggu, 1=Senin..6=Sabtu
 
   // In-game clock runs at 1 in-game minute = 1 real second when gameMinutes is supplied!
   let hour, minute, second, hourFloat;
@@ -49,7 +52,9 @@ export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO, gameMin
     : `UTC${tzOff >= 0 ? '+' : ''}${tzOff}`;
 
   const clockText = `${String(hour).padStart(2, '0')}.${String(minute).padStart(2, '0')}`;
-  const dateShort = `${HARI_ID[dow]}, ${day} ${BULAN_ID[month - 1]} ${year}`;
+  const dayShort = HARI_ID[dow];
+  const dayName = HARI_FULL_ID[dow];
+  const dateShort = `${dayShort}, ${day} ${BULAN_ID[month - 1]} ${year}`;
   const dateCompact = `${day} ${BULAN_ID[month - 1]}`;
 
   // Real-world calendar & Hijri event detection in background (works seamlessly without displaying any date!)
@@ -58,7 +63,7 @@ export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO, gameMin
   const sun = computeSunState(geo.lat ?? -6.1754, geo.lon ?? 106.8272, month, day, hourFloat, geo.tzOffsetHours ?? 7);
 
   return {
-    year, month, day, dow, hour, minute, second, hourFloat,
+    year, month, day, dow, dayShort, dayName, hour, minute, second, hourFloat,
     dateKey, tzLabel, clockText, dateShort, dateCompact,
     hijri, events, sun
   };
@@ -204,10 +209,13 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
     list.push({ id: 'jumat_berkah', icon: '🤲', title: 'Jumat Berkah', desc: 'Bagikan porsi sedekah untuk dongkrak rating & keberkahan!' });
   }
 
-  // 5. Malam Minggu (Sabtu sore-malam)
+  // 5. Malam Minggu (Sabtu sore-malam) & Hari Minggu (Libur Akhir Pekan)
   if (dow === 6 && hourFloat >= 17.0) {
     crowdMult *= 1.32;
     list.push({ id: 'malam_minggu', icon: '🌃', title: 'Malam Minggu', desc: 'Anak muda & keluarga ramai keluar malam!' });
+  } else if (dow === 0) {
+    crowdMult *= 1.22;
+    list.push({ id: 'hari_minggu', icon: '☀️', title: 'Libur Hari Minggu', desc: 'Keluarga & wisatawan santai ramai jajan!' });
   }
 
   // 6. Tanggal Muda / Gajian (25..31 atau 1..3)

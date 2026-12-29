@@ -55,8 +55,9 @@ export function createInitialSave() {
     createdAtMs: now,
     lastActiveMs: now,
     lastDateKey: rt.dateKey,
-    // Fast 1-min-per-real-sec continuous 24h game clock (starts at current local time, NO calendar date shown!)
+    // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown!)
     gameMinutes: rt.hour * 60 + rt.minute,
+    gameDow: rt.dow, // 0=Minggu, 1=Senin, 2=Selasa, 3=Rabu, 4=Kamis, 5=Jumat, 6=Sabtu
     cycleDay: 1,
     cash: 320000,
     dana: 140000,
@@ -184,7 +185,7 @@ export class GameState {
     this.load();
 
     this.mode = 'title'; // title | prep | playing | paused | eod
-    this.rt = getRealTimeInfo(new Date(), this.save.geo, this.save.gameMinutes);
+    this.rt = getRealTimeInfo(new Date(), this.save.geo, this.save.gameMinutes, this.save.gameDow);
     this.rtTimer = 0;
     this.shiftOpenClock = this.rt.clockText;
     this.shiftCloseClock = null;
@@ -437,6 +438,9 @@ export class GameState {
         if (typeof this.save.gameMinutes !== 'number' || !Number.isFinite(this.save.gameMinutes)) {
           this.save.gameMinutes = base.gameMinutes;
         }
+        if (typeof this.save.gameDow !== 'number' || !Number.isFinite(this.save.gameDow)) {
+          this.save.gameDow = base.gameDow;
+        }
         if (typeof this.save.cycleDay !== 'number' || !Number.isFinite(this.save.cycleDay)) {
           this.save.cycleDay = 1;
         }
@@ -478,7 +482,7 @@ export class GameState {
   }
 
   refreshRealTime(nowDate = new Date()) {
-    this.rt = getRealTimeInfo(nowDate, this.save.geo, this.save.gameMinutes);
+    this.rt = getRealTimeInfo(nowDate, this.save.geo, this.save.gameMinutes, this.save.gameDow);
     return this.rt;
   }
 
@@ -1595,10 +1599,12 @@ export class GameState {
       let crossedMidnight = false;
       if (this.save.gameMinutes >= 1440) {
         this.save.gameMinutes -= 1440;
+        this.save.gameDow = (((this.save.gameDow ?? 1) + 1) % 7);
         this.save.cycleDay = (this.save.cycleDay || 1) + 1;
+        this.refreshRealTime();
         this._settleMidnightCycle();
         crossedMidnight = true;
-        callbacks.onToast?.('🌙 Lewat tengah malam — harga pasar & tagihan diperbarui!');
+        callbacks.onToast?.(`🌅 Masuk hari ${this.rt.dayName}! Harga pasar & misi diperbarui!`);
       }
       const curMinInt = Math.floor(this.save.gameMinutes);
       this.rtTimer += dt;

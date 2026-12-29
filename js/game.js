@@ -46,6 +46,7 @@ const hudBar = document.getElementById('hud-bar');
 const appShell = document.getElementById('app-shell');
 const safeBottomProbe = document.getElementById('safe-bottom-probe');
 const hudRealtimePill = document.getElementById('hud-realtime-pill');
+const hudDayText = document.getElementById('hud-day-text');
 const hudClockText = document.getElementById('hud-clock-text');
 const hudWeatherIcon = document.getElementById('hud-weather-icon');
 const hudTempText = document.getElementById('hud-temp-text');
@@ -264,8 +265,8 @@ function syncStartOverlay() {
   const ev = state.rt.events.primary;
   const evLine = ev ? `<br/><strong style="color:#fde047;">${ev.icon} ${ev.title}</strong>` : '';
   startRtInfo.innerHTML = `
-    <strong>🕐 ${state.rt.clockText} ${state.rt.tzLabel}</strong> • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${evLine}<br/>
-    Waktu berjalan <strong>1 menit/detik</strong> dengan cuaca dinamis &amp; <strong>Event Dunia Nyata</strong> aktif otomatis!
+    <strong>📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${evLine}<br/>
+    Waktu berjalan <strong>1 menit/detik</strong> (Senin–Minggu) dengan cuaca dinamis &amp; <strong>Event Dunia Nyata</strong> aktif otomatis!
   `;
   // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
   if (state.hasSavedProgress) {
@@ -290,6 +291,7 @@ function showToast(msg, durationMs = 2600) {
 }
 
 function updateHud() {
+  if (hudDayText) hudDayText.textContent = state.rt.dayShort || 'Sen';
   const clk = state.getClockText();
   if (clk !== lastHudClock) {
     hudClockText.textContent = clk;
@@ -869,10 +871,10 @@ function openPrepPhase(resetAll = false) {
 function renderPrepModal() {
   state.refreshRealTime();
   const cityLabel = state.save.geo.district || state.save.geo.city || 'Jakarta';
-  prepDateTitle.textContent = `🌅 Persiapan Lapak • ${cityLabel}`;
+  prepDateTitle.textContent = `🌅 ${state.rt.dayName} • ${cityLabel}`;
   prepCashSpan.textContent = formatRp(state.save.cash);
   prepDanaSpan.textContent = formatRp(state.save.dana);
-  prepRtClock.textContent = `${state.rt.clockText} ${state.rt.tzLabel}`;
+  prepRtClock.textContent = `${state.rt.dayShort} ${state.rt.clockText} ${state.rt.tzLabel}`;
   prepRtWeather.textContent = `${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C`;
   if (prepCityLabel) prepCityLabel.textContent = cityLabel.slice(0, 14);
   btnOpenHourTxt.textContent = state.rt.clockText;
@@ -2102,7 +2104,7 @@ function showEndOfDayModal() {
 
   const openStr = state.shiftOpenClock || state.getClockText();
   const closeStr = state.shiftCloseClock || state.getClockText();
-  document.getElementById('eod-subtitle').textContent = `JAM USAHA: ${openStr} – ${closeStr} ${state.rt.tzLabel}`;
+  document.getElementById('eod-subtitle').textContent = `JAM USAHA (${state.rt.dayName}): ${openStr} – ${closeStr} ${state.rt.tzLabel}`;
   document.getElementById('eod-date-title').textContent = `Rekap Lapak • ${state.save.geo.district || state.save.geo.city || 'Jakarta'}`;
   document.getElementById('eod-served').textContent = `${s.served} orang`;
   document.getElementById('eod-ojol').textContent = s.ojolServed;
@@ -2131,7 +2133,7 @@ function openEventModal() {
   eventModal.classList.remove('hidden');
   const ev = state.rt.events;
   const loc = state.save.geo.district || state.save.geo.city || 'Jakarta';
-  eventModalSub.textContent = `🕐 ${state.rt.clockText} ${state.rt.tzLabel} • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C (${loc})`;
+  eventModalSub.textContent = `📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel} • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C (${loc})`;
   eventModalContent.innerHTML = '';
 
   const infoCard = document.createElement('div');
@@ -2291,7 +2293,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=21').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=22').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
