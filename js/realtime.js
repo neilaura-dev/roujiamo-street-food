@@ -17,18 +17,29 @@ export const DEFAULT_GEO = {
   umr2026: 5730000
 };
 
-export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO) {
+export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO, gameMinutes = null) {
   const tzOffsetMs = (geo.tzOffsetHours ?? 7) * 3600 * 1000;
-  // Compute wall-clock components in target timezone (default WIB UTC+7)
+  // Real-world date components used ONLY in background for real-world seasonal events (never shown as calendar date!)
   const shifted = new Date(nowDate.getTime() + tzOffsetMs);
   const year = shifted.getUTCFullYear();
   const month = shifted.getUTCMonth() + 1; // 1..12
   const day = shifted.getUTCDate(); // 1..31
   const dow = shifted.getUTCDay(); // 0=Sun..6=Sat
-  const hour = shifted.getUTCHours();
-  const minute = shifted.getUTCMinutes();
-  const second = shifted.getUTCSeconds();
-  const hourFloat = hour + minute / 60 + second / 3600;
+
+  // In-game clock runs at 1 in-game minute = 1 real second when gameMinutes is supplied!
+  let hour, minute, second, hourFloat;
+  if (typeof gameMinutes === 'number' && Number.isFinite(gameMinutes)) {
+    const normMin = ((gameMinutes % 1440) + 1440) % 1440;
+    hour = Math.floor(normMin / 60);
+    minute = Math.floor(normMin % 60);
+    second = Math.floor((normMin - Math.floor(normMin)) * 60);
+    hourFloat = normMin / 60;
+  } else {
+    hour = shifted.getUTCHours();
+    minute = shifted.getUTCMinutes();
+    second = shifted.getUTCSeconds();
+    hourFloat = hour + minute / 60 + second / 3600;
+  }
 
   const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const isIndo = !geo.countryCode || geo.countryCode.toLowerCase() === 'id';
@@ -41,7 +52,7 @@ export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO) {
   const dateShort = `${HARI_ID[dow]}, ${day} ${BULAN_ID[month - 1]} ${year}`;
   const dateCompact = `${day} ${BULAN_ID[month - 1]}`;
 
-  // Hijri calendar detection (automatic Ramadhan & Idul Fitri!)
+  // Real-world calendar & Hijri event detection in background (works seamlessly without displaying any date!)
   const hijri = detectHijriDate(nowDate);
   const events = detectActiveEvents({ year, month, day, dow, hourFloat, hijri });
   const sun = computeSunState(geo.lat ?? -6.1754, geo.lon ?? 106.8272, month, day, hourFloat, geo.tzOffsetHours ?? 7);
@@ -84,13 +95,13 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
   let isSahur = false;
   let isThrPeriod = false;
 
-  // 1. EVENT AKHIR TAHUN & TAHUN BARU (29 Des – 2 Jan, termasuk Tahun Baru 2027!)
+  // 1. EVENT AKHIR TAHUN & TAHUN BARU (Aktif di momen dunia nyata tanpa tampilkan tanggal!)
   if ((month === 12 && day >= 29) || (month === 1 && day <= 2)) {
     const nextYear = month === 12 ? year + 1 : year;
     festiveLights = true;
     if (month === 12 && day === 31) {
       const isCountdownPeak = hourFloat >= 17.5 || hourFloat < 2.0;
-      fireworksActive = hourFloat >= 18.5;
+      fireworksActive = hourFloat >= 18.5 || hourFloat < 2.0;
       crowdMult *= isCountdownPeak ? 2.45 : 1.65;
       displayBonusMult *= 1.9;
       marketPriceMult *= 1.18;
@@ -98,29 +109,29 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
         id: 'nye_peak',
         icon: '🎆',
         title: `Malam Tahun Baru ${nextYear}!`,
-        desc: 'Kembang api & puncak keramaian! Sosis/Cumi Bakar & Roujiamo laris 2.5x!'
+        desc: 'Kembang api & puncak keramaian! Roujiamo & Rak Display laris 2.5x!'
       });
     } else if (month === 1 && day === 1) {
-      fireworksActive = hourFloat < 2.5 || (hourFloat >= 19.0 && hourFloat <= 22.5);
+      fireworksActive = hourFloat < 2.5 || (hourFloat >= 19.0 && hourFloat <= 23.0);
       crowdMult *= 1.80;
       displayBonusMult *= 1.45;
       marketPriceMult *= 1.12;
       list.push({
         id: 'new_year_day',
         icon: '🎉',
-        title: `Selamat Tahun Baru ${nextYear}!`,
-        desc: 'Libur tahun baru — keluarga & rombongan ramai jajan!'
+        title: `Spesial Tahun Baru ${nextYear}!`,
+        desc: 'Suasana libur tahun baru — keluarga & rombongan ramai jajan!'
       });
     } else {
-      fireworksActive = hourFloat >= 19.5 && hourFloat <= 22.5;
+      fireworksActive = hourFloat >= 19.0 && hourFloat <= 23.0;
       crowdMult *= 1.42;
       displayBonusMult *= 1.30;
       marketPriceMult *= 1.08;
       list.push({
         id: 'year_end_eve',
         icon: '🎇',
-        title: `Menjelang Tahun Baru ${nextYear}`,
-        desc: 'Suasana liburan akhir tahun — bakar-bakaran & Roujiamo makin ramai!'
+        title: `Event Akhir Tahun ${nextYear}`,
+        desc: 'Suasana liburan akhir tahun — kembang api malam & Roujiamo makin ramai!'
       });
     }
   }
@@ -260,6 +271,78 @@ export function getDailyMarketMultiplier(dateKey, itemId, eventPriceMult = 1.0) 
   // Range 0.86 to 1.24 + seasonal event multiplier
   const raw = (0.86 + u * 0.38) * eventPriceMult;
   return Number(Math.max(0.80, Math.min(1.55, raw)).toFixed(2));
+}
+
+// Dynamic weather generator driven by city latitude/climate, real season, and in-game hour (transitions naturally!)
+export function generateDynamicWeather(geo = DEFAULT_GEO, realMonth = 12, hourFloat = 14, prevCondition = null) {
+  const lat = geo?.lat ?? -6.1754;
+  const absLat = Math.abs(lat);
+  const isNorthern = lat >= 0;
+  const isWinter = isNorthern ? (realMonth === 12 || realMonth <= 2) : (realMonth >= 6 && realMonth <= 8);
+  const isTropical = absLat < 22;
+  const cc = (geo?.countryCode || 'id').toLowerCase();
+  const isArid = ['sa', 'ae', 'qa', 'kw', 'om', 'eg', 'jo', 'iq', 'ma', 'dz', 'ly'].includes(cc);
+
+  // Diurnal temperature follows the fast 24h in-game clock!
+  const diurnal = Math.sin(((hourFloat - 9) / 24) * Math.PI * 2);
+  let baseTemp = 29;
+  if (isArid) baseTemp = (isWinter ? 24 : 36) + diurnal * 6.5;
+  else if (isTropical) baseTemp = 27.5 + diurnal * 4.2;
+  else baseTemp = (isWinter ? (absLat > 42 ? -1 : 7) : (absLat > 42 ? 21 : 27)) + diurnal * 5.0;
+
+  const rainySeason = isTropical && (realMonth >= 10 || realMonth <= 3);
+  const rainBias = isArid ? 0.06 : rainySeason ? 0.36 : isWinter ? 0.32 : 0.22;
+
+  // Natural Markov transitions so weather evolves smoothly (Clear -> Cloudy -> Rain/Storm -> Cloudy -> Clear)
+  const r = Math.random();
+  let condition = 'clear';
+  if (!prevCondition) {
+    if (r < rainBias * 0.45) condition = 'rain';
+    else if (r < rainBias + 0.24) condition = 'cloudy';
+    else condition = 'clear';
+  } else if (prevCondition === 'clear') {
+    condition = r < 0.48 ? 'clear' : r < 0.86 ? 'cloudy' : 'rain';
+  } else if (prevCondition === 'cloudy') {
+    if (r < rainBias * 0.85) condition = 'rain';
+    else if (r < rainBias * 1.1) condition = 'storm';
+    else if (r < 0.72) condition = 'clear';
+    else condition = 'cloudy';
+  } else if (prevCondition === 'rain') {
+    condition = r < 0.22 ? 'storm' : r < 0.50 ? 'rain' : r < 0.84 ? 'cloudy' : 'clear';
+  } else if (prevCondition === 'storm') {
+    condition = r < 0.52 ? 'rain' : r < 0.88 ? 'cloudy' : 'clear';
+  } else if (prevCondition === 'snow') {
+    condition = r < 0.42 ? 'snow' : r < 0.82 ? 'cloudy' : 'clear';
+  }
+
+  // Convert rain/storm into snow in cold winter regions!
+  if ((condition === 'rain' || condition === 'storm') && !isTropical && baseTemp <= 2.5) {
+    condition = 'snow';
+  }
+
+  // Slight cooling during rain/storm/cloudy
+  let tempC = baseTemp;
+  if (condition === 'storm') tempC -= 3.5;
+  else if (condition === 'rain') tempC -= 2.2;
+  else if (condition === 'cloudy') tempC -= 1.0;
+
+  const isNight = hourFloat < 5.5 || hourFloat >= 18.5;
+  const meta = {
+    clear: { label: isNight ? 'Cerah Malam' : 'Cerah', icon: isNight ? '🌙' : '☀️' },
+    cloudy: { label: 'Berawan', icon: isNight ? '☁️' : '⛅' },
+    rain: { label: 'Hujan', icon: '🌧️' },
+    storm: { label: 'Hujan Deras', icon: '⛈️' },
+    snow: { label: 'Salju', icon: '❄️' }
+  }[condition] || { label: 'Cerah', icon: '☀️' };
+
+  return {
+    condition,
+    label: meta.label,
+    icon: meta.icon,
+    tempC: Math.round(tempC),
+    isLive: false,
+    fetchedAt: Date.now()
+  };
 }
 
 // Seasonal offline weather fallback based on lat/lon & current month

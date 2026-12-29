@@ -37,8 +37,7 @@ import {
   DEFAULT_GEO,
   getRealTimeInfo,
   getDailyMarketMultiplier,
-  getOfflineSeasonalWeather,
-  fetchLiveWeather
+  generateDynamicWeather
 } from './realtime.js';
 import { haversineKm } from './world_map.js';
 
@@ -52,6 +51,9 @@ export function createInitialSave() {
     createdAtMs: now,
     lastActiveMs: now,
     lastDateKey: rt.dateKey,
+    // Fast 1-min-per-real-sec continuous 24h game clock (starts at current local time, NO calendar date shown!)
+    gameMinutes: rt.hour * 60 + rt.minute,
+    cycleDay: 1,
     cash: 320000,
     dana: 140000,
     rating: 4.7,
@@ -165,13 +167,13 @@ export class GameState {
     this.load();
 
     this.mode = 'title'; // title | prep | playing | paused | eod
-    this.rt = getRealTimeInfo(new Date(), this.save.geo);
+    this.rt = getRealTimeInfo(new Date(), this.save.geo, this.save.gameMinutes);
     this.rtTimer = 0;
 
-    // Live weather (starts with offline seasonal fallback, immediately upgraded via Open-Meteo!)
-    this.liveWeather = getOfflineSeasonalWeather(this.save.geo.lat, this.rt.month, this.rt.hourFloat);
+    // Dynamic weather engine (cycles naturally every 2-3.5 in-game hours / real minutes by city climate!)
+    this.liveWeather = generateDynamicWeather(this.save.geo, this.rt.month, this.rt.hourFloat, null);
     this.weather = this.liveWeather.condition; // clear | cloudy | rain | storm | snow
-    this.weatherFetchCooldown = 0;
+    this.weatherTimer = 110 + Math.random() * 90; // in-game minutes (= real seconds) until next weather shift!
 
     this.closingQueueMode = false;
     this.rainWarnCooldown = 0;
@@ -356,6 +358,12 @@ export class GameState {
           ownedHousehold: Array.isArray(parsed.ownedHousehold) ? parsed.ownedHousehold : [],
           ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki']
         };
+        if (typeof this.save.gameMinutes !== 'number' || !Number.isFinite(this.save.gameMinutes)) {
+          this.save.gameMinutes = base.gameMinutes;
+        }
+        if (typeof this.save.cycleDay !== 'number' || !Number.isFinite(this.save.cycleDay)) {
+          this.save.cycleDay = 1;
+        }
         this.hasSavedProgress = true;
         if (migratedFromOld) this.persist();
       }
@@ -384,20 +392,30 @@ export class GameState {
   }
 
   refreshRealTime(nowDate = new Date()) {
-    this.rt = getRealTimeInfo(nowDate, this.save.geo);
+    this.rt = getRealTimeInfo(nowDate, this.save.geo, this.save.gameMinutes);
     return this.rt;
   }
 
   async syncLiveWeather(force = false) {
-    if (!force && this.weatherFetchCooldown > 0) return this.liveWeather;
-    this.weatherFetchCooldown = 900; // Refresh every 15 minutes
-    const live = await fetchLiveWeather(this.save.geo.lat, this.save.geo.lon);
-    if (live) {
-      this.liveWeather = live;
-      this.weather = live.condition;
-    } else {
-      this.liveWeather = getOfflineSeasonalWeather(this.save.geo.lat, this.rt.month, this.rt.hourFloat);
+    // Dynamic climate-based weather transitions (called on city relocation / init / weather timer!)
+    if (force || !this.liveWeather) {
+      this.liveWeather = generateDynamicWeather(this.save.geo, this.rt.month, this.rt.hourFloat, null);
       this.weather = this.liveWeather.condition;
+      this.weatherTimer = 110 + Math.random() * 90;
+    }
+    return this.liveWeather;
+  }
+
+  advanceDynamicWeather(callbacks = {}) {
+    const prev = this.weather;
+    this.liveWeather = generateDynamicWeather(this.save.geo, this.rt.month, this.rt.hourFloat, prev);
+    this.weather = this.liveWeather.condition;
+    this.weatherTimer = 110 + Math.random() * 100;
+    if (this.mode === 'playing' && prev !== this.weather) {
+      if (this.weather === 'storm') callbacks.onToast?.('⛈️ Hujan deras turun! Segera geser kaca etalase');
+      else if (this.weather === 'rain') callbacks.onToast?.('🌧️ Mulai turun hujan! Jaga kaca etalase');
+      else if (this.weather === 'snow') callbacks.onToast?.('❄️ Salju mulai turun di kota ini!');
+      else if (prev === 'rain' || prev === 'storm' || prev === 'snow') callbacks.onToast?.(`${this.liveWeather.icon} Cuaca mereda menjadi ${this.liveWeather.label}`);
     }
     return this.liveWeather;
   }
@@ -472,21 +490,23 @@ export class GameState {
     return Math.round(this.getStockMax(item) * ratio);
   }
 
-  // Dynamic daily market price (fluctuates per real date + event multiplier + RX-King + Pasar Induk wholesale!)
+  // Dynamic market price (fluctuates each 24h cycle + event multiplier + RX-King + Pasar Induk wholesale!)
   getStockMarketInfo(item) {
-    const mult = getDailyMarketMultiplier(this.rt.dateKey, item.id, this.rt.events.marketPriceMult);
+    const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+    const mult = getDailyMarketMultiplier(cycleKey, item.id, this.rt.events.marketPriceMult);
     const vehDisc = this.getActiveVehicleObj().marketDiscount || 0;
-    const wholesaleDisc = this.save.wholesalePassDate === this.rt.dateKey ? 0.16 : 0;
+    const wholesaleDisc = this.save.wholesalePassDate === cycleKey ? 0.16 : 0;
     const totalDisc = Math.min(0.36, vehDisc + wholesaleDisc);
     const finalCost = Math.round((item.packCost * mult * (1 - totalDisc)) / 500) * 500;
     const trend = mult >= 1.10 ? 'up' : mult <= 0.93 ? 'down' : 'flat';
     return { cost: Math.max(5000, finalCost), mult, trend, isWholesale: wholesaleDisc > 0 };
   }
 
-  // Visit Pasar Induk using RX-King fuel or transport fare to unlock wholesale discount for today!
+  // Visit Pasar Induk using RX-King fuel or transport fare to unlock wholesale discount for current cycle!
   visitPasarInduk() {
-    if (this.save.wholesalePassDate === this.rt.dateKey) {
-      return { ok: false, reason: 'Diskon Grosir Pasar Induk sudah aktif hari ini!' };
+    const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+    if (this.save.wholesalePassDate === cycleKey) {
+      return { ok: false, reason: 'Diskon Grosir Pasar Induk sudah aktif!' };
     }
     if (this.hasMotor()) {
       const fuelNeed = 18;
@@ -498,7 +518,7 @@ export class GameState {
       if (!this.spendMoney(fare, false, 'Ongkos ke Pasar Induk')) return { ok: false, reason: 'Uang tidak cukup (Rp 28.000)' };
       this.save.dailyStats.transportLapakCost += fare;
     }
-    this.save.wholesalePassDate = this.rt.dateKey;
+    this.save.wholesalePassDate = cycleKey;
     this.persist();
     return { ok: true };
   }
@@ -631,7 +651,7 @@ export class GameState {
         this.save.lapakContract.daysLeft = Math.max(0, this.save.lapakContract.daysLeft - daysPassed);
       }
 
-      // Reset daily stats for the new real calendar date
+      // Reset daily stats for the new cycle
       this.save.dailyStats = this._emptyDailyStats();
       this.save.dailyStats.homeRentCost = dailyRent;
       this.save.dailyStats.livingCost = dailyLiving;
@@ -639,6 +659,53 @@ export class GameState {
       this.save.lastDateKey = curKey;
       this.persist();
     }
+  }
+
+  // Called when the 1-min/sec 24h clock crosses 00:00 midnight during live gameplay!
+  _settleMidnightCycle() {
+    const spoiledItems = [];
+    for (const item of STOCK_ITEMS) {
+      if (!item.perishable) continue;
+      const qty = this.save.stock[item.id] || 0;
+      const safeCap = this.getSafeColdCapacity(item);
+      if (qty > safeCap) {
+        const excess = qty - safeCap;
+        const lost = Math.max(1, Math.round(excess * 0.25));
+        this.save.stock[item.id] = Math.max(safeCap, qty - lost);
+        spoiledItems.push(`${item.name} -${lost}`);
+      }
+    }
+    if (spoiledItems.length > 0) {
+      this.spoilageNotice = `Bahan melebihi kulkas basi: ${spoiledItems.slice(0, 3).join(', ')}`;
+    }
+
+    const home = this.getHomeObj();
+    const loc = this.getActiveLocationObj();
+    const cycleBills = home.dailyRent + 18000 + (loc.retribusi || 5000);
+    if (cycleBills > 0 && this.getTotalMoney() > 0) {
+      const paid = Math.min(this.getTotalMoney(), cycleBills);
+      this.spendMoney(paid, false, 'Sewa, Retribusi & Hidup Siklus');
+    }
+    if (this.save.employee.hired) {
+      const dailyWage = Math.round(this.save.employee.monthlySalary / 30);
+      this.save.employee.unpaidSalary += dailyWage;
+      this.save.employee.daysWorked += 1;
+    }
+    if ((this.save.finance.depositBalance || 0) > 0) {
+      this.save.finance.depositBalance += Math.round(this.save.finance.depositBalance * 0.0025);
+    }
+    if ((this.save.finance.loanDebt || 0) > 0) {
+      const autoInst = Math.min(this.save.finance.loanDebt, Math.round(this.save.finance.loanDebt * 0.03));
+      if (autoInst > 0 && this.getTotalMoney() >= autoInst) {
+        this.spendMoney(autoInst, true, 'Cicilan KUR Bank');
+        this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
+      }
+    }
+    this.save.homeKwh = Math.max(0, Number((this.save.homeKwh - 1.8).toFixed(1)));
+    if (this.save.lapakContract.daysLeft > 0) {
+      this.save.lapakContract.daysLeft = Math.max(0, this.save.lapakContract.daysLeft - 1);
+    }
+    this.persist();
   }
 
   // ==================== REAL-TIME OFFLINE EMPLOYEE SALES SIMULATION ====================
@@ -1320,18 +1387,44 @@ export class GameState {
       }
     }
 
-    // Keep real-time WIB clock & calendar synced every 1 second!
-    this.rtTimer += dt;
-    if (this.rtTimer >= 1.0) {
-      this.rtTimer = 0;
-      const prevDate = this.rt.dateKey;
-      this.refreshRealTime();
-      if (this.rt.dateKey !== prevDate) {
-        this.checkCalendarDayRollover();
-        callbacks.onToast?.(`📅 Ganti tanggal: ${this.rt.dateShort}!`);
+    // Fast 1-in-game-minute per 1-real-second clock + dynamic weather transitions!
+    if (this.mode === 'playing') {
+      const prevDark = this.rt.sun.isDark;
+      const prevMinInt = Math.floor(this.save.gameMinutes ?? (17 * 60));
+      this.save.gameMinutes = (this.save.gameMinutes ?? (17 * 60)) + dt;
+      let crossedMidnight = false;
+      if (this.save.gameMinutes >= 1440) {
+        this.save.gameMinutes -= 1440;
+        this.save.cycleDay = (this.save.cycleDay || 1) + 1;
+        this._settleMidnightCycle();
+        crossedMidnight = true;
+        callbacks.onToast?.('🌙 Lewat tengah malam — harga pasar & tagihan diperbarui!');
       }
-      if (this.weatherFetchCooldown > 0) this.weatherFetchCooldown -= 1;
-      else this.syncLiveWeather(false);
+      const curMinInt = Math.floor(this.save.gameMinutes);
+      this.rtTimer += dt;
+      if (crossedMidnight || curMinInt !== prevMinInt || this.rtTimer >= 0.5) {
+        this.rtTimer = 0;
+        this.refreshRealTime();
+        // Smoothly update day/night clear icon & diurnal temp without forcing abrupt weather change
+        if (this.weather === 'clear') {
+          const isNight = this.rt.hourFloat < 5.5 || this.rt.hourFloat >= 18.5;
+          this.liveWeather.icon = isNight ? '🌙' : '☀️';
+          this.liveWeather.label = isNight ? 'Cerah Malam' : 'Cerah';
+        }
+        if (!prevDark && this.rt.sun.isDark && !this.cartLightOn) {
+          callbacks.onToast?.('🌇 Mulai gelap! Nyalakan sakelar lampu 💡 di kiri atas');
+        }
+      }
+      this.weatherTimer -= dt;
+      if (this.weatherTimer <= 0) {
+        this.advanceDynamicWeather(callbacks);
+      }
+    } else {
+      this.rtTimer += dt;
+      if (this.rtTimer >= 1.5) {
+        this.rtTimer = 0;
+        this.refreshRealTime();
+      }
     }
 
     this.glass.pos += (this.glass.target - this.glass.pos) * Math.min(1, dt * 8.5);

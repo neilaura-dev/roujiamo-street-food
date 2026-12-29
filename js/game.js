@@ -38,8 +38,9 @@ const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 
 const hudBar = document.getElementById('hud-bar');
-const hudDateText = document.getElementById('hud-date-text');
+const hudRealtimePill = document.getElementById('hud-realtime-pill');
 const hudClockText = document.getElementById('hud-clock-text');
+const hudTzText = document.getElementById('hud-tz-text');
 const hudWeatherIcon = document.getElementById('hud-weather-icon');
 const hudTempText = document.getElementById('hud-temp-text');
 const hudEatIcon = document.getElementById('hud-eat-icon');
@@ -48,6 +49,10 @@ const hudMoneyText = document.getElementById('hud-money-text');
 const shopBadge = document.getElementById('shop-badge');
 const eventBanner = document.getElementById('event-banner');
 const eventToast = document.getElementById('event-toast');
+const eventModal = document.getElementById('event-modal');
+const eventModalSub = document.getElementById('event-modal-sub');
+const eventModalContent = document.getElementById('event-modal-content');
+const btnCloseEvent = document.getElementById('btn-close-event');
 
 const btnEat = document.getElementById('btn-eat');
 const btnWallet = document.getElementById('btn-wallet');
@@ -230,8 +235,8 @@ function syncStartOverlay() {
   const ev = state.rt.events.primary;
   const evLine = ev ? `<br/><strong style="color:#fde047;">${ev.icon} ${ev.title}</strong>` : '';
   startRtInfo.innerHTML = `
-    <strong>${state.rt.dateShort} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> (${state.liveWeather.icon} ${state.liveWeather.tempC}°C)${evLine}<br/>
-    Pajang <strong>Roujiamo siap saji</strong> di rak hangat, rekrut <strong>Karyawan UMR 2026</strong> yang goreng di kompor sebelah &amp; cepat layani pembeli!
+    <strong>🕐 ${state.rt.clockText} ${state.rt.tzLabel}</strong> • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${evLine}<br/>
+    Waktu berjalan <strong>1 menit/detik</strong> dengan cuaca dinamis &amp; <strong>Event Dunia Nyata</strong> aktif otomatis!
   `;
   // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
   if (state.hasSavedProgress) {
@@ -256,12 +261,12 @@ function showToast(msg, durationMs = 2600) {
 }
 
 function updateHud() {
-  hudDateText.textContent = state.rt.dateCompact;
   const clk = state.getClockText();
   if (clk !== lastHudClock) {
     hudClockText.textContent = clk;
     lastHudClock = clk;
   }
+  if (hudTzText) hudTzText.textContent = state.rt.tzLabel;
   hudWeatherIcon.textContent = state.liveWeather.icon;
   hudTempText.textContent = `${state.liveWeather.tempC}°`;
 
@@ -275,7 +280,7 @@ function updateHud() {
 
   const ev = state.rt.events.primary;
   if (ev && state.mode === 'playing') {
-    eventBanner.textContent = `${ev.icon} ${ev.title}`;
+    eventBanner.textContent = `${ev.icon} ${ev.title} ▸`;
     eventBanner.classList.remove('hidden');
   } else {
     eventBanner.classList.add('hidden');
@@ -766,17 +771,19 @@ function openPrepPhase(resetAll = false) {
 
 function renderPrepModal() {
   state.refreshRealTime();
-  prepDateTitle.textContent = `🌅 ${state.rt.dateShort}`;
+  const cityLabel = state.save.geo.district || state.save.geo.city || 'Jakarta';
+  prepDateTitle.textContent = `🌅 Persiapan Lapak • ${cityLabel}`;
   prepCashSpan.textContent = formatRp(state.save.cash);
   prepDanaSpan.textContent = formatRp(state.save.dana);
   prepRtClock.textContent = `${state.rt.clockText} ${state.rt.tzLabel}`;
   prepRtWeather.textContent = `${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C`;
-  if (prepCityLabel) prepCityLabel.textContent = (state.save.geo.district || state.save.geo.city || 'Jakarta').slice(0, 14);
+  if (prepCityLabel) prepCityLabel.textContent = cityLabel.slice(0, 14);
   btnOpenHourTxt.textContent = state.rt.clockText;
 
   const ev = state.rt.events.primary;
   if (ev) {
     prepEventStrip.textContent = `${ev.icon} ${ev.title} — ${ev.desc}`;
+    prepEventStrip.style.cursor = 'pointer';
     prepEventStrip.classList.remove('hidden');
   } else {
     prepEventStrip.classList.add('hidden');
@@ -835,7 +842,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     info.className = 'shop-item';
     info.style.borderColor = 'rgba(105,224,131,0.4)';
     const rxText = (state.getActiveVehicleObj().marketDiscount || 0) > 0 ? ' • 🏍️ Diskon Pasar Induk -16%!' : '';
-    info.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">📊 Harga Pasar ${state.rt.dateCompact}${rxText}</div><div class="shop-item-desc">Bahan segar di atas batas Kulkas/Freezer Lv.${state.save.upgrades.kulkas_freezer} bisa basi saat ganti tanggal!</div></div>`;
+    info.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">📊 Harga Pasar Saat Ini${rxText}</div><div class="shop-item-desc">Harga pasar berubah setiap lewat tengah malam • Bahan segar di atas batas Kulkas Lv.${state.save.upgrades.kulkas_freezer} bisa basi!</div></div>`;
     container.appendChild(info);
 
     STOCK_ITEMS.forEach((item) => {
@@ -1712,7 +1719,7 @@ function showEndOfDayModal() {
   const avgStar = s.ratingCount > 0 ? (s.ratingSum / s.ratingCount).toFixed(1) : state.save.rating.toFixed(1);
 
   document.getElementById('eod-subtitle').textContent = `TUTUP TOKO • ${state.getClockText()} ${state.rt.tzLabel}`;
-  document.getElementById('eod-date-title').textContent = state.rt.dateShort;
+  document.getElementById('eod-date-title').textContent = `Rekap Lapak • ${state.save.geo.district || state.save.geo.city || 'Jakarta'}`;
   document.getElementById('eod-served').textContent = `${s.served} orang`;
   document.getElementById('eod-ojol').textContent = s.ojolServed;
   document.getElementById('eod-portions').textContent = `${s.portionsSold}p`;
@@ -1731,6 +1738,71 @@ function showEndOfDayModal() {
   document.getElementById('eod-dana-bal').textContent = formatRp(state.save.dana);
   eodModal.classList.remove('hidden');
 }
+
+// Active Real-World Event Info Modal (tapping HUD event banner, clock/weather pill, or prep event strip!)
+let eventReturnMode = 'playing';
+function openEventModal() {
+  eventReturnMode = state.mode === 'prep' ? 'prep' : 'playing';
+  if (state.mode === 'playing') state.mode = 'paused';
+  eventModal.classList.remove('hidden');
+  const ev = state.rt.events;
+  const loc = state.save.geo.district || state.save.geo.city || 'Jakarta';
+  eventModalSub.textContent = `🕐 ${state.rt.clockText} ${state.rt.tzLabel} • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C (${loc})`;
+  eventModalContent.innerHTML = '';
+
+  const infoCard = document.createElement('div');
+  infoCard.className = 'shop-item';
+  infoCard.style.borderColor = 'rgba(253, 224, 71, 0.45)';
+  infoCard.innerHTML = `
+    <div class="shop-item-info">
+      <div class="shop-item-title">⚡ Jam 1 Menit/Detik &amp; Cuaca Dinamis</div>
+      <div class="shop-item-desc">Waktu game berjalan 1 menit tiap detik (tanpa tanggal) dengan cuaca berganti dinamis, sementara <strong>Event Dunia Nyata</strong> aktif otomatis di balik layar!</div>
+    </div>
+  `;
+  eventModalContent.appendChild(infoCard);
+
+  if (ev.list && ev.list.length > 0) {
+    ev.list.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.style.borderColor = 'rgba(105, 224, 131, 0.5)';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${item.icon} ${item.title} <span class="green-text">• AKTIF</span></div>
+          <div class="shop-item-desc">${item.desc}</div>
+        </div>
+      `;
+      eventModalContent.appendChild(card);
+    });
+    const bonusCard = document.createElement('div');
+    bonusCard.className = 'shop-item';
+    bonusCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">📊 Efek Bonus Event Saat Ini</div>
+        <div class="shop-item-desc">Keramaian: <strong class="gold-text">${ev.crowdMult.toFixed(2)}x</strong> • Ojol: <strong class="dana-text">${ev.ojolMult.toFixed(2)}x</strong> • Kembang Api: <strong>${ev.fireworksActive ? '🎆 Menyala' : 'Malam Hari'}</strong></div>
+      </div>
+    `;
+    eventModalContent.appendChild(bonusCard);
+  } else {
+    const emptyCard = document.createElement('div');
+    emptyCard.className = 'shop-item';
+    emptyCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">✨ Hari Normal — Siap Event Berikutnya</div>
+        <div class="shop-item-desc">Event dunia nyata seperti <strong>Tahun Baru</strong>, <strong>Ramadhan (War Takjil/Sahur)</strong>, <strong>Idul Fitri</strong>, <strong>HUT RI 17 Agustus</strong>, <strong>Jumat Berkah</strong>, &amp; <strong>Malam Minggu</strong> akan aktif otomatis tanpa perlu ubah tanggal!</div>
+      </div>
+    `;
+    eventModalContent.appendChild(emptyCard);
+  }
+}
+function closeEventModal() {
+  eventModal.classList.add('hidden');
+  if (eventReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+}
+if (eventBanner) eventBanner.addEventListener('click', openEventModal);
+if (hudRealtimePill) hudRealtimePill.addEventListener('click', openEventModal);
+if (prepEventStrip) prepEventStrip.addEventListener('click', openEventModal);
+if (btnCloseEvent) btnCloseEvent.addEventListener('click', closeEventModal);
 
 btnNextDay.addEventListener('click', () => openPrepPhase(false));
 btnHelp.addEventListener('click', () => { if (state.mode === 'playing') state.mode = 'paused'; helpModal.classList.remove('hidden'); });
@@ -1830,7 +1902,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=14').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=15').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

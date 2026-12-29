@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body>
   <div id="app-shell">
@@ -19,13 +19,14 @@
     <!-- Responsive 2-Row Mobile HUD Bar (100% visible on 320px-560px phone screens, zero clipping!) -->
     <header id="hud-bar" class="hidden">
       <div class="hud-row hud-row-top">
-        <div class="hud-pill hud-day" id="hud-realtime-pill" title="Waktu &amp; Cuaca Real-Time">
-          <span id="hud-date-text">29 Des</span>
+        <button id="hud-realtime-pill" class="hud-pill hud-day" title="Jam Game (1 menit/detik) &amp; Cuaca Dinamis">
+          <span>🕐</span>
+          <span id="hud-clock-text">17.00</span>
+          <span id="hud-tz-text" style="font-size:9.5px;opacity:0.82;">WIB</span>
           <span class="hud-dot">•</span>
-          <span id="hud-clock-text">16.30</span>
           <span id="hud-weather-icon">☀️</span>
-          <span id="hud-temp-text" style="font-size:10px;opacity:0.88;">29°</span>
-        </div>
+          <span id="hud-temp-text" style="font-size:10px;opacity:0.9;">29°</span>
+        </button>
         <div class="hud-top-right">
           <button id="btn-eat" class="hud-pill hud-hunger" title="Makan &amp; Kesehatan">
             <span id="hud-eat-icon">🍽️</span><span id="hud-hunger-text">90%</span>
@@ -43,8 +44,8 @@
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>
-      <!-- Active Real-Time Event Banner Pill integrated in HUD flow so canvas clears it precisely -->
-      <div id="event-banner" class="event-banner hidden"></div>
+      <!-- Active Real-Time Event Banner Pill (clickable to view real-world event bonuses!) -->
+      <button id="event-banner" class="event-banner hidden" type="button" title="Lihat detail Event Dunia Nyata aktif"></button>
     </header>
 
     <div id="event-toast" class="event-toast hidden"></div>
@@ -296,6 +297,20 @@
       </div>
     </section>
 
+    <!-- Active Real-World Event Info Modal (No calendar date shown!) -->
+    <section id="event-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>🎉 Event Dunia Nyata Aktif</h2>
+            <p class="modal-sub" id="event-modal-sub">Event aktif otomatis mengikuti momen dunia nyata</p>
+          </div>
+          <button id="btn-close-event" class="btn-close" aria-label="Tutup">✕</button>
+        </div>
+        <div id="event-modal-content" class="shop-content"></div>
+      </div>
+    </section>
+
     <!-- Guide Modal -->
     <section id="help-modal" class="overlay hidden">
       <div class="modal-sheet help-sheet">
@@ -305,10 +320,10 @@
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>Jam, Cuaca &amp; Peta Dunia Real-Time:</strong> Ketuk <strong>🗺️</strong> untuk pindah ke <strong>38 Provinsi Indonesia &amp; 426 Wilayah Seluruh Dunia</strong> — view depan bangunan/gunung/pohon, cuaca, salju/hujan, &amp; UMR 2026 berubah nyata!</li>
-            <li><strong>Rak Display Roujiamo Hangat:</strong> Bikin &amp; bungkus Roujiamo lalu ketuk <strong>Rak Display</strong> di atas plat panas agar langsung siap diserahkan ke pembeli tanpa nunggu lama!</li>
-            <li><strong>Karyawan Gercep &amp; Kompor Sebelah:</strong> Rekrut 1 karyawan di <strong>👷 Staff</strong> (patokan UMR 2026) — dia langsung <strong>menggoreng &amp; mengisi Rak Display</strong> di kompor sebelah, cepat melayani pembeli tiap ~0,7 detik, &amp; tetap jualan saat kamu logout!</li>
-            <li><strong>Endgame Tanpa Batas (🏢 Bisnis):</strong> Buka <strong>Multi-Cabang Indonesia hingga Go International</strong>, ambil <strong>KUR Bank</strong>, tabung <strong>Emas Antam &amp; Deposito</strong>, kirim uang ke kampung, beli <strong>Pick-Up &amp; Ruko SHM</strong>, hadapi <strong>Tahun Baru 2027, Ramadhan/THR, Vlogger, PLN &amp; Satpol PP</strong>!</li>
+            <li><strong>Jam 1 Menit/Detik &amp; Cuaca Dinamis:</strong> Waktu berjalan mulus 1 menit tiap detik (24 jam penuh dalam 24 menit!) tanpa tanggal, dengan cuaca dinamis (cerah, hujan, badai, salju) sesuai kota di <strong>🗺️ Peta Dunia</strong> — sementara <strong>Event Dunia Nyata</strong> (Tahun Baru, Ramadhan, Lebaran, HUT RI, Jumat Berkah) tetap aktif otomatis!</li>
+            <li><strong>Rak Display Roujiamo Hangat:</strong> Masak daging &amp; panggang roti di plat seng panas (durasi asli!), lalu bungkus &amp; ketuk <strong>Rak Display</strong> biar pembeli langsung dilayani cepat!</li>
+            <li><strong>Karyawan Gercep &amp; Kompor Sebelah:</strong> Rekrut 1 karyawan di <strong>👷 Staff</strong> (patokan UMR 2026) — dia menggoreng Roujiamo ke Rak Display di kompor sebelah, cepat melayani pembeli tiap ~0,7 detik, &amp; tetap jualan saat kamu logout!</li>
+            <li><strong>Endgame Tanpa Batas (🏢 Bisnis):</strong> Buka <strong>Multi-Cabang Indonesia hingga Go International</strong>, ambil <strong>KUR Bank</strong>, tabung <strong>Emas Antam &amp; Deposito</strong>, kirim uang ke kampung, beli <strong>Pick-Up &amp; Ruko SHM</strong>, hadapi <strong>Vlogger, PLN &amp; Satpol PP</strong>!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>
@@ -319,6 +334,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=14"></script>
+  <script type="module" src="./js/game.js?v=15"></script>
 </body>
 </html>
