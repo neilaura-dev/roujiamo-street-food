@@ -623,7 +623,7 @@ export class ParticleSystem {
     ctx.restore();
   }
 
-  drawPopups(ctx) {
+  drawPopups(ctx, canvasW = 390) {
     if (!this.popups.length) return;
     ctx.save();
     ctx.textAlign = 'center';
@@ -632,16 +632,19 @@ export class ParticleSystem {
       const t = f.life / f.maxLife;
       const alpha = t < 0.72 ? 1 : Math.max(0, 1 - (t - 0.72) / 0.28);
       const scale = t < 0.14 ? 0.75 + (t / 0.14) * 0.3 : 1.0;
+      const maxW = Math.max(120, canvasW - 20);
+      ctx.font = `900 ${f.size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      const halfW = Math.min(maxW, ctx.measureText(f.text).width) * 0.5;
+      const safeX = Math.max(halfW + 10, Math.min(canvasW - halfW - 10, f.x));
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.translate(f.x, f.y);
+      ctx.translate(safeX, f.y);
       ctx.scale(scale, scale);
-      ctx.font = `900 ${f.size}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(20, 7, 4, 0.88)';
-      ctx.strokeText(f.text, 0, 0);
+      ctx.strokeText(f.text, 0, 0, maxW);
       ctx.fillStyle = f.color;
-      ctx.fillText(f.text, 0, 0);
+      ctx.fillText(f.text, 0, 0, maxW);
       ctx.restore();
     }
     ctx.restore();

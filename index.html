@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=13" />
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
 <body>
   <div id="app-shell">
@@ -43,10 +43,10 @@
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>
+      <!-- Active Real-Time Event Banner Pill integrated in HUD flow so canvas clears it precisely -->
+      <div id="event-banner" class="event-banner hidden"></div>
     </header>
 
-    <!-- Active Real-Time Event Banner Pill (New Year 2027, Ramadhan, etc.) -->
-    <div id="event-banner" class="event-banner hidden"></div>
     <div id="event-toast" class="event-toast hidden"></div>
 
     <!-- Start Overlay (Save-protected: existing players continue seamlessly!) -->
@@ -319,6 +319,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=13"></script>
+  <script type="module" src="./js/game.js?v=14"></script>
 </body>
 </html>

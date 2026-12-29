@@ -19,6 +19,13 @@ export class GameRenderer {
   constructor() {
     this.layout = null;
     this.time = 0;
+    this.safeTop = 64;
+  }
+
+  setSafeTop(px) {
+    if (Number.isFinite(px) && px >= 40) {
+      this.safeTop = Math.min(132, Math.round(px));
+    }
   }
 
   // Helper to draw sprite cleanly preserving aspect ratio ("contain")
@@ -30,21 +37,36 @@ export class GameRenderer {
     ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
   }
 
+  // Universal auto-fitting canvas text helper so NO text EVER overflows or clips its container!
+  _drawFitText(ctx, text, x, y, maxW, baseSize, minSize = 6.4, weight = 800) {
+    const str = String(text ?? '');
+    let sz = baseSize;
+    ctx.font = `${weight} ${sz}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    const measured = ctx.measureText(str).width;
+    if (maxW > 4 && measured > maxW) {
+      sz = Math.max(minSize, (baseSize * maxW) / measured);
+      ctx.font = `${weight} ${sz.toFixed(2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+    }
+    ctx.fillText(str, x, y, maxW > 4 ? maxW : undefined);
+  }
+
   computeLayout(w, h) {
-    const pad = Math.max(6, Math.round(w * 0.018));
-    const sideRailW = Math.max(28, Math.round(w * 0.095));
+    const pad = Math.max(5, Math.round(w * 0.015));
+    const sideRailW = Math.max(26, Math.round(w * 0.088));
     const streetTop = 0;
-    const streetH = Math.round(h * 0.335);
-    const eaveY = Math.round(h * 0.105);
+    const safeTop = Math.max(58, Math.min(132, Math.round(this.safeTop || 64)));
+    // Roof eave sits strictly below the active HTML HUD + event banner so nothing is ever hidden behind it!
+    const eaveY = Math.max(Math.round(h * 0.125), safeTop + 16);
+    const streetH = Math.max(Math.round(h * 0.34), eaveY + 112);
 
     const counterTop = streetH;
-    const trayZoneH = Math.round(h * 0.168);
+    const trayZoneH = Math.max(92, Math.min(138, Math.round(h * 0.158)));
 
     const workTop = counterTop + trayZoneH;
-    const workH = h - workTop;
+    const workH = Math.max(220, h - workTop);
 
-    const trayMarginL = sideRailW + 6;
-    const trayMarginR = pad + 4;
+    const trayMarginL = sideRailW + 5;
+    const trayMarginR = pad + 3;
     const trayGapX = Math.max(3, Math.round(w * 0.01));
     const trayGapY = Math.max(4, Math.round(trayZoneH * 0.055));
     const trayW = (w - trayMarginL - trayMarginR - trayGapX * 4) / 5;
@@ -64,43 +86,48 @@ export class GameRenderer {
 
     const qrisStand = {
       x: pad,
-      y: counterTop + 10,
-      w: sideRailW - 2,
-      h: Math.round(trayZoneH * 0.78),
-      cx: pad + (sideRailW - 2) / 2,
-      cy: counterTop + 10 + Math.round(trayZoneH * 0.39)
+      y: counterTop + 8,
+      w: Math.max(20, sideRailW - 3),
+      h: Math.round(trayZoneH * 0.80),
+      cx: pad + Math.max(20, sideRailW - 3) / 2,
+      cy: counterTop + 8 + Math.round(trayZoneH * 0.40)
     };
 
-    const lightSwitch = { x: 5, y: eaveY + 14, w: 30, h: 44 };
+    const lightSwitch = { x: 5, y: eaveY + 8, w: 28, h: 40 };
 
-    const shelfW = Math.max(32, Math.round(w * 0.092));
+    const shelfW = Math.max(28, Math.round(w * 0.082));
+    const plateTopPad = 17; // Clean dedicated header strip for Temperature Pill (no overlap!)
+    const bottomPad = 6;
+    const stoveGap = 4;
+    const stoveBayH = Math.max(50, Math.min(64, Math.round(workH * 0.175)));
+
     const plateX = pad + shelfW + 4;
-    const plateY = workTop + 12;
+    const plateY = workTop + plateTopPad;
     const plateW = w - (pad + shelfW + 4) * 2;
-    const plateH = Math.round((workH - 74) * 0.81);
+    const plateH = Math.max(150, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
 
     const oilBottles = {
       x: pad,
-      y: plateY + 14,
+      y: plateY + 8,
       w: shelfW,
       h: Math.round(plateH * 0.36),
       cx: pad + shelfW / 2,
-      cy: plateY + 14 + Math.round(plateH * 0.18)
+      cy: plateY + 8 + Math.round(plateH * 0.18)
     };
 
     const walletBtn = {
       x: pad,
       y: oilBottles.y + oilBottles.h + 6,
       w: shelfW,
-      h: Math.round(plateH * 0.28)
+      h: Math.round(plateH * 0.27)
     };
 
     const cleanBtn = {
       x: pad,
       y: walletBtn.y + walletBtn.h + 6,
       w: shelfW,
-      h: Math.round(plateH * 0.24)
+      h: Math.max(28, plateY + plateH - (walletBtn.y + walletBtn.h + 6) - 2)
     };
 
     const rightShelfX = plateX + plateW + 4;
@@ -112,7 +139,7 @@ export class GameRenderer {
     };
 
     // TOP WARM DISPLAY RACK FOR READY-TO-SERVE PACKED ROUJIAMO (Pajang Roujiamo yang kita jual sendiri!)
-    const dispH = Math.max(30, Math.min(44, Math.round(plateH * 0.165)));
+    const dispH = Math.max(30, Math.min(42, Math.round(plateH * 0.145)));
     const displayRack = {
       x: plateX + 5,
       y: plateY + 5,
@@ -122,23 +149,23 @@ export class GameRenderer {
       cy: plateY + 5 + dispH / 2
     };
 
-    const mainTop = plateY + dispH + 8;
-    const mainH = plateY + plateH - mainTop - 3;
+    const mainTop = plateY + dispH + 9;
+    const mainH = plateY + plateH - mainTop - 4;
 
-    const meatZoneW = Math.round(plateW * 0.56);
-    const meatZoneH = Math.round(mainH * 0.48);
+    const meatZoneW = Math.round(plateW * 0.54);
+    const meatZoneH = Math.round(mainH * 0.47);
     const meatZone = {
       x: plateX + 5,
-      y: mainTop + 1,
+      y: mainTop,
       w: meatZoneW,
       h: meatZoneH,
       cx: plateX + 5 + meatZoneW / 2,
-      cy: mainTop + 1 + meatZoneH * 0.5
+      cy: mainTop + meatZoneH * 0.54
     };
 
     // 3 compact tactile buttons under chopping area: "+Sapi", "+Ayam", "Buang"
-    const btnRowY = meatZone.y + meatZone.h + 3;
-    const btnH = Math.max(18, Math.min(22, Math.round(mainH * 0.11)));
+    const btnRowY = meatZone.y + meatZone.h + 4;
+    const btnH = Math.max(20, Math.min(24, Math.round(mainH * 0.11)));
     const bGap = 3;
     const beefW = Math.round(meatZoneW * 0.36);
     const chickW = Math.round(meatZoneW * 0.36);
@@ -147,15 +174,15 @@ export class GameRenderer {
     const addChickenBtn = { x: meatZone.x + beefW + bGap, y: btnRowY, w: chickW, h: btnH };
     const trashBtn = { x: addChickenBtn.x + chickW + bGap, y: btnRowY, w: trashW, h: btnH };
 
-    const bunSpotW = Math.round(plateW * 0.44);
-    const bunSpotY = btnRowY + btnH + 2;
-    const bunSpotH = Math.max(28, plateY + plateH - bunSpotY - 2);
+    const bunSpotW = meatZoneW;
+    const bunSpotY = btnRowY + btnH + 4;
+    const bunSpotH = Math.max(30, plateY + plateH - bunSpotY - 4);
     const bunSpot = {
-      x: plateX + Math.round(plateW * 0.14),
+      x: meatZone.x,
       y: bunSpotY,
       w: bunSpotW,
       h: bunSpotH,
-      cx: plateX + Math.round(plateW * 0.14) + bunSpotW / 2,
+      cx: meatZone.x + bunSpotW / 2,
       cy: bunSpotY + bunSpotH * 0.5
     };
 
@@ -163,16 +190,16 @@ export class GameRenderer {
     const rightColW = plateX + plateW - rightColX - 5;
     const bunWarmZone = {
       x: rightColX,
-      y: mainTop + 1,
+      y: mainTop,
       w: rightColW,
-      h: Math.round(mainH * 0.38),
+      h: Math.round(mainH * 0.37),
       cx: rightColX + rightColW / 2,
-      cy: mainTop + 1 + Math.round(mainH * 0.38) / 2
+      cy: mainTop + Math.round(mainH * 0.37) / 2
     };
 
     // 3 Real Add-in Trays: Telur, Cumi, Tahu!
-    const extraY = bunWarmZone.y + bunWarmZone.h + 3;
-    const extraH = Math.round(mainH * 0.25);
+    const extraY = bunWarmZone.y + bunWarmZone.h + 4;
+    const extraH = Math.round(mainH * 0.27);
     const extraSlotW = (rightColW - 4) / 3;
     const extraSlots = EXTRA_ADDINS.map((ex, idx) => ({
       ...ex,
@@ -184,8 +211,8 @@ export class GameRenderer {
       cy: extraY + extraH / 2
     }));
 
-    const wrapperY = extraY + extraH + 3;
-    const wrapperH = Math.max(36, plateY + plateH - wrapperY - 3);
+    const wrapperY = extraY + extraH + 4;
+    const wrapperH = Math.max(32, plateY + plateH - wrapperY - 4);
     const wrapper = {
       x: rightColX,
       y: wrapperY,
@@ -195,35 +222,35 @@ export class GameRenderer {
       cy: wrapperY + wrapperH / 2
     };
 
-    const stoveBayY = plateY + plateH + 3;
-    const stoveBayH = Math.max(54, Math.min(68, workTop + workH - stoveBayY - 10));
+    const stoveBayY = plateY + plateH + stoveGap;
 
     const lpgTank = {
-      x: pad + 2,
-      y: stoveBayY + 1,
-      w: Math.round((w - pad * 2) * 0.29),
-      h: stoveBayH - 3,
-      cx: pad + 2 + Math.round((w - pad * 2) * 0.145),
+      x: pad + 1,
+      y: stoveBayY,
+      w: Math.round((w - pad * 2) * 0.30),
+      h: stoveBayH,
+      cx: pad + 1 + Math.round((w - pad * 2) * 0.15),
       cy: stoveBayY + stoveBayH / 2
     };
 
     const flameBarX = lpgTank.x + lpgTank.w + 6;
-    const flameBarW = w - pad - flameBarX - 2;
+    const flameBarW = w - pad - flameBarX - 1;
     const flameBtnW = (flameBarW - 9) / 4;
+    const flameBtnH = Math.max(20, Math.min(23, Math.round(stoveBayH * 0.40)));
     const flameBtns = FLAME_LEVELS.map((fl, idx) => ({
       ...fl,
       x: flameBarX + idx * (flameBtnW + 3),
-      y: stoveBayY + stoveBayH - 24,
+      y: stoveBayY + stoveBayH - flameBtnH,
       w: flameBtnW,
-      h: 22
+      h: flameBtnH
     }));
 
-    const burnerFlameZone = { x: flameBarX, y: stoveBayY + 1, w: flameBarW, h: stoveBayH - 27 };
-    const glassBtn = { x: w - 90, y: streetH - 26, w: 82, h: 22 };
+    const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: stoveBayH - flameBtnH - 3 };
+    const glassBtn = { x: w - 84, y: streetH - 24, w: 78, h: 20 };
     const bagZone = { x: w * 0.14, y: eaveY + 10, w: w * 0.44, h: streetH - eaveY - 12, cx: w * 0.34, cy: streetH * 0.78 };
 
     this.layout = {
-      w, h, pad, sideRailW, streetTop, streetH, eaveY, counterTop, trayZoneH, workTop, workH,
+      w, h, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
       trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
       displayRack, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
       stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone
@@ -261,7 +288,7 @@ export class GameRenderer {
     hands.draw(ctx, L);
 
     this._drawCinematicLightingOverlay(ctx, L, state);
-    particles.drawPopups(ctx);
+    particles.drawPopups(ctx, L.w);
     ctx.restore();
   }
 
@@ -475,19 +502,19 @@ export class GameRenderer {
     const sub = geo.countryCode === 'id' ? (geo.province || 'Indonesia') : (geo.country || '');
     ctx.save();
     ctx.font = '800 8px -apple-system, sans-serif';
-    const textW = Math.min(132, Math.max(66, ctx.measureText(label).width + 16));
-    const sx = w - textW - 14;
-    const sy = eaveY + 14;
+    const textW = Math.min(126, Math.max(66, ctx.measureText(label).width + 14));
+    // Always leave 38px on right for pillar, exhaust fan & hanging bags (ZERO overlap!)
+    const sx = Math.max(40, w - textW - 38);
+    const sy = eaveY + 5;
     ctx.fillStyle = biome.signBg;
     ctx.strokeStyle = biome.signBorder;
     ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.roundRect(sx, sy, textW, 22, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(sx, sy, textW, 20, 4); ctx.fill(); ctx.stroke();
     ctx.fillStyle = biome.signText;
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText(label.slice(0, 18), sx + textW / 2, sy + 2.5);
-    ctx.font = '700 6.8px -apple-system, sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.fillText(sub.slice(0, 20), sx + textW / 2, sy + 12.2);
+    this._drawFitText(ctx, label.slice(0, 18), sx + textW / 2, sy + 2, textW - 8, 8, 6.2, 800);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    this._drawFitText(ctx, sub.slice(0, 20), sx + textW / 2, sy + 11, textW - 8, 6.8, 5.8, 700);
     ctx.restore();
   }
 
@@ -552,16 +579,16 @@ export class GameRenderer {
     ctx.fillRect(0, eaveY - 4, 10, streetH - eaveY + 4);
     ctx.fillRect(w - 10, eaveY - 4, 10, streetH - eaveY + 4);
 
-    // Hanging plastic bags on right pillar
+    // Hanging plastic bags on right pillar (positioned cleanly below exhaust fan if Lv.3+)
     const bagStockRatio = Math.min(1, (state.save.stock.wrappers || 0) / 25);
     if (bagStockRatio > 0.04) {
-      const bx = w - 21, by = eaveY + 16;
+      const bx = w - 21, by = lampLvl >= 3 ? eaveY + 26 : eaveY + 10;
       ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.moveTo(w - 8, by); ctx.lineTo(bx + 4, by + 3); ctx.stroke();
       ctx.fillStyle = 'rgba(235, 58, 50, 0.72)';
-      ctx.beginPath(); ctx.roundRect(bx - 4, by + 6, 15, 28 * Math.max(0.45, bagStockRatio), 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx - 4, by + 5, 14, 24 * Math.max(0.45, bagStockRatio), 4); ctx.fill();
       ctx.fillStyle = 'rgba(235, 246, 255, 0.55)';
-      ctx.beginPath(); ctx.roundRect(bx - 1, by + 11, 13, 24 * Math.max(0.45, bagStockRatio), 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx - 1, by + 9, 12, 20 * Math.max(0.45, bagStockRatio), 4); ctx.fill();
     }
 
     // Sloped corrugated zinc roof
@@ -599,48 +626,47 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // UPGRADABLE PROP: Spanduk / Papan Neon Gerobak (Lv.2..Lv.10!)
+    // UPGRADABLE PROP: Spanduk / Papan Neon Gerobak (strictly visible below HUD on the roof fascia!)
     if (spandukLvl >= 2) {
-      const sw = Math.min(200, w * 0.52), sh = 16;
-      const sx = (w - sw) / 2, sy = eaveY - sh - 5;
+      const sw = Math.min(196, w * 0.52), sh = 14;
+      const sx = (w - sw) / 2, sy = Math.max((L.safeTop || 60) + 1, eaveY - sh - 2);
       ctx.save();
       if (spandukLvl >= 6) {
         ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 12;
         ctx.fillStyle = '#1e1b4b';
         ctx.strokeStyle = '#fde047';
       } else if (spandukLvl >= 3) {
         ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 10;
+        ctx.shadowBlur = 9;
         ctx.fillStyle = '#7f1d1d';
         ctx.strokeStyle = '#fde047';
       } else {
         ctx.fillStyle = '#451a03';
         ctx.strokeStyle = '#d97706';
       }
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 5); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 4.5); ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.fillStyle = spandukLvl >= 6 ? '#7dd3fc' : '#fef08a';
-      ctx.font = '900 8.8px -apple-system, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const titleTxt = spandukLvl >= 8 ? '👑 ROUJIAMO JURAGAN 👑' : spandukLvl >= 4 ? '★ ROUJIAMO SPESIAL ★' : 'ROUJIAMO ENAK';
-      ctx.fillText(titleTxt, w / 2, sy + sh / 2 + 0.5);
+      this._drawFitText(ctx, titleTxt, w / 2, sy + sh / 2 + 0.5, sw - 10, 8.4, 6.5, 900);
       ctx.restore();
     }
 
     // UPGRADABLE PROP: Spinning Exhaust Fan in upper-right eave corner (lampu_kipas Lv.3!)
     if (lampLvl >= 3) {
-      const fx = w - 26, fy = eaveY + 12;
+      const fx = w - 22, fy = eaveY + 14;
       ctx.save();
       ctx.translate(fx, fy);
       ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.rotate(this.time * 12);
       ctx.fillStyle = '#cbd5e1';
       for (let b = 0; b < 4; b++) {
         ctx.rotate(Math.PI / 2);
-        ctx.beginPath(); ctx.ellipse(4.5, 0, 4.2, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(4.0, 0, 3.8, 1.6, 0, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -673,10 +699,9 @@ export class GameRenderer {
     ctx.lineWidth = needLight ? 2 : 1.2;
     ctx.beginPath(); ctx.roundRect(lightSwitch.x, lightSwitch.y, lightSwitch.w, lightSwitch.h, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = state.cartLightOn ? '#92400e' : '#e4e4e7';
-    ctx.font = '800 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('💡', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + 16);
-    ctx.font = '800 8px -apple-system, sans-serif';
-    ctx.fillText(state.cartLightOn ? 'ON' : 'OFF', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + 34);
+    ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('💡', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + lightSwitch.h * 0.36);
+    this._drawFitText(ctx, state.cartLightOn ? 'ON' : 'OFF', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + lightSwitch.h * 0.78, lightSwitch.w - 4, 7.8, 6.2, 800);
     ctx.restore();
   }
 
@@ -904,59 +929,74 @@ export class GameRenderer {
       ctx.beginPath(); ctx.roundRect(sx - 15, sy - 20, Math.max(2, (30 * prog) / 100), 4, 2); ctx.fill();
     }
 
-    // Name tag
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.beginPath(); ctx.roundRect(-24, -13, 48, 12, 4); ctx.fill();
+    // Name tag (clamped so it never clips off left edge)
+    const empLabel = emp.name.slice(0, 9);
+    const tagW = 46;
+    const tagX = Math.max(-ex + 6, -tagW / 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
+    ctx.beginPath(); ctx.roundRect(tagX, -13, tagW, 12, 4); ctx.fill();
     ctx.fillStyle = '#fde047';
-    ctx.font = '800 7.5px -apple-system, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(emp.name.slice(0, 9), 0, -7);
+    this._drawFitText(ctx, empLabel, tagX + tagW / 2, -7, tagW - 6, 7.5, 6.2, 800);
 
-    // Action bubble when employee fries or serves!
+    // Action bubble when employee fries or serves — clamped cleanly right of lightSwitch & below roof eave!
     if (state.employeeBubble) {
+      const bTxt = state.employeeBubble.text;
+      ctx.font = '800 8px -apple-system, sans-serif';
+      const bw = Math.min(116, Math.max(70, ctx.measureText(bTxt).width + 14));
+      const bh = 17;
+      const minAbsX = L.lightSwitch.x + L.lightSwitch.w + 4;
+      const maxAbsX = L.w - bw - 8;
+      const absBx = Math.max(minAbsX, Math.min(maxAbsX, ex - bw * 0.35));
+      const absBy = Math.max(L.eaveY + 5, ey - 84);
+      const localBx = absBx - ex;
+      const localBy = absBy - ey;
       ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
       ctx.strokeStyle = isFrying ? '#f97316' : '#16a34a'; ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.roundRect(-34, -88, 84, 18, 8); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(localBx, localBy, bw, bh, 8); ctx.fill(); ctx.stroke();
       ctx.fillStyle = isFrying ? '#c2410c' : '#166534';
-      ctx.font = '800 8.2px -apple-system, sans-serif';
-      ctx.fillText(state.employeeBubble.text, 8, -79);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, bTxt, localBx + bw / 2, localBy + bh / 2 + 0.5, bw - 8, 8, 6.4, 800);
     }
     ctx.restore();
   }
 
   _drawMinimalBuyerBadge(ctx, L, customer) {
-    const { w, streetH, eaveY } = L;
-    const bw = customer.isOjol ? 118 : 112;
-    const bh = 40;
-    const bx = Math.min(w - bw - 14, Math.max(w * 0.44, customer.visualX * w + 24));
-    const by = Math.max(eaveY + 14, streetH * 0.43);
+    const { w, streetH, eaveY, glassBtn } = L;
+    const bw = Math.min(114, Math.round(w * 0.32));
+    const bh = 38;
+    const bx = Math.min(w - bw - 10, Math.max(w * 0.44, customer.visualX * w + 22));
+    // Strictly below Location Road Sign (eaveY + 28) and strictly above Glass Button (glassBtn.y - bh - 4)!
+    const minBy = eaveY + 29;
+    const maxBy = Math.max(minBy, glassBtn.y - bh - 4);
+    const by = Math.max(minBy, Math.min(maxBy, Math.round(streetH * 0.48)));
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
     ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
     ctx.strokeStyle = customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#c88d3a');
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 11); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill(); ctx.stroke();
     ctx.shadowBlur = 0;
 
     ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
-    ctx.beginPath(); ctx.moveTo(bx + 2, by + 15); ctx.lineTo(bx - 7, by + 21); ctx.lineTo(bx + 2, by + 27); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(bx + 2, by + 13); ctx.lineTo(bx - 7, by + 19); ctx.lineTo(bx + 2, by + 25); ctx.closePath(); ctx.fill();
 
     if (customer.isOjol) {
       ctx.fillStyle = customer.platform.badgeBg;
-      ctx.beginPath(); ctx.roundRect(bx + 6, by + 4, bw - 12, 15, 6); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 10, 14, 5); ctx.fill();
       ctx.fillStyle = customer.platform.badgeText;
-      ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(customer.platform.brand, bx + bw / 2, by + 11.8);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, customer.platform.brand, bx + bw / 2, by + 11.2, bw - 16, 8.8, 6.8, 800);
     } else {
-      ctx.fillStyle = '#5e1a0f'; ctx.font = '800 9.5px -apple-system, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.fillText(customer.style.name, bx + 8, by + 5);
-      ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.font = '800 8.5px -apple-system, sans-serif'; ctx.textAlign = 'right';
-      ctx.fillText(customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 8, by + 6);
+      ctx.fillStyle = '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      this._drawFitText(ctx, customer.style.name, bx + 7, by + 4.5, bw - 44, 9.2, 7.0, 800);
+      ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.textAlign = 'right';
+      this._drawFitText(ctx, customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 7, by + 5.5, 34, 8.2, 6.8, 800);
     }
 
-    ctx.fillStyle = '#1e293b'; ctx.font = '800 11px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${customer.qtyReceived} / ${customer.qtyWanted} porsi`, bx + bw / 2, by + 29);
+    ctx.fillStyle = '#1e293b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `${customer.qtyReceived} / ${customer.qtyWanted} porsi`, bx + bw / 2, by + 27.5, bw - 12, 10.6, 8.2, 800);
     ctx.restore();
   }
 
@@ -992,8 +1032,8 @@ export class GameRenderer {
     ctx.lineWidth = needCloseWarn ? 1.8 : 1.1;
     ctx.beginPath(); ctx.roundRect(glassBtn.x, glassBtn.y, glassBtn.w, glassBtn.h, 8); ctx.fill(); ctx.stroke();
     ctx.fillStyle = needCloseWarn ? '#fff5cc' : '#e0f2fe';
-    ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`Kaca: ${state.getGlassLabel()}`, glassBtn.x + glassBtn.w / 2, glassBtn.y + glassBtn.h / 2 + 0.5);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `Kaca: ${state.getGlassLabel()}`, glassBtn.x + glassBtn.w / 2, glassBtn.y + glassBtn.h / 2 + 0.5, glassBtn.w - 8, 8.8, 6.8, 800);
     ctx.restore();
   }
 
@@ -1070,9 +1110,8 @@ export class GameRenderer {
       ctx.fillStyle = 'rgba(18, 10, 8, 0.88)';
       ctx.beginPath(); ctx.roundRect(t.x + 2, t.y + t.h - 12, t.w - 4, 10.5, 3); ctx.fill();
       ctx.fillStyle = inBatch ? '#80f59b' : '#f7ead6';
-      ctx.font = `700 ${Math.max(8, Math.min(9.5, t.w * 0.15))}px -apple-system, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(inBatch ? `✓${t.short}` : t.short, t.cx, t.y + t.h - 6.6);
+      this._drawFitText(ctx, inBatch ? `✓${t.short}` : t.short, t.cx, t.y + t.h - 6.6, t.w - 6, Math.max(8, Math.min(9.4, t.w * 0.16)), 6.2, 700);
       ctx.restore();
     }
     ctx.restore();
@@ -1103,10 +1142,10 @@ export class GameRenderer {
     ctx.strokeStyle = phoneId === 'hp_flagship' ? '#fbbf24' : '#38bdf8';
     ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.roundRect(walletBtn.x, walletBtn.y, walletBtn.w, walletBtn.h, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#38bdf8'; ctx.font = '900 7.8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('DANA', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.32);
-    ctx.fillStyle = '#86efac'; ctx.font = '800 7.6px -apple-system, sans-serif';
-    ctx.fillText('Tunai', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.70);
+    ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, 'DANA', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.34, walletBtn.w - 4, 7.6, 5.8, 900);
+    ctx.fillStyle = '#86efac';
+    this._drawFitText(ctx, 'Tunai', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.70, walletBtn.w - 4, 7.4, 5.8, 800);
 
     // Clean Griddle Hygiene Button
     const hyg = Math.round(state.save.hygiene);
@@ -1116,10 +1155,9 @@ export class GameRenderer {
     ctx.lineWidth = dirty ? 1.8 : 1.1;
     ctx.beginPath(); ctx.roundRect(cleanBtn.x, cleanBtn.y, cleanBtn.w, cleanBtn.h, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = dirty ? '#fef08a' : '#99f6e4';
-    ctx.font = '800 8px -apple-system, sans-serif';
+    ctx.font = '800 9px sans-serif';
     ctx.fillText('🧹', cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.34);
-    ctx.font = '800 7.2px -apple-system, sans-serif';
-    ctx.fillText(`${hyg}%`, cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.74);
+    this._drawFitText(ctx, `${hyg}%`, cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.74, cleanBtn.w - 4, 7.4, 5.8, 800);
 
     const tisImg = sprites.get(propLvl >= 2 ? 'tissuePro' : 'tissueCloth');
     if (tisImg) ctx.drawImage(tisImg, tissueBox.x, tissueBox.y, tissueBox.w, tissueBox.h);
@@ -1171,8 +1209,8 @@ export class GameRenderer {
       ctx.lineWidth = active ? 1.8 : 1;
       ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6); ctx.fill(); ctx.stroke();
       ctx.fillStyle = active ? '#ffffff' : '#d6ccc2';
-      ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(btn.short, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, btn.short, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5, btn.w - 4, 9, 6.6, 800);
     }
 
     const pct = Math.round(state.save.lpgPercent), isUpgraded = (state.save.upgrades.lpg_tank || 1) >= 3, isLow = pct <= 20;
@@ -1181,17 +1219,19 @@ export class GameRenderer {
     ctx.lineWidth = isLow ? 2 : 1.3;
     ctx.beginPath(); ctx.roundRect(lpgTank.x, lpgTank.y, lpgTank.w, lpgTank.h, 9); ctx.fill(); ctx.stroke();
 
+    const lpgImgW = Math.min(28, Math.round(lpgTank.w * 0.28));
     const lpgImg = sprites.get(isUpgraded ? 'lpgBright' : 'lpgMelon');
-    if (lpgImg) ctx.drawImage(lpgImg, lpgTank.x + 2, lpgTank.y + 3, 30, lpgTank.h - 6);
+    if (lpgImg) ctx.drawImage(lpgImg, lpgTank.x + 2, lpgTank.y + 3, lpgImgW, lpgTank.h - 6);
 
-    const tx = lpgTank.x + 33, tw = lpgTank.w - 37;
-    ctx.fillStyle = isLow ? '#ff8a80' : '#dcfce7'; ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(`LPG ${pct}%`, tx, lpgTank.y + 6);
-    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(tx, lpgTank.y + 19, tw, 6, 3); ctx.fill();
+    const tx = lpgTank.x + lpgImgW + 4, tw = Math.max(24, lpgTank.w - lpgImgW - 8);
+    ctx.fillStyle = isLow ? '#ff8a80' : '#dcfce7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `LPG ${pct}%`, tx, lpgTank.y + lpgTank.h * 0.24, tw, 8.8, 6.5, 800);
+    const barY = Math.round(lpgTank.y + lpgTank.h * 0.46);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(tx, barY, tw, 5.5, 3); ctx.fill();
     ctx.fillStyle = pct > 35 ? '#4ade80' : pct > 15 ? '#facc15' : '#ef4444';
-    ctx.beginPath(); ctx.roundRect(tx, lpgTank.y + 19, Math.max(2, tw * (pct / 100)), 6, 3); ctx.fill();
-    ctx.fillStyle = isLow ? '#fde047' : '#a7f3d0'; ctx.font = '700 8.5px -apple-system, sans-serif';
-    ctx.fillText(pct <= 25 && state.save.stock.lpg > 0 ? 'Ganti!' : `Stok: ${state.save.stock.lpg}`, tx, lpgTank.y + 29);
+    ctx.beginPath(); ctx.roundRect(tx, barY, Math.max(2, tw * (pct / 100)), 5.5, 3); ctx.fill();
+    ctx.fillStyle = isLow ? '#fde047' : '#a7f3d0';
+    this._drawFitText(ctx, pct <= 25 && state.save.stock.lpg > 0 ? 'Ganti!' : `Stok: ${state.save.stock.lpg}`, tx, lpgTank.y + lpgTank.h * 0.78, tw, 8.2, 6.4, 700);
     ctx.restore();
   }
 
@@ -1227,20 +1267,20 @@ export class GameRenderer {
     ctx.strokeStyle = '#d4dde6'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(plate.x + 1.5, plate.y + 1.5, plate.w - 3, plate.h - 3, 10); ctx.stroke();
 
-    // Temperature pill
-    const tempPillW = 54, tempPillX = plate.x + plate.w - tempPillW - 4, tempPillY = plate.y - 12;
+    // Temperature pill cleanly placed inside the dedicated 17px top bezel strip (ZERO overlap!)
+    const tempPillW = 54, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 16;
     const isHot = temp >= 72, isCold = temp < 48;
     ctx.fillStyle = isHot ? '#b91c1c' : isCold ? '#1e3a5f' : '#92400e';
     ctx.strokeStyle = isHot ? '#fcd34d' : isCold ? '#7dd3fc' : '#fdba74';
     ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 16, 8); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.font = '800 8.8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 8.2);
+    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 14.5, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.5, tempPillW - 8, 8.6, 7.0, 800);
 
     this._drawRoujiamoDisplayRack(ctx, displayRack, state);
     this._drawBulkMeatBatch(ctx, meatZone, state, hands);
-    this._drawPlateBtn(ctx, addBeefBtn, `+Sapi (${state.save.stock.beef})`, state.batch.portions === 0 && state.save.stock.beef > 0);
-    this._drawPlateBtn(ctx, addChickenBtn, `+Ayam (${state.save.stock.chicken})`, state.batch.portions === 0 && state.save.stock.chicken > 0);
+    this._drawPlateBtn(ctx, addBeefBtn, `+Sapi ${state.save.stock.beef}`, state.batch.portions === 0 && state.save.stock.beef > 0);
+    this._drawPlateBtn(ctx, addChickenBtn, `+Ayam ${state.save.stock.chicken}`, state.batch.portions === 0 && state.save.stock.chicken > 0);
     this._drawPlateBtn(ctx, trashBtn, 'Buang', false, true);
     this._drawWarmingBunsZone(ctx, bunWarmZone, state);
     this._drawExtraAddins(ctx, extraSlots, state);
@@ -1277,39 +1317,40 @@ export class GameRenderer {
       ctx.beginPath(); ctx.moveTo(x, rack.y + 3); ctx.lineTo(x, rack.y + rack.h - 3); ctx.stroke();
     }
 
-    // Draw REAL studio photo packedRoujiamo sprites lined up neatly on the warming rack!
-    const packedImg = sprites.get('packedRoujiamo');
-    const showMax = Math.min(count, Math.max(4, Math.floor((rack.w - 98) / 24)));
-    const itemSize = Math.min(rack.h - 4, 34);
-    for (let i = 0; i < showMax; i++) {
-      const ix = rack.x + 22 + i * 24;
-      const iy = rack.cy;
-      if (packedImg) this._drawFit(ctx, packedImg, ix, iy, itemSize, itemSize);
-    }
-
-    // Right status & action pill
-    const pillW = Math.min(112, rack.w * 0.44);
+    // Right status & action pill (computed first so left icons & label NEVER collide with it!)
+    const pillW = Math.min(106, Math.max(76, Math.round(rack.w * 0.40)));
     const pillX = rack.x + rack.w - pillW - 4;
     const pillY = rack.y + 4;
     const pillH = rack.h - 8;
+
+    // Draw REAL studio photo packedRoujiamo sprites strictly inside left clear area [rack.x + 6 .. pillX - 6]!
+    const packedImg = sprites.get('packedRoujiamo');
+    const leftAreaW = Math.max(24, pillX - rack.x - 10);
+    const itemSize = Math.min(rack.h - 4, 30);
+    const stepX = Math.max(18, Math.min(24, itemSize * 0.8));
+    const showMax = Math.min(count, Math.max(1, Math.floor((leftAreaW - itemSize * 0.3) / stepX)));
+    for (let i = 0; i < showMax; i++) {
+      const ix = rack.x + 8 + itemSize * 0.5 + i * stepX;
+      if (ix + itemSize * 0.48 > pillX - 4) break;
+      if (packedImg) this._drawFit(ctx, packedImg, ix, rack.cy, itemSize, itemSize);
+    }
+
     ctx.fillStyle = canPut ? 'rgba(180, 83, 9, 0.94)' : canServe ? 'rgba(21, 128, 61, 0.94)' : 'rgba(15, 23, 42, 0.86)';
     ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 6); ctx.fill();
 
     ctx.fillStyle = canPut ? '#fef08a' : canServe ? '#dcfce7' : '#fde68a';
-    ctx.font = '900 8.5px -apple-system, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const labelTxt = canPut
       ? `+ Pajang (${count}/${cap})`
       : canServe
         ? `⚡ Saji (${count}/${cap})`
         : `Display: ${count}/${cap}`;
-    ctx.fillText(labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 8, 8.4, 6.4, 900);
 
     if (count === 0 && !canPut) {
-      ctx.fillStyle = 'rgba(255, 235, 200, 0.55)';
-      ctx.font = '700 8.2px -apple-system, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('Rak Pajang Roujiamo Hangat', rack.x + 8, rack.cy + 0.5);
+      ctx.fillStyle = 'rgba(255, 235, 200, 0.62)';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, 'Rak Pajang Hangat', rack.x + 8, rack.cy + 0.5, leftAreaW - 4, 8.2, 6.4, 700);
     }
     ctx.restore();
   }
@@ -1321,8 +1362,8 @@ export class GameRenderer {
     ctx.lineWidth = pulseGlow ? 1.7 : 1.1;
     ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = isDanger ? '#ffc7c2' : '#fff5e0';
-    ctx.font = '800 8.4px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, rect.w - 6, 8.6, 6.4, 800);
     ctx.restore();
   }
 
@@ -1379,16 +1420,18 @@ export class GameRenderer {
       const isCooked = (b.cookProgress || 0) >= 85;
       const isChopped = b.chopProgress >= 85;
       const isReady = isCooked && isChopped;
-      const badgeW = 114;
-      ctx.fillStyle = isReady ? 'rgba(20, 96, 40, 0.94)' : 'rgba(28, 12, 6, 0.90)';
-      ctx.strokeStyle = isReady ? '#86efac' : (!isCooked ? '#fb923c' : '#fde047'); ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(zone.cx - badgeW / 2, zone.y - 6, badgeW, 16, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isReady ? '#dcfce7' : (!isCooked ? '#fed7aa' : '#fef08a');
-      ctx.font = '800 8.2px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const statusTxt = isReady
         ? `✓ Siap Isi: ${b.portions}p`
         : `🔥${Math.round(b.cookProgress || 0)}% 🔪${Math.round(b.chopProgress)}% (${b.portions}p)`;
-      ctx.fillText(statusTxt, zone.cx, zone.y + 2.5);
+      ctx.font = '800 8.1px -apple-system, sans-serif';
+      const badgeW = Math.min(zone.w - 4, Math.max(82, ctx.measureText(statusTxt).width + 14));
+      const badgeY = zone.y + 2; // Strictly INSIDE meatZone so it NEVER overlaps displayRack above!
+      ctx.fillStyle = isReady ? 'rgba(20, 96, 40, 0.94)' : 'rgba(28, 12, 6, 0.92)';
+      ctx.strokeStyle = isReady ? '#86efac' : (!isCooked ? '#fb923c' : '#fde047'); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(zone.cx - badgeW / 2, badgeY, badgeW, 15, 7.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isReady ? '#dcfce7' : (!isCooked ? '#fed7aa' : '#fef08a');
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, statusTxt, zone.cx, badgeY + 7.8, badgeW - 8, 8.1, 6.2, 800);
     }
 
     if (hands.action !== 'dualChop' && hands.action !== 'stuffBun') {
@@ -1446,12 +1489,12 @@ export class GameRenderer {
 
     ctx.fillStyle = 'rgba(20, 10, 6, 0.85)';
     ctx.beginPath(); ctx.roundRect(z.x + 3, z.y + 3, z.w - 6, 14, 4.5); ctx.fill();
-    ctx.fillStyle = '#ffe0a3'; ctx.font = '800 8.4px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`Roti (${state.save.stock.buns})`, z.cx, z.y + 10.2);
+    ctx.fillStyle = '#ffe0a3'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `Roti (${state.save.stock.buns})`, z.cx, z.y + 10.2, z.w - 10, 8.4, 6.5, 800);
     ctx.restore();
   }
 
-  // 3 REAL PHOTO ADD-IN TRAYS: TELUR, CUMI, TAHU (All 3 available Day 1!)
+  // 3 REAL PHOTO ADD-IN TRAYS: TELUR, CUMI, TAHU (Clean name bottom + mini stock badge top-right = ZERO overflow!)
   _drawExtraAddins(ctx, slots, state) {
     const addedSet = new Set([...state.batch.seasonings, ...state.assembly.extras]);
     for (const slot of slots) {
@@ -1464,7 +1507,7 @@ export class GameRenderer {
       ctx.lineWidth = isDone ? 1.8 : 1.1;
       ctx.beginPath(); ctx.roundRect(slot.x, slot.y, slot.w, slot.h, 6); ctx.fill(); ctx.stroke();
 
-      const ix = slot.x + 2, iy = slot.y + 2, iw = slot.w - 4, ih = slot.h - 13;
+      const ix = slot.x + 2, iy = slot.y + 2, iw = slot.w - 4, ih = Math.max(12, slot.h - 13);
       ctx.save();
       ctx.beginPath(); ctx.roundRect(ix, iy, iw, ih, 4); ctx.clip();
       ctx.fillStyle = '#24201c'; ctx.fillRect(ix, iy, iw, ih);
@@ -1476,11 +1519,20 @@ export class GameRenderer {
       }
       ctx.restore();
 
+      // Compact top-right stock badge so label bar stays 100% uncluttered & readable!
+      const cntTxt = String(stockCount);
+      const cbW = Math.min(iw, cntTxt.length > 2 ? 20 : 16);
+      ctx.fillStyle = stockCount <= 0 ? 'rgba(185, 28, 28, 0.92)' : 'rgba(15, 23, 42, 0.84)';
+      ctx.beginPath(); ctx.roundRect(slot.x + slot.w - cbW - 2, slot.y + 2, cbW, 10, 3); ctx.fill();
+      ctx.fillStyle = stockCount <= 0 ? '#fecaca' : '#fde68a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, cntTxt, slot.x + slot.w - cbW / 2 - 2, slot.y + 7.2, cbW - 2, 6.8, 5.6, 800);
+
       ctx.fillStyle = 'rgba(18, 10, 6, 0.88)';
       ctx.beginPath(); ctx.roundRect(slot.x + 2, slot.y + slot.h - 11, slot.w - 4, 9.5, 3); ctx.fill();
       ctx.fillStyle = stockCount <= 0 ? '#fca5a5' : (isDone ? '#80f59b' : '#fff0d4');
-      ctx.font = '800 7.2px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(`${slot.short}(${stockCount})`, slot.cx, slot.y + slot.h - 6.2);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, isDone ? `✓${slot.short}` : slot.short, slot.cx, slot.y + slot.h - 6.2, slot.w - 6, 7.6, 5.8, 800);
       ctx.restore();
     }
   }
@@ -1495,15 +1547,15 @@ export class GameRenderer {
 
     const wrapImg = sprites.get('wrapper');
     if (wrapImg && state.save.stock.wrappers > 0) {
-      const sw = Math.min(wRect.w * 0.56, wRect.h * 0.74);
-      for (let i = 2; i >= 0; i--) this._drawFit(ctx, wrapImg, wRect.cx + i * 2, wRect.cy - 4 - i * 1.5, sw, sw);
+      const sw = Math.min(wRect.w * 0.52, (wRect.h - 14) * 0.82);
+      for (let i = 2; i >= 0; i--) this._drawFit(ctx, wrapImg, wRect.cx + i * 2, wRect.y + (wRect.h - 14) * 0.5 - i * 1.2, sw, sw);
     }
 
     ctx.fillStyle = 'rgba(20, 9, 6, 0.88)';
     ctx.beginPath(); ctx.roundRect(wRect.x + 3, wRect.y + wRect.h - 14, wRect.w - 6, 12, 4); ctx.fill();
     ctx.fillStyle = needWrap ? '#fde047' : '#f5dfc0';
-    ctx.font = '800 8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`Bungkus (${state.save.stock.wrappers})`, wRect.cx, wRect.y + wRect.h - 8);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `Bungkus (${state.save.stock.wrappers})`, wRect.cx, wRect.y + wRect.h - 8, wRect.w - 10, 8, 6.4, 800);
     ctx.restore();
   }
 

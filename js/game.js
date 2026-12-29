@@ -194,6 +194,17 @@ let empireReturnMode = 'playing';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
 
+function syncHudClearance() {
+  if (!hudBar || hudBar.classList.contains('hidden')) return;
+  const shellRect = canvas.parentElement.getBoundingClientRect();
+  const hudRect = hudBar.getBoundingClientRect();
+  const clearPx = Math.max(58, Math.round(hudRect.bottom - shellRect.top + 3));
+  if (Math.abs((renderer.safeTop || 64) - clearPx) > 1) {
+    renderer.setSafeTop(clearPx);
+    renderer.computeLayout(viewW, viewH);
+  }
+}
+
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -202,6 +213,7 @@ function resizeCanvas() {
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  syncHudClearance();
   renderer.computeLayout(viewW, viewH);
 }
 window.addEventListener('resize', resizeCanvas);
@@ -268,6 +280,7 @@ function updateHud() {
   } else {
     eventBanner.classList.add('hidden');
   }
+  syncHudClearance();
 }
 
 // ==================== HIT TESTING & ACTIONS ====================
@@ -1817,7 +1830,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=13').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=14').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

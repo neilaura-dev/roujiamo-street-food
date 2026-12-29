@@ -96,17 +96,20 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 3px 7px;
+  padding: 3px 6px;
   border-radius: 999px;
-  background: rgba(20, 9, 7, 0.84);
+  background: rgba(20, 9, 7, 0.86);
   border: 1px solid var(--border-gold);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  font-size: 11px;
+  font-size: clamp(9.5px, 2.7vw, 11px);
   font-weight: 700;
   color: var(--cream);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: auto;
 }
 
@@ -132,20 +135,21 @@ html, body {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 27px;
-  padding: 0 5px;
+  height: 26px;
+  padding: 0 3px;
   border-radius: 999px;
   border: 1px solid var(--border-gold);
   background: rgba(28, 12, 8, 0.88);
   color: var(--cream);
-  font-size: 11px;
+  font-size: clamp(9.5px, 2.65vw, 11px);
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   transition: transform 0.1s ease, background 0.15s ease;
 }
@@ -156,14 +160,14 @@ html, body {
 
 .hud-icon-btn {
   position: relative;
-  width: 27px;
-  height: 27px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   border-radius: 50%;
   border: 1px solid var(--border-gold);
   background: rgba(28, 12, 8, 0.88);
   color: var(--cream);
-  font-size: 13px;
+  font-size: 12.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -199,21 +203,20 @@ html, body {
 }
 
 .event-banner {
-  position: absolute;
-  top: calc(max(5px, env(safe-area-inset-top)) + 64px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 18;
-  padding: 3px 10px;
+  align-self: center;
+  max-width: 100%;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(124, 24, 16, 0.88);
+  background: rgba(124, 24, 16, 0.90);
   border: 1px solid rgba(253, 224, 71, 0.65);
   color: #fef08a;
-  font-size: 10.5px;
+  font-size: clamp(9px, 2.5vw, 10.5px);
   font-weight: 800;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 
 .prep-event-strip {
