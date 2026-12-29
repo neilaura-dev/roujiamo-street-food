@@ -1,14 +1,18 @@
-// 60fps Particle System: Steam, Sizzle, Dual-Cleaver Bits, Multi-Layer Realistic Rain,
-// Cart Roof Eave Dripping Water Droplets & Splash Rings, Floating Rewards
+// 60fps Realistic Water, Rain & Culinary Particle Engine:
+// - Atmospheric soft falling water droplets (NO harsh flat lines!)
+// - Realistic optical-refraction water beads & trickling rivulets clinging to the Sliding Glass!
+// - Gravity-swelling water droplets dripping realistically off the Sloped Cart Roof Eaves with splashes!
+// - Rich steam wisps, sizzle sparks, dual-cleaver meat & egg bursts, Rupiah popups
 
 export class ParticleSystem {
   constructor() {
     this.steam = [];
     this.bits = [];
-    this.rainFar = [];
-    this.rainNear = [];
-    this.eaveDrips = []; // Water drops forming & falling from the lower cart roof eaves!
-    this.splashes = [];  // Tiny splash rings where roof drips land
+    this.rainMist = [];   // Soft atmospheric falling rain droplets in background
+    this.glassDrops = []; // Persistent realistic water droplets sliding down the glass pane!
+    this.glassTrails = []; // Micro-beads left behind by sliding glass droplets
+    this.eaveDrips = [];  // Realistic swelling & detaching water drops along the sloped roof edge
+    this.splashes = [];   // Splash crowns & ripples where roof drips land
     this.popups = [];
   }
 
@@ -18,7 +22,7 @@ export class ParticleSystem {
       this.steam.push({
         x: x + (Math.random() - 0.5) * 32 * scale,
         y: y + (Math.random() - 0.5) * 10,
-        vx: (Math.random() - 0.5) * 11,
+        vx: (Math.random() - 0.5) * 10,
         vy: -(18 + Math.random() * 24) * scale,
         r: (8 + Math.random() * 10) * scale,
         grow: 12 + Math.random() * 14,
@@ -105,7 +109,7 @@ export class ParticleSystem {
       color,
       size,
       life: 0,
-      maxLife: 1.35
+      maxLife: 1.25
     });
   }
 
@@ -123,7 +127,7 @@ export class ParticleSystem {
       p.r += p.grow * dt;
     }
 
-    // Bits
+    // Culinary bits
     for (let i = this.bits.length - 1; i >= 0; i--) {
       const b = this.bits[i];
       b.life += dt;
@@ -149,83 +153,149 @@ export class ParticleSystem {
       f.vy *= 0.96;
     }
 
-    // Multi-layer Realistic Rain (Far background mist streaks + Near sharp slanted streaks)
+    // ===== 1) SOFT ATMOSPHERIC BACKGROUND RAIN DROPLETS (No harsh flat lines!) =====
     if (isRaining) {
       for (let k = 0; k < 4; k++) {
-        if (this.rainFar.length < 95) {
-          this.rainFar.push({
-            x: Math.random() * (width + 90),
-            y: eaveY - 8 - Math.random() * 25,
-            len: 9 + Math.random() * 11,
-            speed: 310 + Math.random() * 140,
-            alpha: 0.14 + Math.random() * 0.16
-          });
-        }
-      }
-      for (let k = 0; k < 3; k++) {
-        if (this.rainNear.length < 65) {
-          this.rainNear.push({
-            x: Math.random() * (width + 110),
-            y: eaveY - 4 - Math.random() * 20,
-            len: 16 + Math.random() * 18,
-            speed: 490 + Math.random() * 220,
-            alpha: 0.28 + Math.random() * 0.28
+        if (this.rainMist.length < 110) {
+          const depth = Math.random(); // 0 = far bokeh mist, 1 = mid-ground glistening droplet
+          this.rainMist.push({
+            x: Math.random() * (width + 80),
+            y: eaveY - 12 - Math.random() * 25,
+            depth,
+            speed: 220 + depth * 280,
+            r: 0.7 + depth * 1.15,
+            stretch: 4.5 + depth * 9.5,
+            alpha: 0.10 + depth * 0.22
           });
         }
       }
 
-      // Water droplets forming & hanging on the corrugated cart roof eaves, then dripping down!
-      if (this.eaveDrips.length < 18 && Math.random() < dt * 7.5) {
-        // Align drips to realistic corrugated zinc valleys along the roof edge
-        const slots = 14;
-        const idx = Math.floor(Math.random() * slots);
-        const x = (width / slots) * (idx + 0.5) + (Math.random() - 0.5) * 4;
+      // ===== 2) REALISTIC WATER DROPLETS LANDING & SLIDING ON THE SLIDING GLASS =====
+      if (this.glassDrops.length < 48 && Math.random() < dt * 11) {
+        // Normalized coords (nx: 0..1 of glass pane width, ny: 0..1 of glass height)
+        const r = 1.4 + Math.random() * 2.5;
+        this.glassDrops.push({
+          nx: 0.04 + Math.random() * 0.92,
+          ny: 0.03 + Math.random() * 0.72,
+          r,
+          vy: 0,
+          wigglePhase: Math.random() * Math.PI * 2,
+          moving: r > 3.1,
+          age: 0,
+          trailTick: 0
+        });
+      }
+
+      // ===== 3) REALISTIC WATER DROPLETS ACCUMULATING & DRIPPING OFF SLOPED CART ROOF =====
+      if (this.eaveDrips.length < 22 && Math.random() < dt * 8.5) {
+        // Align drips along the corrugated valleys of the sloped cart roof lip
+        const valleys = 16;
+        const idx = Math.floor(Math.random() * valleys);
+        const x = (width / valleys) * (idx + 0.5) + (Math.random() - 0.5) * 3;
         this.eaveDrips.push({
           x,
-          y: eaveY,
+          y: eaveY + 1,
           vy: 0,
-          hangTimer: 0.25 + Math.random() * 0.45, // swells on roof edge before falling
-          radius: 1.2,
+          swell: 0.15,          // 0..1 swelling phase hanging on roof edge
+          swellSpeed: 0.9 + Math.random() * 0.9,
+          maxR: 2.3 + Math.random() * 1.3,
           falling: false
         });
       }
     }
 
-    for (let i = this.rainFar.length - 1; i >= 0; i--) {
-      const r = this.rainFar[i];
-      r.x -= r.speed * 0.22 * dt;
-      r.y += r.speed * dt;
-      if (r.y > streetH + 8) this.rainFar.splice(i, 1);
-    }
-    for (let i = this.rainNear.length - 1; i >= 0; i--) {
-      const r = this.rainNear[i];
-      r.x -= r.speed * 0.24 * dt;
+    // Update atmospheric rain droplets
+    for (let i = this.rainMist.length - 1; i >= 0; i--) {
+      const r = this.rainMist[i];
+      r.x -= r.speed * 0.18 * dt;
       r.y += r.speed * dt;
       if (r.y > streetH + 10) {
-        if (Math.random() < 0.28 && this.splashes.length < 30) {
-          this.splashes.push({ x: r.x, y: streetH - 2, r: 1, maxR: 6 + Math.random() * 4, life: 0, maxLife: 0.26 });
+        if (r.depth > 0.65 && Math.random() < 0.25 && this.splashes.length < 34) {
+          this.splashes.push({
+            x: r.x,
+            y: streetH - 2,
+            r: 1.2,
+            maxR: 5 + Math.random() * 4,
+            life: 0,
+            maxLife: 0.28,
+            crown: false
+          });
         }
-        this.rainNear.splice(i, 1);
+        this.rainMist.splice(i, 1);
       }
     }
 
-    // Update roof eave water drips
+    // Update persistent water droplets on the glass pane!
+    for (let i = this.glassDrops.length - 1; i >= 0; i--) {
+      const gd = this.glassDrops[i];
+      gd.age += dt;
+      if (isRaining) {
+        // Slowly collect mist until heavy enough to break surface tension & roll down!
+        if (!gd.moving && Math.random() < dt * 0.55) {
+          gd.r += 0.35 + Math.random() * 0.45;
+          if (gd.r >= 3.2) gd.moving = true;
+        }
+      } else {
+        // Gradually evaporate after rain stops
+        gd.r -= dt * 0.22;
+        if (gd.r <= 0.45) {
+          this.glassDrops.splice(i, 1);
+          continue;
+        }
+      }
+
+      if (gd.moving) {
+        gd.vy = Math.min(0.42, gd.vy + dt * 0.55);
+        // Subtle organic stick-slip wiggle as droplet slides down glass
+        const wobble = Math.sin(gd.age * 9 + gd.wigglePhase) * 0.004;
+        gd.nx = Math.max(0.02, Math.min(0.98, gd.nx + wobble));
+        gd.ny += gd.vy * dt * (0.55 + Math.abs(Math.sin(gd.age * 5)) * 0.7);
+
+        // Leave tiny clinging wet micro-droplet trail behind!
+        gd.trailTick += dt;
+        if (gd.trailTick > 0.09 && this.glassTrails.length < 75) {
+          gd.trailTick = 0;
+          this.glassTrails.push({ nx: gd.nx, ny: gd.ny - 0.012, r: 0.8 + Math.random() * 0.7, life: 0, maxLife: 4.5 });
+        }
+
+        if (gd.ny > 0.99) {
+          this.glassDrops.splice(i, 1);
+        }
+      }
+    }
+
+    for (let i = this.glassTrails.length - 1; i >= 0; i--) {
+      const tr = this.glassTrails[i];
+      tr.life += dt;
+      if (tr.life >= tr.maxLife || (!isRaining && tr.life > 1.8)) {
+        this.glassTrails.splice(i, 1);
+      }
+    }
+
+    // Update sloped roof eave water drips!
     for (let i = this.eaveDrips.length - 1; i >= 0; i--) {
       const d = this.eaveDrips[i];
       if (!d.falling) {
-        d.hangTimer -= dt;
-        d.radius = Math.min(3.0, d.radius + dt * 3.8);
-        if (d.hangTimer <= 0) {
+        d.swell += d.swellSpeed * dt;
+        if (d.swell >= 1.0) {
           d.falling = true;
-          d.vy = 65;
+          d.vy = 48;
         }
       } else {
-        d.vy += 880 * dt;
+        d.vy += 860 * dt;
         d.y += d.vy * dt;
-        d.x -= 28 * dt;
-        if (d.y > streetH + 2) {
-          if (this.splashes.length < 35) {
-            this.splashes.push({ x: d.x, y: streetH - 1, r: 1.5, maxR: 9, life: 0, maxLife: 0.3 });
+        d.x -= 16 * dt;
+        if (d.y > streetH + 1) {
+          if (this.splashes.length < 40) {
+            this.splashes.push({
+              x: d.x,
+              y: streetH - 1.5,
+              r: 1.4,
+              maxR: 9.5,
+              life: 0,
+              maxLife: 0.34,
+              crown: true
+            });
           }
           this.eaveDrips.splice(i, 1);
         }
@@ -239,68 +309,174 @@ export class ParticleSystem {
         this.splashes.splice(i, 1);
         continue;
       }
-      sp.r = 1.5 + (sp.life / sp.maxLife) * sp.maxR;
+      sp.r = 1.4 + (sp.life / sp.maxLife) * sp.maxR;
     }
   }
 
-  drawRainFar(ctx) {
-    if (!this.rainFar.length) return;
+  // Soft atmospheric falling rain droplets (soft gradient teardrops — NO harsh flat lines!)
+  drawRainBackdrop(ctx) {
+    if (!this.rainMist.length) return;
     ctx.save();
-    ctx.lineWidth = 0.9;
-    ctx.lineCap = 'round';
-    for (const r of this.rainFar) {
-      ctx.strokeStyle = `rgba(180, 212, 250, ${r.alpha})`;
+    for (const r of this.rainMist) {
+      const dx = -r.stretch * 0.18;
+      const dy = r.stretch;
+      const g = ctx.createLinearGradient(r.x, r.y, r.x + dx, r.y + dy);
+      g.addColorStop(0, 'rgba(200, 226, 250, 0)');
+      g.addColorStop(0.65, `rgba(210, 232, 252, ${r.alpha * 0.65})`);
+      g.addColorStop(1, `rgba(240, 248, 255, ${r.alpha})`);
+
+      ctx.strokeStyle = g;
+      ctx.lineWidth = r.r * 1.15;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(r.x, r.y);
-      ctx.lineTo(r.x - r.len * 0.22, r.y + r.len);
+      ctx.lineTo(r.x + dx, r.y + dy);
       ctx.stroke();
+
+      // Tiny soft glistening droplet head
+      if (r.depth > 0.55) {
+        ctx.fillStyle = `rgba(240, 249, 255, ${r.alpha * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(r.x + dx, r.y + dy, r.r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
 
-  drawRainNearAndEaveDrips(ctx) {
+  // Draw photorealistic refracting water droplets & sliding wet trails directly onto the Glass Pane!
+  drawGlassDroplets(ctx, paneX, paneY, paneW, paneH) {
+    if (paneW < 12 || (!this.glassDrops.length && !this.glassTrails.length)) return;
     ctx.save();
-    // Near bright slanted rain streaks
-    if (this.rainNear.length) {
-      ctx.lineWidth = 1.35;
-      ctx.lineCap = 'round';
-      for (const r of this.rainNear) {
-        ctx.strokeStyle = `rgba(215, 236, 255, ${r.alpha})`;
-        ctx.beginPath();
-        ctx.moveTo(r.x, r.y);
-        ctx.lineTo(r.x - r.len * 0.24, r.y + r.len);
-        ctx.stroke();
-      }
-    }
+    ctx.beginPath();
+    ctx.rect(paneX + 2, paneY + 2, paneW - 4, paneH - 4);
+    ctx.clip();
 
-    // Realistic tear-shaped water droplets dripping off the lower cart roof eaves!
-    for (const d of this.eaveDrips) {
-      ctx.fillStyle = 'rgba(218, 240, 255, 0.85)';
+    // Micro-bead wet trails left by sliding drops
+    for (const tr of this.glassTrails) {
+      const x = paneX + tr.nx * paneW;
+      const y = paneY + tr.ny * paneH;
+      const fade = Math.max(0, 1 - tr.life / tr.maxLife);
+      ctx.fillStyle = `rgba(225, 244, 255, ${0.34 * fade})`;
       ctx.beginPath();
-      if (!d.falling) {
-        ctx.ellipse(d.x, d.y + d.radius * 0.9, d.radius * 0.82, d.radius * 1.25, 0, 0, Math.PI * 2);
-      } else {
-        // Elongated falling water teardrop with tiny specular gleam
-        ctx.moveTo(d.x, d.y - d.radius * 2.5);
-        ctx.quadraticCurveTo(d.x + d.radius * 1.1, d.y, d.x, d.y + d.radius * 1.2);
-        ctx.quadraticCurveTo(d.x - d.radius * 1.1, d.y, d.x, d.y - d.radius * 2.5);
-      }
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.beginPath();
-      ctx.arc(d.x - 0.6, d.y, Math.max(0.7, d.radius * 0.35), 0, Math.PI * 2);
+      ctx.arc(x, y, tr.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Splash ripples on counter sill / street edge
-    for (const sp of this.splashes) {
-      const a = Math.max(0, 1 - sp.life / sp.maxLife) * 0.55;
-      ctx.strokeStyle = `rgba(215, 238, 255, ${a})`;
-      ctx.lineWidth = 1.1;
+    // Realistic optical-refraction water beads clinging to the glass
+    for (const gd of this.glassDrops) {
+      const x = paneX + gd.nx * paneW;
+      const y = paneY + gd.ny * paneH;
+      const rx = gd.r * (gd.moving ? 0.86 : 1.0);
+      const ry = gd.r * (gd.moving ? 1.38 : 1.08);
+
+      // 1. Soft dark contact shadow directly underneath bead
+      ctx.fillStyle = 'rgba(10, 18, 28, 0.28)';
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y, sp.r, sp.r * 0.35, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 0.6, y + 1.1, rx * 1.05, ry * 1.02, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Translucent lens refraction body (dark top meniscus -> warm bright refracted bottom crescent!)
+      const dropGrad = ctx.createRadialGradient(x, y + ry * 0.35, rx * 0.1, x, y, ry * 1.15);
+      dropGrad.addColorStop(0, 'rgba(255, 244, 224, 0.72)');
+      dropGrad.addColorStop(0.52, 'rgba(195, 225, 248, 0.32)');
+      dropGrad.addColorStop(0.86, 'rgba(25, 42, 62, 0.34)');
+      dropGrad.addColorStop(1, 'rgba(220, 242, 255, 0.45)');
+      ctx.fillStyle = dropGrad;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3. Bright lower lens arc reflection (hallmark of real water droplets on glass!)
+      ctx.strokeStyle = 'rgba(255, 250, 235, 0.65)';
+      ctx.lineWidth = Math.max(0.7, rx * 0.25);
+      ctx.beginPath();
+      ctx.arc(x, y, rx * 0.72, 0.2 * Math.PI, 0.8 * Math.PI);
       ctx.stroke();
+
+      // 4. Tiny sharp upper-left white specular pinpoint
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.beginPath();
+      ctx.arc(x - rx * 0.32, y - ry * 0.34, Math.max(0.6, rx * 0.26), 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    ctx.restore();
+  }
+
+  // Draw realistic swelling & detaching water droplets dripping off the sloped cart roof lip + splash crowns!
+  drawRoofEaveDripsAndSplashes(ctx) {
+    ctx.save();
+
+    for (const d of this.eaveDrips) {
+      const r = d.maxR * Math.min(1, d.swell);
+      if (!d.falling) {
+        // Swelling water drop clinging under the sloped zinc roof lip, stretching down right before detachment!
+        const stretch = 1 + Math.pow(d.swell, 2.2) * 0.95;
+        const dy = d.y + r * stretch * 0.8;
+
+        const g = ctx.createRadialGradient(d.x - r * 0.2, dy + r * 0.2, 0.4, d.x, dy, r * stretch * 1.2);
+        g.addColorStop(0, 'rgba(255, 246, 228, 0.85)');
+        g.addColorStop(0.55, 'rgba(198, 228, 252, 0.62)');
+        g.addColorStop(1, 'rgba(65, 95, 128, 0.45)');
+
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        // Realistic meniscus neck attached to roof edge
+        ctx.moveTo(d.x - r * 0.85, d.y);
+        ctx.quadraticCurveTo(d.x - r * 0.55, dy, d.x, dy + r * stretch * 0.9);
+        ctx.quadraticCurveTo(d.x + r * 0.55, dy, d.x + r * 0.85, d.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp specular light catch
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.beginPath();
+        ctx.arc(d.x - r * 0.22, dy + r * 0.15, Math.max(0.7, r * 0.32), 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Realistic falling glossy water teardrop
+        const tail = Math.min(14, 4.5 + d.vy * 0.016);
+        const g = ctx.createLinearGradient(d.x, d.y - tail, d.x, d.y + r);
+        g.addColorStop(0, 'rgba(215, 238, 255, 0.18)');
+        g.addColorStop(0.55, 'rgba(220, 240, 255, 0.72)');
+        g.addColorStop(1, 'rgba(255, 248, 235, 0.92)');
+
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y - tail);
+        ctx.quadraticCurveTo(d.x + r * 1.08, d.y, d.x, d.y + r * 1.15);
+        ctx.quadraticCurveTo(d.x - r * 1.08, d.y, d.x, d.y - tail);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.beginPath();
+        ctx.arc(d.x - r * 0.25, d.y + r * 0.15, Math.max(0.7, r * 0.32), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Realistic glistening splash ripples & tiny water crown droplets
+    for (const sp of this.splashes) {
+      const t = sp.life / sp.maxLife;
+      const a = Math.max(0, 1 - t) * 0.62;
+      ctx.strokeStyle = `rgba(220, 240, 255, ${a})`;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y, sp.r, sp.r * 0.32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (sp.crown && t < 0.55) {
+        const up = Math.sin((t / 0.55) * Math.PI) * 7.5;
+        ctx.fillStyle = `rgba(235, 248, 255, ${a * 1.2})`;
+        ctx.beginPath();
+        ctx.arc(sp.x - sp.r * 0.55, sp.y - up, 1.15, 0, Math.PI * 2);
+        ctx.arc(sp.x + sp.r * 0.55, sp.y - up * 0.9, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     ctx.restore();
   }
 

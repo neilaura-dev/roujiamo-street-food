@@ -1,7 +1,9 @@
-// Main Game Controller: Indonesian Roujiamo Kaki Lima Simulator
-// 60fps Loop, Dual-Cleaver Bulk Chopping, Hot Zinc Plate + LPG Controls,
-// Pre-Shift Shopping & Bumbu Prep (15:00-17:00 WIB), Selling Shift (17:00-02:00 WIB),
-// Auto-Open/Close Rain-Shield Sliding Glass Window
+// Main Game Controller v3:
+// - Screen Wake Lock API (keeps phone screen awake while playing!)
+// - 15:00 WIB -> 01:00 WIB (finishes remaining queue before closing) + Close Early button
+// - Dual-cleaver bulk chopping + local Indonesian ingredients + Eggs available Day 1
+// - Online Delivery Buyers (Gojek / Grab / ShopeeFood), ZERO tips
+// - Photorealistic Rain, Glass Refraction Droplets & Sloped Roof Water Drips
 
 import {
   MEAT_TYPES,
@@ -51,7 +53,7 @@ const prepTabBtns = document.querySelectorAll('.prep-tab-btn');
 const btnPrepRestockAll = document.getElementById('btn-prep-restock-all');
 const btnOpenCart = document.getElementById('btn-open-cart');
 
-// In-Shift Quick Shop Modal
+// In-Shift Quick Shop
 const shopModal = document.getElementById('shop-modal');
 const shopMoneySpan = document.getElementById('shop-money');
 const shopDaySpan = document.getElementById('shop-day');
@@ -61,6 +63,12 @@ const btnCloseShop = document.getElementById('btn-close-shop');
 const btnResumeFromShop = document.getElementById('btn-resume-from-shop');
 const btnRestockAll = document.getElementById('btn-restock-all');
 const tabBtns = document.querySelectorAll('.tab-btn');
+
+// Close Early Modal
+const btnCloseEarly = document.getElementById('btn-close-early');
+const closeEarlyModal = document.getElementById('close-early-modal');
+const btnConfirmCloseEarly = document.getElementById('btn-confirm-close-early');
+const btnCancelCloseEarly = document.getElementById('btn-cancel-close-early');
 
 // EOD & Help Modals
 const eodModal = document.getElementById('eod-modal');
@@ -72,7 +80,31 @@ const btnCloseHelp2 = document.getElementById('btn-close-help-2');
 const btnResetSave = document.getElementById('btn-reset-save');
 const btnSound = document.getElementById('btn-sound');
 
-// Engine Instances
+// ==================== SCREEN WAKE LOCK (Keep Phone Screen Awake!) ====================
+let wakeLockSentinel = null;
+
+async function requestScreenWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    if (wakeLockSentinel && !wakeLockSentinel.released) return;
+    wakeLockSentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel.addEventListener('release', () => {
+      wakeLockSentinel = null;
+    });
+  } catch {
+    // Browser may require user gesture or battery saver active; will retry on interaction
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    requestScreenWakeLock();
+  }
+});
+window.addEventListener('pointerdown', () => requestScreenWakeLock(), { passive: true });
+requestScreenWakeLock();
+
+// ==================== ENGINE INSTANCES ====================
 const state = new GameState();
 const particles = new ParticleSystem();
 const hands = new FirstPersonHands();
@@ -87,7 +119,6 @@ let steamTick = 0;
 let lastHudClock = '';
 let chopHandToggle = 0;
 
-// Unified touch/pointer swipe tracking
 const pointer = {
   down: false,
   startX: 0,
@@ -119,14 +150,14 @@ function syncStartOverlay() {
     btnStartPlay.textContent = '✨ Mulai Baru (Hari 1)';
   } else {
     btnContinuePlay.classList.add('hidden');
-    btnStartPlay.textContent = '🔥 Mulai Persiapan & Jualan';
+    btnStartPlay.textContent = '🔥 Buka Persiapan Jualan';
   }
   sound.setMuted(!!state.save.muted);
   btnSound.textContent = state.save.muted ? '🔇' : '🔊';
 }
 syncStartOverlay();
 
-function showToast(msg, durationMs = 2900) {
+function showToast(msg, durationMs = 2400) {
   eventToast.textContent = msg;
   eventToast.classList.remove('hidden');
   clearTimeout(toastTimer);
@@ -136,20 +167,20 @@ function showToast(msg, durationMs = 2900) {
 }
 
 function updateHud() {
-  hudDayText.textContent = `Hari ${state.save.day}`;
+  hudDayText.textContent = `H${state.save.day}`;
   const clk = state.getClockText();
   if (clk !== lastHudClock) {
     hudClockText.textContent = clk;
     lastHudClock = clk;
   }
   const hr = state.getCurrentHour();
-  hudWeatherIcon.textContent = state.weather === 'rain' ? '🌧️' : (hr < 18.6 ? '🌇' : '🌙');
+  hudWeatherIcon.textContent = state.weather === 'rain' ? '🌧️' : (hr < 17.2 ? '☀️' : hr < 18.7 ? '🌇' : '🌙');
   hudRatingText.textContent = state.save.rating.toFixed(1);
   hudMoneyText.textContent = formatRp(state.save.money);
   shopBadge.classList.toggle('hidden', !state.hasLowStock());
 }
 
-// ==================== HIT TESTING & TACTILE ACTIONS ====================
+// ==================== HIT TESTING & GAMEPLAY ACTIONS ====================
 function hitRect(x, y, r, pad = 0) {
   return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
 }
@@ -183,7 +214,6 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.wrapper, 4)) return { type: 'wrapper' };
   if (hitRect(x, y, L.bunSpot, 4)) return { type: 'bunSpot' };
   if (hitRect(x, y, L.meatZone, 4)) return { type: 'meatZone' };
-  // Allow sliding glass anywhere in upper right window opening
   if (y >= L.eaveY && y <= L.streetH) return { type: 'windowArea' };
   return null;
 }
@@ -192,11 +222,11 @@ function actionAddMeatBatch() {
   const L = renderer.layout;
   const maxCap = state.getMaxBatchCapacity();
   if (state.batch.portions >= maxCap) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `Meja seng penuh (${maxCap} porsi)!`, '#fde047', 12);
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `Penuh (${maxCap}p)`, '#fde047', 12);
     return;
   }
   if (state.save.stock.meat <= 0) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Stok daging habis! Beli di 🛒', '#fca5a5', 13);
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Daging habis!', '#fca5a5', 13);
     sound.playError();
     return;
   }
@@ -212,7 +242,6 @@ function actionAddMeatBatch() {
     state.batch.seasonings = [];
   } else {
     state.batch.portions += addQty;
-    // Mixing fresh chunks into existing batch lowers chopProgress proportionally so you re-chop nicely
     state.batch.chopProgress = Math.max(0, state.batch.chopProgress * 0.55);
   }
 
@@ -223,12 +252,10 @@ function actionAddMeatBatch() {
     particles.spawnSizzleSparks(L.meatZone.cx, L.meatZone.cy, 10);
   } else {
     sound.playBunPickup();
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 28, 'Api dingin! Besarkan LPG!', '#7dd3fc', 12);
   }
-  particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 14, `+${addQty} Porsi Daging!`, '#86efac', 13);
+  particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 14, `+${addQty}p`, '#86efac', 13);
 }
 
-// DUAL CLEAVER BULK CHOPPING (Dua Pisau Kembar Kiri-Kanan!)
 function actionDualChopMeat() {
   const L = renderer.layout;
   const b = state.batch;
@@ -238,7 +265,6 @@ function actionDualChopMeat() {
   }
 
   const cleaverLvl = state.save.upgrades.cleaver || 1;
-  // Slightly more taps for big batch, sped up by upgraded twin cleavers!
   const stepGain = 14 + (cleaverLvl - 1) * 5;
   b.chopProgress = Math.min(100, b.chopProgress + stepGain);
   b.chopCount++;
@@ -250,51 +276,75 @@ function actionDualChopMeat() {
 
   const meat = MEAT_BY_ID[b.meatId] || MEAT_TYPES[0];
   const burstColors = [meat.color, meat.highlight, meat.fatColor];
-  if (b.seasonings.includes('green_chili')) burstColors.push('#44c748');
-  if (b.seasonings.includes('cilantro')) burstColors.push('#2ca83c');
-  if (b.seasonings.includes('scallion')) burstColors.push('#89e06c');
+  if (b.seasonings.includes('cabai_rawit')) burstColors.push('#44c748', '#ef4444');
+  if (b.seasonings.includes('daun_bawang') || b.seasonings.includes('seledri')) burstColors.push('#2ca83c');
+  if (b.seasonings.includes('telur_ayam')) burstColors.push('#fde047', '#fef3c7');
 
   particles.spawnChopBurst(L.meatZone.cx, L.meatZone.cy, burstColors, 11);
 
   if (b.chopProgress >= 100 && b.chopProgress - stepGain < 100) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 24, `✨ ${b.portions} Porsi Halus & Siap!`, '#86efac', 14);
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 22, `✓ ${b.portions}p Siap`, '#86efac', 14);
   }
 }
 
 function actionAddSeasoning(item, isExtra = false) {
   const L = renderer.layout;
   if (isExtra && !state.save.unlockedExtras.includes(item.id)) {
-    particles.spawnPopup(item.cx, item.cy - 10, 'Buka di 🛒 Menu Baru!', '#fde047', 12);
+    particles.spawnPopup(item.cx, item.cy - 10, 'Buka di 🛒', '#fde047', 12);
     sound.playError();
     return;
   }
 
   const stockKey = item.stockKey;
   if ((state.save.stock[stockKey] || 0) <= 0) {
-    particles.spawnPopup(item.cx, item.cy, 'Stok habis! Beli di 🛒', '#fca5a5', 13);
+    particles.spawnPopup(item.cx, item.cy, 'Stok habis!', '#fca5a5', 12);
     sound.playError();
     return;
   }
 
+  // Eggs (Telur Ayam) can be cracked right onto the sizzling meat batch OR added to sliced/stuffed bun!
+  if (item.id === 'telur_ayam') {
+    if (state.batch.portions > 0) {
+      state.save.stock[stockKey]--;
+      if (!state.batch.seasonings.includes('telur_ayam')) {
+        state.batch.seasonings.push('telur_ayam');
+      }
+      sound.playSizzleBoost(0.95);
+      hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: L.meatZone.cx, dy: L.meatZone.cy, tool: 'tongs', color: '#fde047' });
+      particles.spawnChopBurst(L.meatZone.cx, L.meatZone.cy, ['#fef3c7', '#fde047', '#f59e0b'], 10);
+      particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 20, '+Telur', '#fde047', 13);
+      return;
+    } else if (state.assembly.stage === 'sliced' || state.assembly.stage === 'stuffed') {
+      state.save.stock[stockKey]--;
+      if (!state.assembly.extras.includes('telur_ayam')) state.assembly.extras.push('telur_ayam');
+      sound.playSizzleBoost(0.7);
+      hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: L.bunSpot.cx, dy: L.bunSpot.cy, tool: 'tongs', color: '#fde047' });
+      particles.spawnChopBurst(L.bunSpot.cx, L.bunSpot.cy, ['#fef3c7', '#fde047'], 8);
+      particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 20, '+Telur', '#fde047', 12);
+      return;
+    } else {
+      particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh +Daging dulu', '#fde047', 12);
+      sound.playError();
+      return;
+    }
+  }
+
   if (isExtra) {
     if (state.assembly.stage !== 'sliced' && state.assembly.stage !== 'stuffed') {
-      particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 14, 'Belah/isi roti dulu!', '#fde047', 12);
+      particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 14, 'Siapkan roti dulu', '#fde047', 12);
       return;
     }
     state.save.stock[stockKey]--;
-    if (!state.assembly.extras.includes(item.id)) {
-      state.assembly.extras.push(item.id);
-    }
+    if (!state.assembly.extras.includes(item.id)) state.assembly.extras.push(item.id);
     sound.playVeggieGrab();
     hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: L.bunSpot.cx, dy: L.bunSpot.cy, tool: 'tongs', color: item.color });
     particles.spawnChopBurst(L.bunSpot.cx, L.bunSpot.cy, [item.color, item.accent], 8);
-    particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 22, `+${item.short} (+${formatRp(item.priceBonus)})`, '#fde047', 12);
+    particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 20, `+${item.short}`, '#fde047', 12);
     return;
   }
 
-  // Regular front-counter sayur/bumbu -> mixes directly into the big sizzling meat batch on the hot zinc table!
   if (state.batch.portions <= 0 && state.assembly.stage !== 'stuffed') {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh +Daging di meja seng dulu!', '#fde047', 12);
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh +Daging dulu', '#fde047', 12);
     sound.playError();
     return;
   }
@@ -314,35 +364,29 @@ function actionAddSeasoning(item, isExtra = false) {
   if (item.kind === 'liquid') {
     tool = 'ladle';
     sound.playLiquidPour();
-    particles.spawnSplash(destX, destY, item.accent || item.color, false, 15);
+    particles.spawnSplash(destX, destY, item.accent || item.color, false, 14);
   } else if (item.kind === 'powder') {
     tool = 'shaker';
     sound.playSpiceSprinkle();
-    particles.spawnSplash(destX, destY, item.accent || item.color, true, 16);
+    particles.spawnSplash(destX, destY, item.accent || item.color, true, 15);
   } else {
     sound.playVeggieGrab();
     particles.spawnChopBurst(destX, destY, [item.color, item.accent], 9);
   }
 
   hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: destX, dy: destY, tool, color: item.color });
-  particles.spawnPopup(destX, destY - 22, `+ ${item.short} (Makin Gurih!)`, '#fff0b8', 12);
 }
 
 function actionPickupBun() {
   const L = renderer.layout;
-  if (state.assembly.stage !== 'none') {
-    particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 18, 'Selesaikan roti ini dulu!', '#fde047', 12);
-    return;
-  }
+  if (state.assembly.stage !== 'none') return;
   if (state.save.stock.buns <= 0) {
-    particles.spawnPopup(L.bunWarmZone.cx, L.bunWarmZone.cy, 'Stok roti habis! Beli di 🛒', '#fca5a5', 13);
+    particles.spawnPopup(L.bunWarmZone.cx, L.bunWarmZone.cy, 'Roti habis!', '#fca5a5', 12);
     sound.playError();
     return;
   }
-  if (state.grill.readyBuns <= 0) {
-    particles.spawnPopup(L.bunWarmZone.cx, L.bunWarmZone.cy, 'Menghangatkan roti...', '#fde047', 12);
-    return;
-  }
+  if (state.grill.readyBuns <= 0) return;
+
   state.grill.readyBuns--;
   state.save.stock.buns--;
   state.assembly.stage = 'whole';
@@ -360,10 +404,8 @@ function actionSliceBun() {
   hands.trigger('sliceBun');
   sound.playBreadSlice();
   particles.spawnCrumbs(L.bunSpot.cx, L.bunSpot.cy);
-  particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 20, 'Kress! Roti Terbelah', '#ffe082', 12);
 }
 
-// Scoop 1 portion from your pre-chopped hot bulk batch straight into the sliced Baiji Mo!
 function actionScoopBatchIntoBun() {
   const L = renderer.layout;
   const a = state.assembly;
@@ -375,12 +417,11 @@ function actionScoopBatchIntoBun() {
   }
   if (a.stage !== 'sliced') return;
   if (b.portions <= 0) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Cincang +Daging dulu!', '#fde047', 12);
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Cincang +Daging dulu', '#fde047', 12);
     sound.playError();
     return;
   }
 
-  // Consume 1 portion from bulk ready batch!
   b.portions--;
   a.meatId = b.meatId;
   a.chopQuality = b.chopProgress;
@@ -399,17 +440,13 @@ function actionScoopBatchIntoBun() {
   if (a.serveTemp >= 60) {
     particles.spawnSteam(L.bunSpot.cx, L.bunSpot.cy - 6, 5, 0.95, 0.28);
   }
-  particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 22, `Terisi! (Sisa ${b.portions}p)`, '#86efac', 12);
 }
 
 function actionWrapBun() {
   const L = renderer.layout;
-  if (state.assembly.stage !== 'stuffed') {
-    particles.spawnPopup(L.wrapper.cx, L.wrapper.cy - 14, 'Isi daging ke roti dulu!', '#fde047', 12);
-    return;
-  }
+  if (state.assembly.stage !== 'stuffed') return;
   if (state.save.stock.wrappers <= 0) {
-    particles.spawnPopup(L.wrapper.cx, L.wrapper.cy, 'Kertas habis! Beli di 🛒', '#fca5a5', 13);
+    particles.spawnPopup(L.wrapper.cx, L.wrapper.cy, 'Kertas habis!', '#fca5a5', 12);
     sound.playError();
     return;
   }
@@ -417,21 +454,15 @@ function actionWrapBun() {
   state.assembly.stage = 'wrapped';
   hands.trigger('wrapBun');
   sound.playPaperWrap();
-  particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy - 22, 'Siap Serahkan ↑', '#fde047', 13);
 }
 
-// Handover into Customer's Plastic Bag (Automatically opens sliding glass, hands over, then closes glass back!)
 function actionDeliverToBag() {
   const L = renderer.layout;
   if (state.assembly.stage !== 'wrapped') return;
 
   const front = state.getFrontCustomer();
-  if (!front) {
-    particles.spawnPopup(L.bagZone.cx, L.bagZone.cy, 'Tunggu pembeli datang ya!', '#fde047', 13);
-    return;
-  }
+  if (!front) return;
 
-  // If glass window is currently closed or cracked open, slide it open automatically for handover!
   if (state.glass.pos < 0.82) {
     state.glass.target = 1.0;
     state.glass.autoReturn = true;
@@ -455,32 +486,21 @@ function actionSetFlame(level) {
   const ok = state.setFlameLevel(level);
   if (!ok) {
     sound.playError();
-    particles.spawnPopup(L.lpgTank.cx + 15, L.lpgTank.y - 10, 'Gas LPG habis! Ganti tabung!', '#fca5a5', 13);
+    particles.spawnPopup(L.lpgTank.cx + 15, L.lpgTank.y - 10, 'LPG habis!', '#fca5a5', 12);
     return;
   }
   sound.playStoveKnob(level);
-  const fl = FLAME_LEVELS[level];
-  particles.spawnPopup(
-    L.burnerFlameZone.x + L.burnerFlameZone.w / 2,
-    L.burnerFlameZone.y - 8,
-    level === 0 ? 'Api Mati (Hemat LPG)' : `Api ${fl.short}!`,
-    level === 0 ? '#cbd5e1' : '#fde047',
-    12
-  );
 }
 
 function actionTapLpgTank() {
   const L = renderer.layout;
-  if (state.save.lpgPercent > 30) {
-    particles.spawnPopup(L.lpgTank.cx + 10, L.lpgTank.y - 10, `LPG masih ${Math.round(state.save.lpgPercent)}%`, '#86efac', 12);
-    return;
-  }
+  if (state.save.lpgPercent > 30) return;
   if (state.swapLpgTank()) {
     sound.playStoveKnob(2);
-    particles.spawnPopup(L.lpgTank.cx + 10, L.lpgTank.y - 12, '🟢 Tabung LPG Baru Terpasang!', '#86efac', 13);
+    particles.spawnPopup(L.lpgTank.cx + 10, L.lpgTank.y - 12, 'LPG 100%', '#86efac', 13);
   } else {
     sound.playError();
-    particles.spawnPopup(L.lpgTank.cx + 15, L.lpgTank.y - 12, 'Beli LPG 3kg di 🛒!', '#fca5a5', 13);
+    particles.spawnPopup(L.lpgTank.cx + 15, L.lpgTank.y - 12, 'Beli LPG di 🛒', '#fca5a5', 12);
   }
 }
 
@@ -490,29 +510,24 @@ function actionCycleGlass() {
   const next = state.cycleGlassWindow();
   sound.playGlassSlide(next > prev);
   hands.trigger('slideGlass', { gx: L.glassBtn.x, gy: L.glassBtn.y });
-  particles.spawnPopup(L.w * 0.58, L.streetH - 36, `Kaca: ${state.getGlassLabel()}`, '#bae6fd', 13);
 }
 
 function actionDiscardBun() {
-  const L = renderer.layout;
   if (state.assembly.stage === 'none') return;
   state.assembly = state._emptyAssembly();
   sound.playError();
-  particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy, 'Roti dibuang', '#fca5a5', 12);
 }
 
 // ==================== POINTER / TOUCH HANDLERS ====================
 function getCanvasPos(e) {
   const rect = canvas.getBoundingClientRect();
-  return {
-    x: e.clientX - rect.left,
-    y: e.clientY - rect.top
-  };
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
 canvas.addEventListener('pointerdown', (e) => {
   if (state.mode !== 'playing') return;
   sound.init();
+  requestScreenWakeLock();
   const pos = getCanvasPos(e);
   pointer.down = true;
   pointer.startX = pos.x;
@@ -527,28 +542,24 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = pos.x - pointer.startX;
   const dy = pos.y - pointer.startY;
 
-  // Swipe horizontally across whole Baiji Mo to slice open
   if (pointer.startZone?.type === 'bunSpot' && state.assembly.stage === 'whole' && Math.abs(dx) > 24) {
     pointer.swipeConsumed = true;
     actionSliceBun();
     return;
   }
 
-  // Swipe DOWN from bulk meat mound into sliced bun to scoop 1 portion!
   if (pointer.startZone?.type === 'meatZone' && state.assembly.stage === 'sliced' && state.batch.portions > 0 && dy > 32) {
     pointer.swipeConsumed = true;
     actionScoopBatchIntoBun();
     return;
   }
 
-  // Swipe UP from wrapped Roujiamo into customer's plastic bag!
   if (pointer.startZone?.type === 'bunSpot' && state.assembly.stage === 'wrapped' && dy < -36) {
     pointer.swipeConsumed = true;
     actionDeliverToBag();
     return;
   }
 
-  // Horizontal swipe on upper window slides the glass open or closed!
   if ((pointer.startZone?.type === 'windowArea' || pointer.startZone?.type === 'glassBtn') && Math.abs(dx) > 36) {
     pointer.swipeConsumed = true;
     const opening = dx > 0;
@@ -559,7 +570,6 @@ canvas.addEventListener('pointermove', (e) => {
     }
     state.glass.target = state.glass.userTarget;
     sound.playGlassSlide(opening);
-    particles.spawnPopup(renderer.layout.w * 0.55, renderer.layout.streetH - 36, `Kaca: ${state.getGlassLabel()}`, '#bae6fd', 13);
   }
 });
 
@@ -588,7 +598,6 @@ canvas.addEventListener('pointerup', (e) => {
     case 'meatTab':
       state.activeMeatId = zone.id;
       sound.playBunPickup();
-      particles.spawnPopup(renderer.layout.meatZone.cx, renderer.layout.plate.y - 14, MEAT_BY_ID[zone.id].name, '#fde047', 12);
       break;
     case 'addMeatBtn':
       actionAddMeatBatch();
@@ -621,12 +630,14 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
-// ==================== START, PRE-SHIFT PREP PHASE, SHOP, EOD & HELP MODALS ====================
+// ==================== MODALS: START, PREP, SHOP, CLOSE EARLY, EOD, HELP ====================
 function openPrepPhase(resetToDayOne = false) {
   sound.init();
+  requestScreenWakeLock();
   startOverlay.classList.add('hidden');
   eodModal.classList.add('hidden');
   shopModal.classList.add('hidden');
+  closeEarlyModal.classList.add('hidden');
   hudBar.classList.add('hidden');
 
   if (resetToDayOne) {
@@ -643,17 +654,17 @@ function renderPrepModal() {
   prepMoneySpan.textContent = formatRp(state.save.money);
 
   const doneCount = [state.prepTasks.veggies, state.prepTasks.broth, state.prepTasks.chili].filter(Boolean).length;
-  prepStatusBadge.textContent = doneCount === 3 ? '✓ Bumbu Lengkap!' : `${doneCount}/3 Bumbu`;
+  prepStatusBadge.textContent = doneCount === 3 ? '✓ Siap' : `${doneCount}/3`;
   prepStatusBadge.classList.toggle('done', doneCount === 3);
 
   prepVeggiesBtn.classList.toggle('done', state.prepTasks.veggies);
-  prepVeggiesBtn.textContent = state.prepTasks.veggies ? '✓ Sayur Siap' : '🔪 Iris Sayur Segar';
+  prepVeggiesBtn.textContent = state.prepTasks.veggies ? '✓ Sayur Siap' : '🔪 Iris Sayur';
 
   prepBrothBtn.classList.toggle('done', state.prepTasks.broth);
-  prepBrothBtn.textContent = state.prepTasks.broth ? '✓ Kaldu Panas' : '🍲 Rebus Kuah Kaldu';
+  prepBrothBtn.textContent = state.prepTasks.broth ? '✓ Kaldu Siap' : '🍲 Rebus Kaldu';
 
   prepChiliBtn.classList.toggle('done', state.prepTasks.chili);
-  prepChiliBtn.textContent = state.prepTasks.chili ? '✓ Chili Oil Siap' : '🌶️ Racik Chili Oil';
+  prepChiliBtn.textContent = state.prepTasks.chili ? '✓ Sambal Siap' : '🌶️ Racik Sambal';
 
   renderShopListInto(prepShopContent, currentPrepTab, () => renderPrepModal());
 }
@@ -691,22 +702,20 @@ btnPrepRestockAll.addEventListener('click', () => {
   const count = state.restockAllNeeded();
   if (count > 0) {
     sound.playUpgrade();
-    showToast(`📦 ${count} paket bahan & LPG berhasil dibeli!`);
+    showToast(`📦 ${count} paket dibeli`);
   } else {
     sound.playError();
-    showToast('Stok sudah cukup atau saldo kurang');
   }
   renderPrepModal();
 });
 
 btnOpenCart.addEventListener('click', () => {
   sound.init();
+  requestScreenWakeLock();
   prepModal.classList.add('hidden');
   hudBar.classList.remove('hidden');
   state.openCartShift();
   updateHud();
-  const bonusTxt = state.isPrepAllDone() ? ' Bumbu lengkap (+Rp 1.000/porsi)!' : '';
-  showToast(`🔥 Gerobak buka 17.00 WIB!${bonusTxt} Cincang banyak daging dulu yuk!`);
 });
 
 btnStartPlay.addEventListener('click', () => openPrepPhase(true));
@@ -720,7 +729,20 @@ btnSound.addEventListener('click', () => {
   state.persist();
 });
 
-// Shared Shop Renderer (used by both Pre-Shift Prep Modal and In-Shift Quick Shop!)
+// Close Early Controls
+btnCloseEarly.addEventListener('click', () => {
+  if (state.mode === 'playing') state.mode = 'paused';
+  closeEarlyModal.classList.remove('hidden');
+});
+btnCancelCloseEarly.addEventListener('click', () => {
+  closeEarlyModal.classList.add('hidden');
+  if (state.mode === 'paused') state.mode = 'playing';
+});
+btnConfirmCloseEarly.addEventListener('click', () => {
+  closeEarlyModal.classList.add('hidden');
+  state.closeEarly(stateCallbacks);
+});
+
 function renderShopListInto(container, tabName, onRefresh) {
   container.innerHTML = '';
 
@@ -773,7 +795,6 @@ function renderShopListInto(container, tabName, onRefresh) {
       card.querySelector('button').addEventListener('click', () => {
         if (state.buyUpgrade(upg.id)) {
           sound.playUpgrade();
-          showToast(`🔧 ${upg.name} naik ke Lv.${state.save.upgrades[upg.id]}!`);
           onRefresh();
           updateHud();
         }
@@ -787,11 +808,11 @@ function renderShopListInto(container, tabName, onRefresh) {
         id: m.id,
         icon: '🥩',
         name: m.name,
-        desc: `${m.desc} • Harga jual ${formatRp(m.basePrice)}`,
+        desc: `${m.desc} • ${formatRp(m.basePrice)}`,
         cost: m.unlockCost,
         owned: state.save.unlockedMeats.includes(m.id)
       })),
-      ...EXTRA_ADDINS.map((ex) => ({
+      ...EXTRA_ADDINS.filter((ex) => ex.unlockCost > 0).map((ex) => ({
         kind: 'extra',
         id: ex.id,
         icon: '✨',
@@ -818,7 +839,6 @@ function renderShopListInto(container, tabName, onRefresh) {
       card.querySelector('button').addEventListener('click', () => {
         if (state.unlockMenuItem(entry.kind, entry.id)) {
           sound.playUpgrade();
-          showToast(`🎉 Menu baru dibuka: ${entry.name}!`);
           onRefresh();
           updateHud();
         }
@@ -828,7 +848,6 @@ function renderShopListInto(container, tabName, onRefresh) {
   }
 }
 
-// In-Shift Quick Shop
 function openInShiftShop() {
   if (state.mode === 'playing') state.mode = 'paused';
   shopModal.classList.remove('hidden');
@@ -861,29 +880,24 @@ tabBtns.forEach((btn) => {
 
 btnRestockAll.addEventListener('click', () => {
   const count = state.restockAllNeeded();
-  if (count > 0) {
-    sound.playUpgrade();
-    showToast(`📦 ${count} paket bahan & LPG berhasil dibeli!`);
-  } else {
-    sound.playError();
-    showToast('Stok sudah cukup atau saldo kurang');
-  }
+  if (count > 0) sound.playUpgrade();
+  else sound.playError();
   renderInShiftShop();
   updateHud();
 });
 
-// End of Day Profit Report (02:00 WIB) -> Next Day goes to Pre-Shift Prep & Shopping!
 function showEndOfDayModal() {
   const s = state.dayStats;
-  const profit = s.sales + s.tips - s.expenses;
+  const profit = s.sales - s.expenses;
   const avgStar = s.ratingCount > 0 ? (s.ratingSum / s.ratingCount).toFixed(1) : state.save.rating.toFixed(1);
 
+  document.getElementById('eod-subtitle').textContent = state.closedEarly ? 'TUTUP LEBIH AWAL' : '01.00 WIB • ANTREAN SELESAI';
   document.getElementById('eod-day').textContent = state.save.day;
   document.getElementById('eod-served').textContent = `${s.served} orang`;
+  document.getElementById('eod-ojol').textContent = `${s.ojolServed} driver`;
   document.getElementById('eod-portions').textContent = `${s.portionsSold} porsi`;
   document.getElementById('eod-rating').textContent = `★ ${avgStar}`;
   document.getElementById('eod-sales').textContent = formatRp(s.sales);
-  document.getElementById('eod-tips').textContent = formatRp(s.tips);
   document.getElementById('eod-expenses').textContent = formatRp(s.expenses);
 
   const profitEl = document.getElementById('eod-profit');
@@ -899,7 +913,6 @@ btnNextDay.addEventListener('click', () => {
   openPrepPhase(false);
 });
 
-// Help Modal
 btnHelp.addEventListener('click', () => {
   if (state.mode === 'playing') state.mode = 'paused';
   helpModal.classList.remove('hidden');
@@ -926,14 +939,9 @@ const stateCallbacks = {
     const L = renderer.layout;
     if (L) {
       const px = res.customer.visualX * L.w;
-      const py = L.streetH * 0.56;
-      const payLabel = `${res.isQRIS ? 'QRIS' : 'Tunai'} +${formatRp(res.total)}`;
-      particles.spawnPopup(px, py, payLabel, '#86efac', 15);
-      if (res.tip > 0) {
-        particles.spawnPopup(px, py - 22, `${res.remark} (Tip +${formatRp(res.tip)})`, '#fde047', 11.5);
-      } else {
-        particles.spawnPopup(px, py - 22, res.remark, '#fed7aa', 11.5);
-      }
+      const py = L.streetH * 0.54;
+      const label = res.isOjol ? `${res.customer.platform.brand} +${formatRp(res.pay)}` : `+${formatRp(res.pay)}`;
+      particles.spawnPopup(px, py, label, '#86efac', 15);
     }
     updateHud();
   },
@@ -962,7 +970,6 @@ function loop(ts) {
     state.mode === 'playing'
   );
 
-  // Ambient rising steam & sizzling sparks driven by ACTUAL hot aluminum plate temperature!
   steamTick += dt;
   if (steamTick >= 0.20) {
     steamTick = 0;

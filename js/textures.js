@@ -253,18 +253,18 @@ class TextureLibrary {
     ctx.lineTo(w * 0.69, h * 0.93);
     ctx.stroke();
 
-    // Red street-food Indonesian + classic Chinese emblem stamp
+    // Authentic Indonesian street-food red stamp (100% local)
     ctx.strokeStyle = '#b9261d';
     ctx.lineWidth = 2.2;
-    ctx.strokeRect(w * 0.20, h * 0.35, w * 0.60, h * 0.38);
+    ctx.strokeRect(w * 0.18, h * 0.35, w * 0.64, h * 0.36);
 
     ctx.fillStyle = '#b9261d';
     ctx.font = 'bold 14px -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ROUJIAMO', w * 0.5, h * 0.47);
-    ctx.font = 'bold 14px serif';
-    ctx.fillText('肉夹馍', w * 0.5, h * 0.62);
+    ctx.fillText('ROUJIAMO', w * 0.5, h * 0.48);
+    ctx.font = 'bold 10px -apple-system, sans-serif';
+    ctx.fillText('KAKI LIMA', w * 0.5, h * 0.61);
     ctx.restore();
 
     return c;
