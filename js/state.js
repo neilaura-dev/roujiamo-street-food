@@ -86,12 +86,15 @@ export function createInitialSave() {
       wrappers: 32,
       lpg: 2
     },
-    // Ready-to-serve packed Roujiamo showcased on the hot aluminum warming rack!
-    displayRoujiamo: [], // Array of { price, temp, label } ready to hand straight to customers!
-    // Player-customizable Roujiamo selling price
+    // Ready-to-serve packed Roujiamo showcased on the 2-section hot warming rack (Sapi vs Ayam!)
+    displayRoujiamo: [], // Array of { variant: 'beef'|'chicken', price, temp, chopQuality, label }
+    // Player-customizable selling prices for Roujiamo Sapi & Ayam separately!
     prices: {
+      beef: 22000,
+      chicken: 18000,
       roujiamo: 20000
     },
+    regularCustomers: {}, // name -> happy visit count (>=2 becomes ❤️ Langganan Tetap!)
     lpgPercent: 100,
     hunger: 90,
     health: 100,
@@ -286,36 +289,47 @@ export class GameState {
     return (this.save.cash || 0) + (this.save.dana || 0);
   }
 
-  spendMoney(amount, preferDana = false, label = '') {
+  // ALL purchases & expenses MUST be paid in CASH (Tunai)! Money in DANA must be withdrawn first.
+  spendMoney(amount, _preferDana = false, label = '') {
     const cost = Math.round(amount);
     if (cost <= 0) return true;
-    if (this.getTotalMoney() < cost) return false;
+    if ((this.save.cash || 0) < cost) return false;
 
-    if (preferDana) {
-      const fromDana = Math.min(this.save.dana, cost);
-      this.save.dana -= fromDana;
-      this.save.cash -= (cost - fromDana);
-    } else {
-      const fromCash = Math.min(this.save.cash, cost);
-      this.save.cash -= fromCash;
-      this.save.dana -= (cost - fromCash);
-    }
-
+    this.save.cash -= cost;
     if (label) {
-      this.addTransaction(preferDana ? 'DANA' : 'Tunai', -cost, label);
+      this.addTransaction('Tunai', -cost, label);
     }
     this.persist();
     return true;
   }
 
+  getDanaWithdrawFee() {
+    // GRATIS via ATM Bank jika sudah punya Deposito Bank; Rp 2.500 via Agen BRILink / Minimarket!
+    return (this.save.finance?.depositBalance || 0) > 0 ? 0 : 2500;
+  }
+
   withdrawDanaToCash(amount) {
-    const amt = Math.min(this.save.dana, Math.round(amount));
-    if (amt <= 0) return false;
-    this.save.dana -= amt;
-    this.save.cash += amt;
-    this.addTransaction('DANA', -amt, 'Tarik Saldo ke Tunai');
+    const req = Math.min(this.save.dana || 0, Math.round(amount));
+    const fee = this.getDanaWithdrawFee();
+    if (req <= fee) return { ok: false, reason: fee > 0 ? `Minimal tarik di atas admin ${formatRp(fee)}` : 'Saldo DANA kosong' };
+    const netCash = req - fee;
+    this.save.dana -= req;
+    this.save.cash += netCash;
+    this.addTransaction('DANA', -req, fee > 0 ? `Tarik Tunai Agen (-Admin ${formatRp(fee)})` : 'Tarik Tunai ATM Bank (Gratis)');
+    this.addTransaction('Tunai', netCash, 'Masuk dari Tarik Tunai DANA');
     this.persist();
-    return true;
+    return { ok: true, gross: req, fee, netCash };
+  }
+
+  depositCashToDana(amount) {
+    const amt = Math.min(this.save.cash || 0, Math.round(amount));
+    if (amt < 10000) return { ok: false, reason: 'Minimal setor Rp 10.000 tunai' };
+    this.save.cash -= amt;
+    this.save.dana += amt;
+    this.addTransaction('Tunai', -amt, 'Setor Tunai ke Saldo DANA');
+    this.addTransaction('DANA', amt, 'Setor Masuk dari Tunai');
+    this.persist();
+    return { ok: true, amount: amt };
   }
 
   addTransaction(channel, amount, note) {
@@ -355,8 +369,18 @@ export class GameState {
           geo: { ...base.geo, ...(parsed.geo || {}) },
           upgrades: mergedUpgrades,
           stock: mergedStock,
-          displayRoujiamo: Array.isArray(parsed.displayRoujiamo) ? parsed.displayRoujiamo : [],
-          prices: { roujiamo: parsed.prices?.roujiamo || 20000 },
+          displayRoujiamo: Array.isArray(parsed.displayRoujiamo)
+            ? parsed.displayRoujiamo.map((d) => ({
+                ...d,
+                variant: d.variant || ((d.label || '').toLowerCase().includes('ayam') ? 'chicken' : 'beef')
+              }))
+            : [],
+          prices: {
+            beef: parsed.prices?.beef || Math.max(15000, (parsed.prices?.roujiamo || 20000) + 2000),
+            chicken: parsed.prices?.chicken || Math.max(12000, (parsed.prices?.roujiamo || 20000) - 2000),
+            roujiamo: parsed.prices?.roujiamo || 20000
+          },
+          regularCustomers: parsed.regularCustomers && typeof parsed.regularCustomers === 'object' ? parsed.regularCustomers : {},
           lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
           employee: { ...base.employee, ...(parsed.employee || {}) },
           finance: { ...base.finance, ...(parsed.finance || {}) },
@@ -603,9 +627,17 @@ export class GameState {
     return 5 + Math.floor((this.save.upgrades.burner - 1) / 2);
   }
 
+  getDisplaySlotCap() {
+    const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 3);
+    return 4 + extra; // 4 Sapi + 4 Ayam at Lv1 -> up to 10 Sapi + 10 Ayam at Lv10!
+  }
+
   getDisplayCapacity() {
-    const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 2);
-    return 6 + extra * 2; // 6 bungkus at Lv1 -> up to 24 bungkus at Lv10!
+    return this.getDisplaySlotCap() * 2;
+  }
+
+  getDisplayItems(variant) {
+    return (this.save.displayRoujiamo || []).filter((it) => (it.variant || 'beef') === variant);
   }
 
   // Check if calendar date changed since last session -> settle daily bills, spoilage & accumulate employee salary!
@@ -643,8 +675,8 @@ export class GameState {
       const dailyLiving = 24000;
       const dailyRetribusi = loc.retribusi || 5000;
       const totalDayBills = (dailyRent + dailyLiving + dailyRetribusi) * Math.min(2, daysPassed);
-      if (totalDayBills > 0 && this.getTotalMoney() > 0) {
-        const paid = Math.min(this.getTotalMoney(), totalDayBills);
+      if (totalDayBills > 0 && this.save.cash > 0) {
+        const paid = Math.min(this.save.cash, totalDayBills);
         this.spendMoney(paid, false, 'Sewa Kamar, Retribusi & Hidup Harian');
       }
 
@@ -660,8 +692,8 @@ export class GameState {
       }
       if ((this.save.finance.loanDebt || 0) > 0) {
         const autoInst = Math.min(this.save.finance.loanDebt, Math.round(this.save.finance.loanDebt * 0.03 * daysPassed));
-        if (autoInst > 0 && this.getTotalMoney() >= autoInst) {
-          this.spendMoney(autoInst, true, 'Cicilan KUR Bank');
+        if (autoInst > 0 && this.save.cash >= autoInst) {
+          this.spendMoney(autoInst, false, 'Cicilan KUR Bank');
           this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
         }
       }
@@ -705,8 +737,8 @@ export class GameState {
     const home = this.getHomeObj();
     const loc = this.getActiveLocationObj();
     const cycleBills = home.dailyRent + 18000 + (loc.retribusi || 5000);
-    if (cycleBills > 0 && this.getTotalMoney() > 0) {
-      const paid = Math.min(this.getTotalMoney(), cycleBills);
+    if (cycleBills > 0 && this.save.cash > 0) {
+      const paid = Math.min(this.save.cash, cycleBills);
       this.spendMoney(paid, false, 'Sewa, Retribusi & Hidup Siklus');
     }
     if (this.save.employee.hired) {
@@ -719,8 +751,8 @@ export class GameState {
     }
     if ((this.save.finance.loanDebt || 0) > 0) {
       const autoInst = Math.min(this.save.finance.loanDebt, Math.round(this.save.finance.loanDebt * 0.03));
-      if (autoInst > 0 && this.getTotalMoney() >= autoInst) {
-        this.spendMoney(autoInst, true, 'Cicilan KUR Bank');
+      if (autoInst > 0 && this.save.cash >= autoInst) {
+        this.spendMoney(autoInst, false, 'Cicilan KUR Bank');
         this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
       }
     }
@@ -980,7 +1012,7 @@ export class GameState {
     this.shiftCloseClock = this.rt.clockText;
     const elecBill = Math.round(this.save.dailyStats.cartElectricCost);
     if (elecBill > 0) {
-      const paid = Math.min(this.getTotalMoney(), elecBill);
+      const paid = Math.min(this.save.cash, elecBill);
       if (paid > 0) this.spendMoney(paid, false, 'Listrik Gerobak Sesi Ini');
     }
     this.mode = 'eod';
@@ -993,16 +1025,27 @@ export class GameState {
     return s.buns <= 5 || (s.beef + s.chicken) <= 6 || s.wrappers <= 5 || (this.save.lpgPercent <= 20 && s.lpg === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
-  // Player-adjustable Roujiamo selling price
+  // Player-adjustable selling prices for Roujiamo Sapi & Roujiamo Ayam separately!
   setMenuPrice(menuId, delta) {
-    if (menuId !== 'roujiamo') return 0;
+    if (menuId === 'beef') {
+      const cur = this.save.prices.beef || 22000;
+      this.save.prices.beef = Math.max(14000, Math.min(60000, cur + delta));
+      this.persist();
+      return this.save.prices.beef;
+    }
+    if (menuId === 'chicken') {
+      const cur = this.save.prices.chicken || 18000;
+      this.save.prices.chicken = Math.max(12000, Math.min(55000, cur + delta));
+      this.persist();
+      return this.save.prices.chicken;
+    }
     const cur = this.save.prices.roujiamo || 20000;
     this.save.prices.roujiamo = Math.max(12000, Math.min(55000, cur + delta));
     this.persist();
     return this.save.prices.roujiamo;
   }
 
-  getFairRoujiamoPrice() {
+  getFairRoujiamoPrice(variant = 'beef') {
     const propBonus = (this.save.upgrades.pernak_pernik - 1) * 1200;
     const ratingBonus = Math.max(0, (this.save.rating - 4.5) * 3000);
     const recipeBonus = (this.save.ownedRecipes || []).reduce((sum, id) => {
@@ -1013,25 +1056,30 @@ export class GameState {
     const locObj = this.getActiveLocationObj();
     const locBonus = locObj.id === 'foodcourt' || locObj.id === 'ruko_milik' ? 2000 : 0;
     const power = this.save.geo?.pricePower || 1.0;
-    return Math.round((20000 + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus) * power);
+    const baseVariant = variant === 'chicken' ? 18000 : 22000;
+    return Math.round((baseVariant + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus) * power);
   }
 
-  getPriceDemandFactor() {
-    const fair = this.getFairRoujiamoPrice();
-    const cur = (this.save.prices.roujiamo || 20000) * (this.save.geo?.pricePower || 1.0);
-    const ratio = cur / Math.max(12000, fair);
-    if (ratio <= 0.85) return 1.28;
-    if (ratio <= 1.05) return 1.06;
-    if (ratio <= 1.22) return 0.85;
-    if (ratio <= 1.45) return 0.58;
-    return 0.34;
+  getPriceDemandFactor(variant = null) {
+    const power = this.save.geo?.pricePower || 1.0;
+    const score = (v) => {
+      const fair = this.getFairRoujiamoPrice(v);
+      const cur = (v === 'chicken' ? (this.save.prices.chicken || 18000) : (this.save.prices.beef || 22000)) * power;
+      const ratio = cur / Math.max(12000, fair);
+      if (ratio <= 0.85) return 1.28;
+      if (ratio <= 1.05) return 1.06;
+      if (ratio <= 1.22) return 0.85;
+      if (ratio <= 1.45) return 0.58;
+      return 0.34;
+    };
+    if (variant) return score(variant);
+    return (score('beef') + score('chicken')) / 2;
   }
 
   estimateCurrentPortionPrice(hasBeef, hasChicken, seasonings = [], extras = []) {
     const power = this.save.geo?.pricePower || 1.0;
-    let base = this.save.prices.roujiamo || 20000;
+    let base = hasBeef ? (this.save.prices.beef || 22000) : (this.save.prices.chicken || 18000);
     if (hasBeef && hasChicken) base += 3000;
-    else if (!hasBeef && hasChicken) base = Math.max(12000, base - 2000);
 
     let spiceBonus = 0;
     const counted = new Set();
@@ -1048,17 +1096,20 @@ export class GameState {
     return Math.round((base * power) / 500) * 500;
   }
 
-  // Place a freshly wrapped Roujiamo onto the warm Display Rack on the hot aluminum plate!
+  // Place a freshly wrapped Roujiamo onto its matching Sapi or Ayam section of the Warm Display Rack!
   putWrappedIntoDisplay() {
     if (this.assembly.stage !== 'wrapped') return { ok: false, reason: 'Bungkus Roujiamo dulu!' };
-    const cap = this.getDisplayCapacity();
-    if (this.save.displayRoujiamo.length >= cap) {
-      return { ok: false, reason: `Rak Display penuh (${cap} bungkus)` };
-    }
     const a = this.assembly;
+    const variant = a.hasBeef ? 'beef' : 'chicken';
+    const slotCap = this.getDisplaySlotCap();
+    const curSlot = this.getDisplayItems(variant).length;
+    if (curSlot >= slotCap) {
+      return { ok: false, reason: `Etalase ${variant === 'beef' ? 'Sapi' : 'Ayam'} penuh (${slotCap}/${slotCap})` };
+    }
     const price = this.estimateCurrentPortionPrice(a.hasBeef, a.hasChicken, a.seasonings, a.extras);
-    const label = a.hasBeef && a.hasChicken ? 'Mix' : a.hasChicken ? 'Ayam' : 'Sapi';
+    const label = a.hasBeef && a.hasChicken ? 'Sapi+Ayam' : a.hasChicken ? 'Ayam' : 'Sapi';
     this.save.displayRoujiamo.push({
+      variant,
       price,
       temp: Math.max(68, a.serveTemp || Math.round(this.griddle.temp)),
       chopQuality: Math.max(70, a.chopQuality || 85),
@@ -1066,29 +1117,36 @@ export class GameState {
     });
     this.assembly = this._emptyAssembly();
     this.persist();
-    return { ok: true, count: this.save.displayRoujiamo.length, price, label };
+    return { ok: true, variant, count: curSlot + 1, price, label };
   }
 
-  // Employee fries meat & prepares 1 fresh Roujiamo on the SIDE STOVE -> puts directly into the Warm Display Rack!
+  // Smart Employee fries meat on SIDE STOVE -> prioritizes whichever Sapi/Ayam display section is lower or requested!
   employeeFryRoujiamoToDisplay() {
-    const cap = this.getDisplayCapacity();
-    if (this.save.displayRoujiamo.length >= cap) return { ok: false, reason: 'Display penuh' };
+    const slotCap = this.getDisplaySlotCap();
+    const beefCount = this.getDisplayItems('beef').length;
+    const chickCount = this.getDisplayItems('chicken').length;
+    const canBeef = beefCount < slotCap && this.save.stock.beef > 0;
+    const canChick = chickCount < slotCap && this.save.stock.chicken > 0;
+    if (!canBeef && !canChick) return { ok: false, reason: 'Etalase penuh / stok daging habis' };
     if (this.save.lpgPercent <= 1) return { ok: false, reason: 'Gas LPG habis' };
-    const hasBeef = this.save.stock.beef > 0;
-    const hasChicken = this.save.stock.chicken > 0;
-    if (this.save.stock.buns <= 0 || (!hasBeef && !hasChicken) || this.save.stock.wrappers <= 0) {
-      return { ok: false, reason: 'Stok bahan kurang' };
+    if (this.save.stock.buns <= 0 || this.save.stock.wrappers <= 0) {
+      return { ok: false, reason: 'Stok roti/bungkus kurang' };
+    }
+
+    const front = this.getFrontCustomer();
+    let pickBeef = false;
+    if (canBeef && canChick) {
+      if (front && front.wantedVariant === 'beef' && beefCount === 0) pickBeef = true;
+      else if (front && front.wantedVariant === 'chicken' && chickCount === 0) pickBeef = false;
+      else pickBeef = beefCount <= chickCount;
+    } else {
+      pickBeef = canBeef;
     }
 
     this.save.stock.buns--;
     this.save.stock.wrappers--;
-    let pickBeef = false;
-    let pickChicken = false;
-    if (hasBeef && hasChicken) {
-      if (this.save.stock.beef >= this.save.stock.chicken) { this.save.stock.beef--; pickBeef = true; }
-      else { this.save.stock.chicken--; pickChicken = true; }
-    } else if (hasBeef) { this.save.stock.beef--; pickBeef = true; }
-    else { this.save.stock.chicken--; pickChicken = true; }
+    if (pickBeef) this.save.stock.beef--;
+    else this.save.stock.chicken--;
 
     const usedSeasonings = [];
     if (this.save.stock.veggies > 0) { this.save.stock.veggies--; usedSeasonings.push('cabai_rawit', 'daun_bawang'); }
@@ -1097,36 +1155,47 @@ export class GameState {
     const lpgSave = Math.max(0.4, 1 - (this.save.upgrades.lpg_tank - 1) * 0.06);
     this.save.lpgPercent = Math.max(0, this.save.lpgPercent - 0.55 * lpgSave);
 
-    const price = this.estimateCurrentPortionPrice(pickBeef, pickChicken, usedSeasonings, []);
+    const variant = pickBeef ? 'beef' : 'chicken';
+    const price = this.estimateCurrentPortionPrice(pickBeef, !pickBeef, usedSeasonings, []);
     const label = pickBeef ? 'Sapi' : 'Ayam';
-    this.save.displayRoujiamo.push({ price, temp: 92, chopQuality: 92, label });
+    this.save.displayRoujiamo.push({ variant, price, temp: 92, chopQuality: 92, label });
     this.persist();
-    return { ok: true, label, price, count: this.save.displayRoujiamo.length };
+    return { ok: true, variant, label, price, count: this.save.displayRoujiamo.length };
   }
 
-  // Hand 1 ready Roujiamo straight from the Warm Display Rack into the front customer's plastic bag (ZERO WAIT!)
-  serveDisplayRoujiamo(callbacks = {}, byEmployee = false) {
+  // Hand 1 ready Roujiamo straight from either Sapi or Ayam Display section into the front customer's bag!
+  serveDisplayRoujiamo(callbacks = {}, byEmployee = false, preferredVariant = null) {
     const front = this.getFrontCustomer();
     if (!front) return { ok: false, reason: 'Belum ada pembeli' };
     if (front.qtyReceived >= front.qtyWanted) return { ok: false, reason: 'Pesanan sudah lengkap' };
     if (!this.save.displayRoujiamo.length) return { ok: false, reason: 'Display kosong!' };
 
-    const pack = this.save.displayRoujiamo.shift();
-    // Warming rack keeps display Roujiamo hot when griddle is warm!
+    const targetVar = preferredVariant || front.wantedVariant || 'beef';
+    let idx = this.save.displayRoujiamo.findIndex((it) => (it.variant || 'beef') === targetVar);
+    if (idx < 0) {
+      if (preferredVariant && !byEmployee) {
+        return { ok: false, reason: `Etalase ${preferredVariant === 'beef' ? 'Sapi' : 'Ayam'} kosong!` };
+      }
+      idx = 0; // Fallback to available variant so service never stalls
+    }
+
+    const [pack] = this.save.displayRoujiamo.splice(idx, 1);
     const rackTemp = Math.max(pack.temp || 75, Math.round(this.griddle.temp * 0.85));
     const isPipingHot = rackTemp >= 64;
     const isWellChopped = (pack.chopQuality || 85) >= 68;
+    const matchedVariant = !front.wantedVariant || (pack.variant || 'beef') === front.wantedVariant;
     const portionPrice = rackTemp >= 44 ? pack.price : Math.round(pack.price * 0.85);
 
     front.qtyReceived++;
     front.pendingTotal += portionPrice;
     front.bagBounce = 1.0;
+    if (matchedVariant) front.matchedCount = (front.matchedCount || 0) + 1;
     this.save.dailyStats.portionsSold++;
     this.save.dailyStats.displaySold++;
     this.save.totalPortionsSold++;
 
-    const done = this._checkCustomerOrderComplete(front, isPipingHot, isWellChopped, callbacks, byEmployee);
-    return { ok: true, price: portionPrice, done, customer: front, label: pack.label };
+    const done = this._checkCustomerOrderComplete(front, isPipingHot, isWellChopped, callbacks, byEmployee, matchedVariant);
+    return { ok: true, price: portionPrice, done, customer: front, label: pack.label, variant: pack.variant, matchedVariant };
   }
 
   // Clean the hot aluminum griddle (Hygiene)
@@ -1161,17 +1230,22 @@ export class GameState {
       : 0;
     const isOjol = Math.random() < ojolChance;
 
-    // Pure Roujiamo orders (no extra side dishes — what we cook & display is what they buy!)
-    const qtyWanted = isOjol
-      ? (Math.random() < 0.62 ? 1 : (Math.random() < 0.85 ? 2 : 3))
-      : (Math.random() < 0.74 ? 1 : (Math.random() < 0.95 ? 2 : 3));
+    // Preferred variant (Sapi vs Ayam — weighted slightly by which is priced better!)
+    const beefDem = this.getPriceDemandFactor('beef');
+    const chickDem = this.getPriceDemandFactor('chicken');
+    const beefShare = beefDem / Math.max(0.2, beefDem + chickDem);
+    const wantedVariant = Math.random() < beefShare ? 'beef' : 'chicken';
 
     if (isOjol) {
+      const qtyWanted = Math.random() < 0.58 ? 1 : (Math.random() < 0.85 ? 2 : 3);
       const platform = OJOL_PLATFORMS[Math.floor(Math.random() * OJOL_PLATFORMS.length)];
       const skins = ['#d5a179', '#c9956e', '#c48f68', '#dfb08c'];
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: true,
+        isRegular: false,
+        wantedVariant,
+        matchedCount: 0,
         platform,
         style: {
           name: platform.brand,
@@ -1200,9 +1274,17 @@ export class GameState {
       });
     } else {
       const style = CUSTOMER_STYLES[Math.floor(Math.random() * CUSTOMER_STYLES.length)];
+      const visits = (this.save.regularCustomers && this.save.regularCustomers[style.name]) || 0;
+      const isRegular = visits >= 2;
+      const qtyWanted = isRegular
+        ? (Math.random() < 0.45 ? 2 : (Math.random() < 0.82 ? 3 : 4))
+        : (Math.random() < 0.72 ? 1 : (Math.random() < 0.94 ? 2 : 3));
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: false,
+        isRegular,
+        wantedVariant,
+        matchedCount: 0,
         platform: null,
         style,
         qtyWanted,
@@ -1361,7 +1443,7 @@ export class GameState {
   payEmployeeSalary() {
     const emp = this.save.employee;
     if (!emp.hired || emp.unpaidSalary <= 0) return false;
-    const payAmt = Math.min(this.getTotalMoney(), emp.unpaidSalary);
+    const payAmt = Math.min(this.save.cash, emp.unpaidSalary);
     if (payAmt <= 0) return false;
     if (!this.spendMoney(payAmt, true, `Gaji ${emp.name}`)) return false;
     emp.unpaidSalary = Math.max(0, emp.unpaidSalary - payAmt);
@@ -1604,9 +1686,11 @@ export class GameState {
         this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.45);
       }
 
-      // 2. REALISTIC SIDE-STOVE FRYING LOOP (~14.5s per fresh Roujiamo cooked into Warm Display Rack!)
-      const cap = this.getDisplayCapacity();
-      const canCook = this.save.displayRoujiamo.length < cap && this.save.lpgPercent > 1 && this.save.stock.buns > 0 && (this.save.stock.beef + this.save.stock.chicken) > 0 && this.save.stock.wrappers > 0;
+      // 2. REALISTIC SIDE-STOVE FRYING LOOP (~14.5s per fresh Roujiamo cooked into Sapi or Ayam Display slot!)
+      const slotCap = this.getDisplaySlotCap();
+      const needBeefSlot = this.getDisplayItems('beef').length < slotCap && this.save.stock.beef > 0;
+      const needChickSlot = this.getDisplayItems('chicken').length < slotCap && this.save.stock.chicken > 0;
+      const canCook = (needBeefSlot || needChickSlot) && this.save.lpgPercent > 1 && this.save.stock.buns > 0 && this.save.stock.wrappers > 0;
       if (canCook) {
         this.employeeCookTimer -= dt * speedMult;
         const pct = Math.max(0, Math.min(100, Math.round((1 - this.employeeCookTimer / this.employeeCookDuration) * 100)));
@@ -1649,9 +1733,19 @@ export class GameState {
           callbacks.onToast?.('⚡ Mati lampu PLN 28 detik! Beli Genset di Aset biar tetap terang', 3600);
         }
       } else if (roll < 0.66 && loc.isTrotoarLiar) {
-        const fine = Math.min(this.getTotalMoney(), 35000);
-        if (fine > 0) this.spendMoney(fine, false, 'Penertiban Satpol PP (Trotoar)');
-        callbacks.onToast?.('🚨 Razia Satpol PP di trotoar! Sewa lapak resmi / Ruko biar aman!', 3800);
+        if (this.save.cash > 2000000 && Math.random() < 0.55) {
+          if (this.save.ownedHousehold.includes('cctv')) {
+            callbacks.onToast?.('📹 CCTV gerobak menggagalkan copet yang mengincar laci tunaimu!', 3600);
+          } else {
+            const stolen = Math.min(this.save.cash, 75000 + Math.round(Math.random() * 110000));
+            this.spendMoney(stolen, false, 'Kehilangan Tunai (Laci Terlalu Penuh di Gang)');
+            callbacks.onToast?.(`⚠️ Bawa terlalu banyak Tunai di pinggir gang! Hilang ${formatRp(stolen)} — simpan ke DANA/Bank atau pasang CCTV!`, 4000);
+          }
+        } else {
+          const fine = Math.min(this.save.cash, 35000);
+          if (fine > 0) this.spendMoney(fine, false, 'Penertiban Satpol PP (Trotoar)');
+          callbacks.onToast?.('🚨 Razia Satpol PP di trotoar! Sewa lapak resmi / Ruko biar aman!', 3800);
+        }
       } else {
         this.vloggerBoostTimer = 75;
         this._pushReview('Food Vlogger Lokal', 'TikTok / Maps', 5, `Lagi viral di ${this.save.geo.district || this.save.geo.city}! Daging cincangnya juara!`);
@@ -1730,35 +1824,58 @@ export class GameState {
     const isPipingHot = a.serveTemp >= 68;
     const isWarm = a.serveTemp >= 46;
     const isWellChopped = a.chopQuality >= 68;
+    const servedVar = a.hasBeef ? 'beef' : 'chicken';
+    const matchedVariant = !customer.wantedVariant || servedVar === customer.wantedVariant || (a.hasBeef && a.hasChicken);
     const portionPrice = isWarm ? basePrice : Math.round(basePrice * 0.85);
 
     customer.qtyReceived++;
     customer.pendingTotal += portionPrice;
     customer.bagBounce = 1.0;
+    if (matchedVariant) customer.matchedCount = (customer.matchedCount || 0) + 1;
     this.save.dailyStats.portionsSold++;
     this.save.totalPortionsSold++;
 
     this.assembly = this._emptyAssembly();
-    this._checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, false);
+    this._checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, false, matchedVariant);
   }
 
-  _checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, byEmployee = false) {
+  _checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, byEmployee = false, matchedVariant = true) {
     const finishedAll = customer.qtyReceived >= customer.qtyWanted;
 
     let stars = isPipingHot && isWellChopped ? 5.0 : 4.3;
+    if (matchedVariant) stars = Math.min(5.0, stars + 0.15);
+    else stars = Math.max(3.6, stars - 0.35);
     if (this.save.hygiene < 35) stars -= 0.7;
     if (this.getPriceDemandFactor() < 0.7) stars -= 0.5;
     stars = Math.max(2.5, Math.min(5.0, stars));
 
     let paidTotal = 0;
     let commissionCut = 0;
+    let changeLowWarn = false;
 
     if (finishedAll) {
+      const grossTotal = customer.pendingTotal;
+      if (!customer.isOjol && !customer.isQRIS) {
+        // Realistic cash change check: if buyer pays with 50rb/100rb note and drawer has <30rb cash!
+        const noteBill = grossTotal <= 50000 ? 50000 : 100000;
+        const changeNeed = Math.max(0, noteBill - grossTotal);
+        if (changeNeed > 10000 && (this.save.cash || 0) < changeNeed) {
+          changeLowWarn = true;
+          stars = Math.max(3.0, stars - 0.15);
+        }
+      }
+
       this.save.dailyStats.ratingSum += stars;
       this.save.dailyStats.ratingCount++;
       this.save.rating = Number(Math.max(2.0, Math.min(5.0, this.save.rating * 0.90 + stars * 0.10)).toFixed(2));
 
-      const grossTotal = customer.pendingTotal;
+      // Grow Loyal Regular Customer relationship (❤️ Langganan Tetap after 2+ satisfied visits!)
+      if (!customer.isOjol && stars >= 4.4 && (customer.matchedCount || 0) > 0) {
+        if (!this.save.regularCustomers) this.save.regularCustomers = {};
+        const nm = customer.style.name;
+        this.save.regularCustomers[nm] = (this.save.regularCustomers[nm] || 0) + 1;
+      }
+
       if (customer.isOjol) {
         // Real 18% Ojol platform commission!
         commissionCut = Math.round(grossTotal * OJOL_COMMISSION_RATE);
@@ -1781,6 +1898,9 @@ export class GameState {
         this.save.cash += paidTotal;
         this.save.dailyStats.cashSales += paidTotal;
         this.addTransaction('Tunai', paidTotal, `${customer.style.name}`);
+        if (changeLowWarn) {
+          callbacks.onToast?.('💵 Uang kembalian di laci kurang! Tarik Tunai DANA buat modal kembalian', 3000);
+        }
       }
 
       customer.mood = isPipingHot ? 'delighted' : 'happy';
@@ -1838,7 +1958,7 @@ export class GameState {
       const targetCap = item.perishable ? Math.min(maxCap, Math.max(20, safeCap)) : maxCap;
       const threshold = item.id === 'lpg' ? 2 : targetCap * 0.60;
       const { cost } = this.getStockMarketInfo(item);
-      if ((this.save.stock[item.id] || 0) < threshold && this.getTotalMoney() >= cost) {
+      if ((this.save.stock[item.id] || 0) < threshold && this.save.cash >= cost) {
         if (this.buyStock(item.id)) bought++;
       }
     }
@@ -2190,7 +2310,7 @@ export class GameState {
 
   repayKurLoan(amount) {
     const debt = this.save.finance.loanDebt || 0;
-    const pay = Math.min(debt, Math.round(amount), this.getTotalMoney());
+    const pay = Math.min(debt, Math.round(amount), this.save.cash);
     if (pay <= 0) return false;
     if (!this.spendMoney(pay, true, 'Bayar Cicilan KUR Bank')) return false;
     this.save.finance.loanDebt = Math.max(0, debt - pay);
@@ -2199,7 +2319,7 @@ export class GameState {
   }
 
   depositToBank(amount) {
-    const amt = Math.min(Math.round(amount), this.getTotalMoney());
+    const amt = Math.min(Math.round(amount), this.save.cash);
     if (amt <= 0) return false;
     if (!this.spendMoney(amt, true, 'Setor Deposito Bank')) return false;
     this.save.finance.depositBalance = (this.save.finance.depositBalance || 0) + amt;

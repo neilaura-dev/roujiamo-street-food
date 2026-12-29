@@ -146,7 +146,7 @@ export class GameRenderer {
       h: Math.round(plateH * 0.34)
     };
 
-    // TOP WARM DISPLAY RACK FOR READY-TO-SERVE PACKED ROUJIAMO (Pajang Roujiamo yang kita jual sendiri!)
+    // SPLIT 2-SECTION WARM DISPLAY RACK: LEFT = 🥩 SAPI, RIGHT = 🍗 AYAM!
     const dispH = Math.max(30, Math.min(42, Math.round(plateH * 0.145)));
     const displayRack = {
       x: plateX + 5,
@@ -155,6 +155,24 @@ export class GameRenderer {
       h: dispH,
       cx: plateX + plateW / 2,
       cy: plateY + 5 + dispH / 2
+    };
+    const dispGap = 4;
+    const dispHalfW = Math.floor((displayRack.w - dispGap) / 2);
+    const displayBeefRack = {
+      x: displayRack.x,
+      y: displayRack.y,
+      w: dispHalfW,
+      h: dispH,
+      cx: displayRack.x + dispHalfW / 2,
+      cy: displayRack.cy
+    };
+    const displayChickenRack = {
+      x: displayRack.x + dispHalfW + dispGap,
+      y: displayRack.y,
+      w: displayRack.w - dispHalfW - dispGap,
+      h: dispH,
+      cx: displayRack.x + dispHalfW + dispGap + (displayRack.w - dispHalfW - dispGap) / 2,
+      cy: displayRack.cy
     };
 
     const mainTop = plateY + dispH + 9;
@@ -260,7 +278,7 @@ export class GameRenderer {
     this.layout = {
       w, h, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
       trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
-      displayRack, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
+      displayRack, displayBeefRack, displayChickenRack, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
       stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone
     };
     return this.layout;
@@ -1000,14 +1018,16 @@ export class GameRenderer {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       this._drawFitText(ctx, customer.platform.brand, bx + bw / 2, by + 11.2, bw - 16, 8.8, 6.8, 800);
     } else {
-      ctx.fillStyle = '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      this._drawFitText(ctx, customer.style.name, bx + 7, by + 4.5, bw - 44, 9.2, 7.0, 800);
+      const dispName = customer.isRegular ? `❤️${customer.style.name}` : customer.style.name;
+      ctx.fillStyle = customer.isRegular ? '#be123c' : '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 44, 9.0, 6.8, 800);
       ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.textAlign = 'right';
       this._drawFitText(ctx, customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 7, by + 5.5, 34, 8.2, 6.8, 800);
     }
 
+    const wantIcon = customer.wantedVariant === 'chicken' ? '🍗Ayam' : '🥩Sapi';
     ctx.fillStyle = '#1e293b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `${customer.qtyReceived} / ${customer.qtyWanted} porsi`, bx + bw / 2, by + 27.5, bw - 12, 10.6, 8.2, 800);
+    this._drawFitText(ctx, `${wantIcon} • ${customer.qtyReceived}/${customer.qtyWanted}p`, bx + bw / 2, by + 27.5, bw - 10, 10.2, 7.6, 800);
     ctx.restore();
   }
 
@@ -1301,7 +1321,7 @@ export class GameRenderer {
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.7, tempPillW - 8, 8.4, 6.8, 800);
 
-    this._drawRoujiamoDisplayRack(ctx, displayRack, state);
+    this._drawRoujiamoDisplayRack(ctx, L, state);
     this._drawBulkMeatBatch(ctx, meatZone, state, hands);
     this._drawPlateBtn(ctx, addBeefBtn, `+Sapi ${state.save.stock.beef}`, state.batch.portions === 0 && state.save.stock.beef > 0);
     this._drawPlateBtn(ctx, addChickenBtn, `+Ayam ${state.save.stock.chicken}`, state.batch.portions === 0 && state.save.stock.chicken > 0);
@@ -1313,68 +1333,81 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // WARM DISPLAY RACK ON TOP EDGE OF HOT ALUMINUM PLATE (Displays Ready-to-Serve Packed Roujiamo!)
-  _drawRoujiamoDisplayRack(ctx, rack, state) {
-    const list = state.save.displayRoujiamo || [];
-    const count = list.length;
-    const cap = state.getDisplayCapacity();
+  // SPLIT 2-SECTION WARM DISPLAY RACK: LEFT = 🥩 SAPI, RIGHT = 🍗 AYAM!
+  _drawRoujiamoDisplayRack(ctx, L, state) {
+    this._drawDisplayHalf(ctx, L.displayBeefRack, state, 'beef');
+    this._drawDisplayHalf(ctx, L.displayChickenRack, state, 'chicken');
+  }
+
+  _drawDisplayHalf(ctx, rack, state, variant) {
+    const isBeef = variant === 'beef';
+    const items = state.getDisplayItems ? state.getDisplayItems(variant) : [];
+    const count = items.length;
+    const cap = state.getDisplaySlotCap ? state.getDisplaySlotCap() : 4;
     const front = state.getFrontCustomer();
-    const canPut = state.assembly.stage === 'wrapped' && count < cap;
-    const canServe = !canPut && front && front.qtyReceived < front.qtyWanted && count > 0;
-    const pulse = (canPut || canServe) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
+    const holdingMatch = state.assembly.stage === 'wrapped' && ((state.assembly.hasBeef ? 'beef' : 'chicken') === variant);
+    const canPut = holdingMatch && count < cap;
+    const customerWants = !holdingMatch && front && front.qtyReceived < front.qtyWanted && count > 0;
+    const isWantedMatch = customerWants && (!front.wantedVariant || front.wantedVariant === variant);
+    const pulse = (canPut || isWantedMatch) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
 
     ctx.save();
-    // Stainless steel wire warming rack tray
-    ctx.fillStyle = count > 0 ? 'rgba(38, 22, 14, 0.88)' : 'rgba(20, 16, 15, 0.72)';
+    ctx.fillStyle = isBeef
+      ? (count > 0 ? 'rgba(56, 20, 14, 0.90)' : 'rgba(28, 14, 12, 0.78)')
+      : (count > 0 ? 'rgba(54, 34, 12, 0.90)' : 'rgba(26, 20, 12, 0.78)');
     ctx.strokeStyle = canPut
       ? `rgba(253, 224, 71, ${pulse})`
-      : canServe
+      : isWantedMatch
         ? `rgba(74, 222, 128, ${pulse})`
-        : 'rgba(245, 193, 86, 0.42)';
-    ctx.lineWidth = (canPut || canServe) ? 2.2 : 1.2;
-    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 8); ctx.fill(); ctx.stroke();
+        : isBeef ? 'rgba(248, 113, 113, 0.50)' : 'rgba(251, 191, 36, 0.50)';
+    ctx.lineWidth = (canPut || isWantedMatch) ? 2.1 : 1.2;
+    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 7); ctx.fill(); ctx.stroke();
 
-    // Subtle stainless wire grille bars underneath displayed Roujiamo
-    ctx.strokeStyle = 'rgba(203, 213, 225, 0.18)';
+    // Wire grille lines
+    ctx.strokeStyle = 'rgba(203, 213, 225, 0.16)';
     ctx.lineWidth = 1;
-    for (let x = rack.x + 14; x < rack.x + rack.w - 10; x += 14) {
+    for (let x = rack.x + 12; x < rack.x + rack.w - 8; x += 12) {
       ctx.beginPath(); ctx.moveTo(x, rack.y + 3); ctx.lineTo(x, rack.y + rack.h - 3); ctx.stroke();
     }
 
-    // Right status & action pill (computed first so left icons & label NEVER collide with it!)
-    const pillW = Math.min(106, Math.max(76, Math.round(rack.w * 0.40)));
-    const pillX = rack.x + rack.w - pillW - 4;
-    const pillY = rack.y + 4;
-    const pillH = rack.h - 8;
+    const pillW = Math.min(Math.round(rack.w * 0.58), 72);
+    const pillX = rack.x + rack.w - pillW - 3;
+    const pillY = rack.y + 3.5;
+    const pillH = rack.h - 7;
 
-    // Draw REAL studio photo packedRoujiamo sprites strictly inside left clear area [rack.x + 6 .. pillX - 6]!
+    // Packed Roujiamo photos neatly inside left portion of this section!
     const packedImg = sprites.get('packedRoujiamo');
-    const leftAreaW = Math.max(24, pillX - rack.x - 10);
-    const itemSize = Math.min(rack.h - 4, 30);
-    const stepX = Math.max(18, Math.min(24, itemSize * 0.8));
-    const showMax = Math.min(count, Math.max(1, Math.floor((leftAreaW - itemSize * 0.3) / stepX)));
-    for (let i = 0; i < showMax; i++) {
-      const ix = rack.x + 8 + itemSize * 0.5 + i * stepX;
-      if (ix + itemSize * 0.48 > pillX - 4) break;
+    const leftAreaW = Math.max(16, pillX - rack.x - 6);
+    const itemSize = Math.min(rack.h - 5, 25);
+    const stepX = Math.max(11, Math.min(16, itemSize * 0.65));
+    for (let i = 0; i < count; i++) {
+      const ix = rack.x + 5 + itemSize * 0.45 + i * stepX;
+      if (ix + itemSize * 0.4 > pillX - 2) break;
       if (packedImg) this._drawFit(ctx, packedImg, ix, rack.cy, itemSize, itemSize);
     }
 
-    ctx.fillStyle = canPut ? 'rgba(180, 83, 9, 0.94)' : canServe ? 'rgba(21, 128, 61, 0.94)' : 'rgba(15, 23, 42, 0.86)';
-    ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 6); ctx.fill();
+    ctx.fillStyle = canPut
+      ? 'rgba(180, 83, 9, 0.95)'
+      : isWantedMatch
+        ? 'rgba(21, 128, 61, 0.95)'
+        : isBeef ? 'rgba(127, 29, 29, 0.88)' : 'rgba(146, 64, 14, 0.88)';
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 5); ctx.fill();
 
-    ctx.fillStyle = canPut ? '#fef08a' : canServe ? '#dcfce7' : '#fde68a';
+    ctx.fillStyle = canPut ? '#fef08a' : isWantedMatch ? '#dcfce7' : '#fff7ed';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const icon = isBeef ? '🥩' : '🍗';
+    const shortName = isBeef ? 'Sapi' : 'Ayam';
     const labelTxt = canPut
-      ? `+ Pajang (${count}/${cap})`
-      : canServe
-        ? `⚡ Saji (${count}/${cap})`
-        : `Display: ${count}/${cap}`;
-    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 8, 8.4, 6.4, 900);
+      ? `+${shortName} ${count}/${cap}`
+      : isWantedMatch
+        ? `⚡${shortName} ${count}`
+        : `${icon}${shortName} ${count}/${cap}`;
+    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 6, 8.0, 6.0, 900);
 
     if (count === 0 && !canPut) {
-      ctx.fillStyle = 'rgba(255, 235, 200, 0.62)';
+      ctx.fillStyle = isBeef ? 'rgba(254, 202, 202, 0.55)' : 'rgba(254, 240, 138, 0.55)';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, 'Rak Pajang Hangat', rack.x + 8, rack.cy + 0.5, leftAreaW - 4, 8.2, 6.4, 700);
+      this._drawFitText(ctx, 'Kosong', rack.x + 6, rack.cy + 0.5, leftAreaW - 2, 7.6, 5.8, 700);
     }
     ctx.restore();
   }

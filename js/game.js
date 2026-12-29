@@ -142,11 +142,16 @@ const eatContent = document.getElementById('eat-content');
 const btnCloseEat = document.getElementById('btn-close-eat');
 
 const walletModal = document.getElementById('wallet-modal');
+const walletFeeNote = document.getElementById('wallet-fee-note');
 const walletCashEl = document.getElementById('wallet-cash');
 const walletDanaEl = document.getElementById('wallet-dana');
 const walletTxList = document.getElementById('wallet-tx-list');
 const btnCloseWallet = document.getElementById('btn-close-wallet');
 const btnWithdrawDana = document.getElementById('btn-withdraw-dana');
+const btnWd100 = document.getElementById('btn-wd-100');
+const btnWd500 = document.getElementById('btn-wd-500');
+const btnWd1m = document.getElementById('btn-wd-1m');
+const btnDep500 = document.getElementById('btn-dep-500');
 
 const closeStoreModal = document.getElementById('close-store-modal');
 const btnCloseAfterQueue = document.getElementById('btn-close-after-queue');
@@ -327,7 +332,9 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.oilBottles, 4)) return { type: 'oilBottles' };
   if (hitRect(x, y, L.bagZone, 8)) return { type: 'bag' };
   for (const t of L.trays) if (hitRect(x, y, t, 2)) return { type: 'tray', item: t };
-  if (hitRect(x, y, L.displayRack, 3)) return { type: 'displayRack' };
+  if (L.displayBeefRack && hitRect(x, y, L.displayBeefRack, 3)) return { type: 'displayBeef' };
+  if (L.displayChickenRack && hitRect(x, y, L.displayChickenRack, 3)) return { type: 'displayChicken' };
+  if (hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
   if (hitRect(x, y, L.addBeefBtn, 3)) return { type: 'addBeef' };
@@ -368,18 +375,20 @@ function actionCleanGriddle() {
   }
 }
 
-// Tap Warm Roujiamo Display Rack:
-// - If holding a freshly wrapped Roujiamo -> place it onto the Warm Display Rack!
-// - Otherwise if front customer is waiting & display has ready Roujiamo -> instant 1-tap handover!
-function actionTapDisplayRack() {
+// Tap Sapi or Ayam section of the Warm Roujiamo Display Rack:
+// - If holding a freshly wrapped Roujiamo -> place it into its matching Sapi or Ayam section!
+// - Otherwise if front customer is waiting -> instant 1-tap handover from the tapped section!
+function actionTapDisplayRack(variant = 'beef') {
   const L = renderer.layout;
-  const rack = L.displayRack;
+  const rack = variant === 'chicken' ? (L.displayChickenRack || L.displayRack) : (L.displayBeefRack || L.displayRack);
 
   if (state.assembly.stage === 'wrapped') {
     const put = state.putWrappedIntoDisplay();
     if (put.ok) {
       sound.playPaperWrap();
-      particles.spawnPopup(rack.cx, rack.y - 4, `✓ Dipajang (${put.count}/${state.getDisplayCapacity()})`, '#fde047', 12);
+      const targetRack = put.variant === 'chicken' ? (L.displayChickenRack || L.displayRack) : (L.displayBeefRack || L.displayRack);
+      const ic = put.variant === 'chicken' ? '🍗' : '🥩';
+      particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} Dipajang (${put.count}/${state.getDisplaySlotCap()})`, '#fde047', 12);
     } else {
       sound.playError();
       particles.spawnPopup(rack.cx, rack.y - 4, put.reason, '#fca5a5', 11);
@@ -387,8 +396,9 @@ function actionTapDisplayRack() {
     return;
   }
 
+  const slotItems = state.getDisplayItems(variant);
   const front = state.getFrontCustomer();
-  if (front && front.qtyReceived < front.qtyWanted && state.save.displayRoujiamo.length > 0) {
+  if (front && front.qtyReceived < front.qtyWanted && slotItems.length > 0) {
     if (state.glass.pos < 0.72) {
       state.glass.target = 1.0;
       state.glass.autoReturn = true;
@@ -401,19 +411,20 @@ function actionTapDisplayRack() {
         }
       }, 600);
     }
-    const res = state.serveDisplayRoujiamo(stateCallbacks, false);
+    const res = state.serveDisplayRoujiamo(stateCallbacks, false, variant);
     if (res.ok) {
       sound.playPlasticBag();
       hands.trigger('deliverToBag', { bagX: front.visualX * L.w, bagY: L.streetH - 8 });
-      particles.spawnPopup(rack.cx, rack.y - 4, `⚡ Saji cepat!`, '#86efac', 12);
+      particles.spawnPopup(rack.cx, rack.y - 4, res.matchedVariant ? `⚡ Pas ${res.label}!` : `⚡ Saji ${res.label}`, res.matchedVariant ? '#86efac' : '#fde047', 12);
       return;
     }
   }
 
-  if (state.save.displayRoujiamo.length === 0) {
-    particles.spawnPopup(rack.cx, rack.y - 4, 'Bungkus Roujiamo lalu ketuk sini', '#fde047', 11);
+  const vName = variant === 'chicken' ? 'Ayam' : 'Sapi';
+  if (slotItems.length === 0) {
+    particles.spawnPopup(rack.cx, rack.y - 4, `Etalase ${vName} kosong`, '#fde047', 11);
   } else {
-    particles.spawnPopup(rack.cx, rack.y - 4, `Siap saji: ${state.save.displayRoujiamo.length} bungkus`, '#86efac', 11);
+    particles.spawnPopup(rack.cx, rack.y - 4, `Etalase ${vName}: ${slotItems.length}/${state.getDisplaySlotCap()}`, '#86efac', 11);
   }
 }
 
@@ -711,7 +722,8 @@ canvas.addEventListener('pointerup', (e) => {
     case 'wallet': openWalletModal(); break;
     case 'cleanBtn': actionCleanGriddle(); break;
     case 'oilBottles': actionDrizzleOil(); break;
-    case 'displayRack': actionTapDisplayRack(); break;
+    case 'displayBeef': actionTapDisplayRack('beef'); break;
+    case 'displayChicken': actionTapDisplayRack('chicken'); break;
     case 'bag': if (state.assembly.stage === 'wrapped') actionDeliverToBag(); break;
     case 'tray': actionAddSeasoning(zone.item, false); break;
     case 'extra': actionAddSeasoning(zone.item, true); break;
@@ -859,7 +871,26 @@ btnContinuePlay.addEventListener('click', () => openPrepPhase(false));
 
 function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
   container.innerHTML = '';
-  const totalWallet = state.getTotalMoney();
+  // ALL purchases MUST be paid with Cash (Tunai)! Money in DANA must be withdrawn first.
+  const totalWallet = state.save.cash || 0;
+
+  if (state.save.dana > state.getDanaWithdrawFee()) {
+    const cashBanner = document.createElement('div');
+    cashBanner.className = 'shop-item';
+    cashBanner.style.borderColor = 'rgba(56,189,248,0.52)';
+    cashBanner.style.background = 'rgba(2, 100, 200, 0.16)';
+    cashBanner.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">💵 Belanja Wajib Tunai • <span class="dana-text">DANA ${formatRp(state.save.dana)}</span></div>
+        <div class="shop-item-desc">Tarik dulu saldo DANA ke Tunai sebelum belanja! ${state.getDanaWithdrawFee() === 0 ? '(Gratis ATM Bank)' : `(Admin Agen ${formatRp(state.getDanaWithdrawFee())})`}</div>
+      </div>
+      <button class="shop-buy-btn" style="background:linear-gradient(180deg,#0284c7,#0369a1);border-color:#7dd3fc;">💸 Tarik DANA</button>
+    `;
+    cashBanner.querySelector('button').addEventListener('click', () => {
+      openWalletModal(onRefresh);
+    });
+    container.appendChild(cashBanner);
+  }
 
   if (tabName === 'restock') {
     const cycleKey = `${state.rt.dateKey}#c${state.save.cycleDay || 1}`;
@@ -1021,33 +1052,54 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(card);
     });
   } else if (tabName === 'menu') {
-    // 1. Atur Harga Jual Roujiamo Utama
-    const fairR = state.getFairRoujiamoPrice();
-    const curR = state.save.prices.roujiamo || 20000;
-    const demPct = Math.round(state.getPriceDemandFactor() * 100);
-    const rCard = document.createElement('div');
-    rCard.className = 'shop-item';
-    rCard.innerHTML = `
+    // 1. Atur Harga Jual Roujiamo Sapi & Ayam secara terpisah!
+    const fairB = state.getFairRoujiamoPrice('beef');
+    const curB = state.save.prices.beef || 22000;
+    const demB = Math.round(state.getPriceDemandFactor('beef') * 100);
+    const bCard = document.createElement('div');
+    bCard.className = 'shop-item';
+    bCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🫓 Roujiamo Utama: <strong class="gold-text">${formatRp(curR)}</strong></div>
-        <div class="shop-item-desc">Wajar ~${formatRp(fairR)} • Minat pembeli: <strong>${demPct}%</strong></div>
+        <div class="shop-item-title">🥩 Roujiamo Sapi: <strong class="gold-text">${formatRp(curB)}</strong></div>
+        <div class="shop-item-desc">Wajar ~${formatRp(fairB)} • Minat: <strong>${demB}%</strong></div>
       </div>
       <div class="price-ctrl">
         <button class="price-step-btn btn-minus">-1rb</button>
         <button class="price-step-btn btn-plus">+1rb</button>
       </div>
     `;
-    rCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('roujiamo', -1000); sound.playBunPickup(); onRefresh(); });
-    rCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('roujiamo', 1000); sound.playBunPickup(); onRefresh(); });
-    container.appendChild(rCard);
+    bCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('beef', -1000); sound.playBunPickup(); onRefresh(); });
+    bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', 1000); sound.playBunPickup(); onRefresh(); });
+    container.appendChild(bCard);
 
-    // 2. Status Rak Display Roujiamo Siap Saji
+    const fairC = state.getFairRoujiamoPrice('chicken');
+    const curC = state.save.prices.chicken || 18000;
+    const demC = Math.round(state.getPriceDemandFactor('chicken') * 100);
+    const cCard = document.createElement('div');
+    cCard.className = 'shop-item';
+    cCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🍗 Roujiamo Ayam: <strong class="gold-text">${formatRp(curC)}</strong></div>
+        <div class="shop-item-desc">Wajar ~${formatRp(fairC)} • Minat: <strong>${demC}%</strong></div>
+      </div>
+      <div class="price-ctrl">
+        <button class="price-step-btn btn-minus">-1rb</button>
+        <button class="price-step-btn btn-plus">+1rb</button>
+      </div>
+    `;
+    cCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('chicken', -1000); sound.playBunPickup(); onRefresh(); });
+    cCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('chicken', 1000); sound.playBunPickup(); onRefresh(); });
+    container.appendChild(cCard);
+
+    // 2. Status Rak Display Terpisah (Sapi vs Ayam) & Langganan Tetap
+    const sCap = state.getDisplaySlotCap();
+    const regCount = Object.values(state.save.regularCustomers || {}).filter((v) => v >= 2).length;
     const dispCard = document.createElement('div');
     dispCard.className = 'shop-item';
     dispCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🔥 Rak Display Roujiamo Hangat: <strong class="green-text">${state.save.displayRoujiamo.length} / ${state.getDisplayCapacity()} bungkus</strong></div>
-        <div class="shop-item-desc">Bungkus Roujiamo lalu ketuk rak display untuk dipajang — atau rekrut Karyawan agar dia goreng &amp; pajang otomatis di kompor sebelah!</div>
+        <div class="shop-item-title">🔥 Etalase: <strong class="green-text">🥩 ${state.getDisplayItems('beef').length}/${sCap}</strong> • <strong class="gold-text">🍗 ${state.getDisplayItems('chicken').length}/${sCap}</strong></div>
+        <div class="shop-item-desc">Sekat Sapi &amp; Ayam terpisah! ❤️ Langganan Tetap: <strong>${regCount} orang</strong> (sering borong 2-4p!)</div>
       </div>
     `;
     container.appendChild(dispCard);
@@ -1499,7 +1551,7 @@ function renderWorldMapModal() {
           <button class="shop-buy-btn btn-move ${isCurrent ? 'owned' : ''}" ${isCurrent ? 'disabled' : ''}>
             ${isCurrent ? 'Di Sini ✓' : (moveCost === 0 ? 'Pindah Gratis' : `Pindah ${formatRpShort(moveCost)}`)}
           </button>
-          <button class="shop-buy-btn btn-branch ${hasBranch ? 'owned' : ''}" ${hasBranch || state.getTotalMoney() < brCost ? 'disabled' : ''}>
+          <button class="shop-buy-btn btn-branch ${hasBranch ? 'owned' : ''}" ${hasBranch || state.save.cash < brCost ? 'disabled' : ''}>
             ${hasBranch ? 'Cabang ✓' : `🏢 ${formatRpShort(brCost)}`}
           </button>
         </div>
@@ -1573,7 +1625,7 @@ function renderEmpireModal() {
   const brs = state.save.branches || [];
   empireSub.textContent = `Cabang: ${brs.length} • ★ ${state.save.rating.toFixed(1)} • Hutang KUR: ${formatRpShort(f.loanDebt || 0)}`;
   empireContent.innerHTML = '';
-  const totalWallet = state.getTotalMoney();
+  const totalWallet = state.save.cash || 0;
 
   if (currentEmpireTab === 'branches') {
     // 1. Pre-Order Bukber / Borongan Katering 15 porsi!
@@ -1793,7 +1845,7 @@ function renderEatModal() {
   eatHealthVal.textContent = state.save.isSick ? `${Math.round(state.save.health)}% (Masuk Angin!)` : `${Math.round(state.save.health)}%`;
   eatHealthVal.className = state.save.isSick ? 'red-text' : 'green-text';
   eatContent.innerHTML = '';
-  const totalWallet = state.getTotalMoney();
+  const totalWallet = state.save.cash || 0;
 
   MEAL_OPTIONS.forEach((meal) => {
     const mc = document.createElement('div');
@@ -1829,12 +1881,29 @@ function closeEatModal() { eatModal.classList.add('hidden'); if (state.mode === 
 btnEat.addEventListener('click', openEatModal);
 btnCloseEat.addEventListener('click', closeEatModal);
 
-// Dual Wallet & DANA Modal
-function openWalletModal() { if (state.mode === 'playing') state.mode = 'paused'; walletModal.classList.remove('hidden'); renderWalletModal(); }
+// Dual Wallet & DANA Modal (Cash-only purchasing: withdraw DANA -> Tunai with real admin fee / free Bank ATM!)
+let walletOnCloseCb = null;
+function openWalletModal(onCloseCb = null) {
+  walletOnCloseCb = typeof onCloseCb === 'function' ? onCloseCb : null;
+  if (state.mode === 'playing') state.mode = 'paused';
+  walletModal.classList.remove('hidden');
+  renderWalletModal();
+}
 function renderWalletModal() {
+  const fee = state.getDanaWithdrawFee();
+  if (walletFeeNote) {
+    walletFeeNote.textContent = fee === 0
+      ? 'Belanja wajib 💵 Tunai • Tarik Tunai ATM Bank GRATIS (punya Deposito)'
+      : `Belanja wajib 💵 Tunai • Tarik DANA via Agen/Indomaret (Admin ${formatRp(fee)})`;
+  }
   walletCashEl.textContent = formatRp(state.save.cash);
   walletDanaEl.textContent = formatRp(state.save.dana);
-  btnWithdrawDana.disabled = state.save.dana <= 0;
+  const canWd = state.save.dana > fee;
+  btnWithdrawDana.disabled = !canWd;
+  if (btnWd100) btnWd100.disabled = state.save.dana < 100000;
+  if (btnWd500) btnWd500.disabled = state.save.dana < 500000;
+  if (btnWd1m) btnWd1m.disabled = state.save.dana < 1000000;
+  if (btnDep500) btnDep500.disabled = state.save.cash < 500000;
   walletTxList.innerHTML = '';
   if (!state.transactions.length) {
     walletTxList.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:12px;">Belum ada transaksi</div>';
@@ -1852,12 +1921,40 @@ function renderWalletModal() {
     walletTxList.appendChild(row);
   });
 }
-function closeWalletModal() { walletModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; updateHud(); }
-btnWallet.addEventListener('click', openWalletModal);
-if (btnWalletDana) btnWalletDana.addEventListener('click', openWalletModal);
+function handleWithdraw(amount) {
+  const res = state.withdrawDanaToCash(amount);
+  if (res.ok) {
+    sound.playPayment(false, true);
+    showToast(`💵 Tunai +${formatRp(res.netCash)}${res.fee > 0 ? ` (Admin ${formatRp(res.fee)})` : ' (Gratis ATM!)'}`);
+    renderWalletModal();
+    updateHud();
+    if (walletOnCloseCb) walletOnCloseCb();
+  } else {
+    sound.playError();
+    showToast(res.reason);
+  }
+}
+function closeWalletModal() {
+  walletModal.classList.add('hidden');
+  const cb = walletOnCloseCb;
+  walletOnCloseCb = null;
+  if (cb) cb();
+  if (state.mode === 'paused' && shopModal.classList.contains('hidden') && empireModal.classList.contains('hidden') && eatModal.classList.contains('hidden')) {
+    state.mode = 'playing';
+  }
+  updateHud();
+}
+btnWallet.addEventListener('click', () => openWalletModal());
+if (btnWalletDana) btnWalletDana.addEventListener('click', () => openWalletModal());
 btnCloseWallet.addEventListener('click', closeWalletModal);
-btnWithdrawDana.addEventListener('click', () => {
-  if (state.withdrawDanaToCash(state.save.dana)) { sound.playPayment(false, true); renderWalletModal(); updateHud(); }
+btnWithdrawDana.addEventListener('click', () => handleWithdraw(state.save.dana));
+if (btnWd100) btnWd100.addEventListener('click', () => handleWithdraw(100000));
+if (btnWd500) btnWd500.addEventListener('click', () => handleWithdraw(500000));
+if (btnWd1m) btnWd1m.addEventListener('click', () => handleWithdraw(1000000));
+if (btnDep500) btnDep500.addEventListener('click', () => {
+  const res = state.depositCashToDana(500000);
+  if (res.ok) { sound.playDanaQris(); showToast('🏦 Rp 500.000 tunai disimpan aman ke DANA!'); renderWalletModal(); updateHud(); if (walletOnCloseCb) walletOnCloseCb(); }
+  else { sound.playError(); showToast(res.reason); }
 });
 
 // Manual Close Store Controls
@@ -2071,7 +2168,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=18').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=19').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

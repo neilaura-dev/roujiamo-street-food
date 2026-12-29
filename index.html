@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=18" />
+  <link rel="stylesheet" href="./styles.css?v=19" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -240,22 +240,28 @@
         <div class="modal-header">
           <div>
             <h2>💙 Dompet DANA &amp; Laci Tunai</h2>
-            <p class="modal-sub">QRIS &amp; Ojol (-18% komisi) masuk Saldo DANA</p>
+            <p class="modal-sub" id="wallet-fee-note">Belanja wajib 💵 Tunai — Tarik DANA lewat Agen (Admin Rp 2.500)</p>
           </div>
           <button id="btn-close-wallet" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="wallet-cards">
           <div class="wallet-box cash-box">
-            <span>💵 Uang Tunai</span>
+            <span>💵 Uang Tunai (Untuk Belanja)</span>
             <strong id="wallet-cash">Rp 0</strong>
           </div>
           <div class="wallet-box dana-box">
-            <span>💙 Saldo DANA</span>
+            <span>💙 Saldo DANA (QRIS &amp; Ojol)</span>
             <strong id="wallet-dana">Rp 0</strong>
           </div>
         </div>
-        <div class="wallet-actions-row">
-          <button id="btn-withdraw-dana" class="btn-secondary">💸 Tarik Saldo DANA → Tunai</button>
+        <div class="wallet-actions-row" style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px; padding-bottom:6px;">
+          <button id="btn-wd-100" class="price-step-btn" style="padding:7px 3px;">💸 100rb</button>
+          <button id="btn-wd-500" class="price-step-btn" style="padding:7px 3px;">💸 500rb</button>
+          <button id="btn-wd-1m" class="price-step-btn" style="padding:7px 3px;">💸 1jt</button>
+          <button id="btn-withdraw-dana" class="price-step-btn active-filter" style="padding:7px 3px;">💸 Semua</button>
+        </div>
+        <div class="wallet-actions-row" style="display:flex; gap:6px;">
+          <button id="btn-dep-500" class="btn-secondary" style="padding:7px 10px; font-size:12px;">🏦 Setor Tunai Rp 500rb → DANA (Aman)</button>
         </div>
         <div class="mutasi-title">Mutasi Transaksi</div>
         <div id="wallet-tx-list" class="shop-content"></div>
@@ -346,6 +352,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=18"></script>
+  <script type="module" src="./js/game.js?v=19"></script>
 </body>
 </html>
