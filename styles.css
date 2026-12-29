@@ -149,9 +149,14 @@ html, body {
   gap: 2px;
   cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   transition: transform 0.1s ease, background 0.15s ease;
+}
+
+.hud-action-btn > span:not(.badge) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hud-action-btn:active {
@@ -297,28 +302,28 @@ html, body {
   -webkit-user-select: text;
 }
 
-/* Event Toast */
+/* Event Toast — positioned cleanly along the upper counter seam so it NEVER covers HUD, LPG, or Flame buttons! */
 .event-toast {
   position: absolute;
-  bottom: 36px;
+  top: 32%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 25;
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(183, 28, 28, 0.94), rgba(110, 18, 12, 0.94));
+  background: linear-gradient(135deg, rgba(168, 26, 22, 0.94), rgba(96, 16, 12, 0.94));
   border: 1px solid var(--gold);
   color: var(--gold-soft);
-  font-size: 12px;
+  font-size: clamp(10.5px, 2.8vw, 12px);
   font-weight: 700;
   letter-spacing: 0.2px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   pointer-events: none;
   white-space: nowrap;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 20px);
   overflow: hidden;
   text-overflow: ellipsis;
-  animation: toastPop 0.28s ease-out;
+  animation: toastPop 0.25s ease-out;
 }
 
 @keyframes toastPop {

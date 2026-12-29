@@ -169,6 +169,8 @@ export class GameState {
     this.mode = 'title'; // title | prep | playing | paused | eod
     this.rt = getRealTimeInfo(new Date(), this.save.geo, this.save.gameMinutes);
     this.rtTimer = 0;
+    this.shiftOpenClock = this.rt.clockText;
+    this.shiftCloseClock = null;
 
     // Dynamic weather engine (cycles naturally every 2-3.5 in-game hours / real minutes by city climate!)
     this.liveWeather = generateDynamicWeather(this.save.geo, this.rt.month, this.rt.hourFloat, null);
@@ -389,6 +391,16 @@ export class GameState {
     this.transactions = [];
     this.refreshRealTime();
     this.enterPrepPhase();
+  }
+
+  adjustStartHour(deltaHours) {
+    const cur = this.save.gameMinutes ?? (17 * 60);
+    this.save.gameMinutes = ((cur + deltaHours * 60) % 1440 + 1440) % 1440;
+    this.refreshRealTime();
+    this.cartLightOn = this.rt.sun.isDark;
+    this.syncLiveWeather(true);
+    this.persist();
+    return this.rt.clockText;
   }
 
   refreshRealTime(nowDate = new Date()) {
@@ -934,6 +946,8 @@ export class GameState {
     this.griddle.temp = this.griddle.flameLevel > 0 ? 86 : 32;
     this.griddle.bunTemp = this.griddle.temp - 4;
     this.batch = { hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: this.griddle.temp, seasonings: [] };
+    this.shiftOpenClock = this.rt.clockText;
+    this.shiftCloseClock = null;
 
     const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
     this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
@@ -952,6 +966,7 @@ export class GameState {
 
   closeNow(callbacks = {}) {
     if (this.mode !== 'playing' && this.mode !== 'paused') return;
+    this.shiftCloseClock = this.rt.clockText;
     const elecBill = Math.round(this.save.dailyStats.cartElectricCost);
     if (elecBill > 0) {
       const paid = Math.min(this.getTotalMoney(), elecBill);

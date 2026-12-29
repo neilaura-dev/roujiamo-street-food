@@ -78,6 +78,8 @@ const prepStatusBadge = document.getElementById('prep-status-badge');
 const prepRtClock = document.getElementById('prep-rt-clock');
 const prepRtWeather = document.getElementById('prep-rt-weather');
 const prepCityLabel = document.getElementById('prep-city-label');
+const btnHourMinus = document.getElementById('btn-hour-minus');
+const btnHourPlus = document.getElementById('btn-hour-plus');
 const btnPrepWorldmap = document.getElementById('btn-prep-worldmap');
 const btnPrepEmpire = document.getElementById('btn-prep-empire');
 const prepEventStrip = document.getElementById('prep-event-strip');
@@ -203,11 +205,15 @@ function syncHudClearance() {
   if (!hudBar || hudBar.classList.contains('hidden')) return;
   const shellRect = canvas.parentElement.getBoundingClientRect();
   const hudRect = hudBar.getBoundingClientRect();
-  const clearPx = Math.max(58, Math.round(hudRect.bottom - shellRect.top + 3));
+  const clearPx = Math.max(58, Math.round(hudRect.bottom - shellRect.top + 4));
   if (Math.abs((renderer.safeTop || 64) - clearPx) > 1) {
     renderer.setSafeTop(clearPx);
     renderer.computeLayout(viewW, viewH);
   }
+}
+
+if (typeof ResizeObserver !== 'undefined' && hudBar) {
+  new ResizeObserver(() => syncHudClearance()).observe(hudBar);
 }
 
 function resizeCanvas() {
@@ -806,6 +812,8 @@ function renderPrepModal() {
 prepVeggiesBtn.addEventListener('click', () => { sound.init(); state.prepTasks.veggies = true; sound.playDualCleaverChop(0, 1); setTimeout(() => sound.playDualCleaverChop(1, 2), 95); renderPrepModal(); });
 prepBrothBtn.addEventListener('click', () => { sound.init(); state.prepTasks.broth = true; sound.playLiquidPour(); renderPrepModal(); });
 prepChiliBtn.addEventListener('click', () => { sound.init(); state.prepTasks.chili = true; sound.playSpiceSprinkle(); sound.playSizzleBoost(0.7); renderPrepModal(); });
+if (btnHourMinus) btnHourMinus.addEventListener('click', () => { sound.init(); state.adjustStartHour(-1); sound.playBunPickup(); renderPrepModal(); });
+if (btnHourPlus) btnHourPlus.addEventListener('click', () => { sound.init(); state.adjustStartHour(1); sound.playBunPickup(); renderPrepModal(); });
 
 prepTabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -1718,7 +1726,9 @@ function showEndOfDayModal() {
   const profit = totalSales - (shopAndSalary + livingAndElec);
   const avgStar = s.ratingCount > 0 ? (s.ratingSum / s.ratingCount).toFixed(1) : state.save.rating.toFixed(1);
 
-  document.getElementById('eod-subtitle').textContent = `TUTUP TOKO • ${state.getClockText()} ${state.rt.tzLabel}`;
+  const openStr = state.shiftOpenClock || state.getClockText();
+  const closeStr = state.shiftCloseClock || state.getClockText();
+  document.getElementById('eod-subtitle').textContent = `JAM USAHA: ${openStr} – ${closeStr} ${state.rt.tzLabel}`;
   document.getElementById('eod-date-title').textContent = `Rekap Lapak • ${state.save.geo.district || state.save.geo.city || 'Jakarta'}`;
   document.getElementById('eod-served').textContent = `${s.served} orang`;
   document.getElementById('eod-ojol').textContent = s.ojolServed;
@@ -1902,7 +1912,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=15').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=16').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

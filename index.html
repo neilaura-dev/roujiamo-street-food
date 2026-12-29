@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body>
   <div id="app-shell">
@@ -83,13 +83,19 @@
         </div>
 
         <div class="prep-checklist">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:6px;">
-            <span class="prep-section-title" style="margin:0;">🕐 <strong class="gold-text" id="prep-rt-clock">13.00 WIB</strong> • <span id="prep-rt-weather">☀️ 29°C</span></span>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin-bottom:6px;">
+            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+              <span class="prep-section-title" style="margin:0;">⏰ Buka: <strong class="gold-text" id="prep-rt-clock">17.00 WIB</strong></span>
+              <button id="btn-hour-minus" class="price-step-btn" style="padding:2px 6px;" title="Mundur 1 jam">-1j</button>
+              <button id="btn-hour-plus" class="price-step-btn" style="padding:2px 6px;" title="Maju 1 jam">+1j</button>
+              <span id="prep-rt-weather" style="font-size:11px;color:var(--muted);">☀️ 29°C</span>
+            </div>
             <div style="display:flex; gap:4px;">
               <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
               <button id="btn-prep-empire" class="price-step-btn">🏢 Bisnis</button>
             </div>
           </div>
+          <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Jam usaha bebas — atur jam mulai sesukamu &amp; tutup toko kapan saja!</div>
           <div id="prep-event-strip" class="prep-event-strip hidden"></div>
           <div class="prep-btn-grid">
             <button id="prep-veggies" class="prep-task-btn">🔪 Iris Sayur</button>
@@ -334,6 +340,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=15"></script>
+  <script type="module" src="./js/game.js?v=16"></script>
 </body>
 </html>

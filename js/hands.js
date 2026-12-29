@@ -16,8 +16,9 @@ export class FirstPersonHands {
     this.actionData = {};
 
     // Current smooth positions (normalized 0..1 of canvas width/height)
-    this.left = { x: 0.14, y: 0.96, rot: 0.30, tool: 'none' };
-    this.right = { x: 0.86, y: 0.96, rot: -0.30, tool: 'none' };
+    // Rest cleanly below the LPG & flame controls when idle so ZERO buttons/text are ever covered!
+    this.left = { x: 0.08, y: 1.02, rot: 0.24, tool: 'none' };
+    this.right = { x: 0.92, y: 1.02, rot: -0.24, tool: 'none' };
 
     // Alternating dual-cleaver slam impulse
     this.leftChopSwing = 0;
@@ -72,15 +73,16 @@ export class FirstPersonHands {
     this.leftChopSwing = Math.max(0, this.leftChopSwing - dt * 6.0);
     this.rightChopSwing = Math.max(0, this.rightChopSwing - dt * 6.0);
 
-    const idleBobL = Math.sin(this.time * 2.0) * 0.006;
-    const idleBobR = Math.cos(this.time * 1.8) * 0.006;
+    const idleBobL = Math.sin(this.time * 2.0) * 0.004;
+    const idleBobR = Math.cos(this.time * 1.8) * 0.004;
 
-    let lx = 0.14;
-    let ly = 0.962 + idleBobL;
-    let lrot = 0.32;
-    let rx = 0.86;
-    let ry = 0.962 + idleBobR;
-    let rrot = -0.32;
+    // Rest neatly along the bottom 22px edge below stoveBay so LPG & Flame buttons are 100% unobstructed!
+    let lx = 0.08;
+    let ly = 1.025 + idleBobL;
+    let lrot = 0.24;
+    let rx = 0.92;
+    let ry = 1.025 + idleBobR;
+    let rrot = -0.24;
     let lTool = 'none';
     let rTool = 'none';
 
@@ -224,13 +226,16 @@ export class FirstPersonHands {
     const w = layout.w;
     const h = layout.h;
     const scale = Math.min(w / 400, h / 760);
+    const isIdle = this.action === 'idle';
 
+    ctx.save();
+    if (isIdle) ctx.globalAlpha = 0.62;
     this._drawHand(
       ctx,
       this.left.x * w,
       this.left.y * h,
-      w * 0.06,
-      h + 54,
+      w * 0.04,
+      h + 62,
       this.left.rot,
       'left',
       this.left.tool,
@@ -241,13 +246,14 @@ export class FirstPersonHands {
       ctx,
       this.right.x * w,
       this.right.y * h,
-      w * 0.94,
-      h + 54,
+      w * 0.96,
+      h + 62,
       this.right.rot,
       'right',
       this.right.tool,
       scale
     );
+    ctx.restore();
   }
 
   _drawHand(ctx, hx, hy, anchorX, anchorY, rot, side, tool, scale) {

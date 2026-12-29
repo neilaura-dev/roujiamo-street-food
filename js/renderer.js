@@ -54,13 +54,13 @@ export class GameRenderer {
     const pad = Math.max(5, Math.round(w * 0.015));
     const sideRailW = Math.max(26, Math.round(w * 0.088));
     const streetTop = 0;
-    const safeTop = Math.max(58, Math.min(132, Math.round(this.safeTop || 64)));
+    const safeTop = Math.max(58, Math.min(138, Math.round(this.safeTop || 64)));
     // Roof eave sits strictly below the active HTML HUD + event banner so nothing is ever hidden behind it!
-    const eaveY = Math.max(Math.round(h * 0.125), safeTop + 16);
+    const eaveY = Math.max(Math.round(h * 0.125), safeTop + 18);
     const streetH = Math.max(Math.round(h * 0.34), eaveY + 112);
 
     const counterTop = streetH;
-    const trayZoneH = Math.max(92, Math.min(138, Math.round(h * 0.158)));
+    const trayZoneH = Math.max(88, Math.min(134, Math.round(h * 0.154)));
 
     const workTop = counterTop + trayZoneH;
     const workH = Math.max(220, h - workTop);
@@ -96,15 +96,15 @@ export class GameRenderer {
     const lightSwitch = { x: 5, y: eaveY + 8, w: 28, h: 40 };
 
     const shelfW = Math.max(28, Math.round(w * 0.082));
-    const plateTopPad = 17; // Clean dedicated header strip for Temperature Pill (no overlap!)
-    const bottomPad = 6;
+    const plateTopPad = 18; // Clean dedicated header strip for Jam Usaha & Temperature Pill (zero overlap!)
+    const bottomPad = 24;   // Clean resting strip at bottom for idle hands so LPG & Flame buttons are NEVER covered!
     const stoveGap = 4;
-    const stoveBayH = Math.max(50, Math.min(64, Math.round(workH * 0.175)));
+    const stoveBayH = Math.max(48, Math.min(62, Math.round(workH * 0.168)));
 
     const plateX = pad + shelfW + 4;
     const plateY = workTop + plateTopPad;
     const plateW = w - (pad + shelfW + 4) * 2;
-    const plateH = Math.max(150, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
+    const plateH = Math.max(142, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
 
     const oilBottles = {
@@ -276,6 +276,8 @@ export class GameRenderer {
     this._drawEmployeeAssistant(ctx, L, state);
     this._drawSlidingRainGlass(ctx, L, state, particles);
     this._drawSlopedCartRoofAndProps(ctx, L, state);
+    const frontBuyer = state.getFrontCustomer();
+    if (frontBuyer) this._drawMinimalBuyerBadge(ctx, L, frontBuyer);
     particles.drawRoofEaveDripsAndSplashes(ctx);
 
     this._drawStainlessCounterAndQris(ctx, L, state);
@@ -404,8 +406,7 @@ export class GameRenderer {
       this._drawRegionalNeighborStalls(ctx, w, streetH, biome, lit, isRain);
     }
 
-    // 4. Authentic Location Road Signboard (shows exact District / City from World Map!)
-    this._drawLocationRoadSign(ctx, w, eaveY, streetH, state.save.geo, biome);
+    // Location Road Sign is drawn on the front cart frame in _drawSlopedCartRoofAndProps so customers never cover it!
 
     ctx.fillStyle = isDay || isAfternoon ? 'rgba(30, 26, 28, 0.52)' : 'rgba(12, 10, 14, 0.78)';
     for (const ped of state.pedestrians) {
@@ -702,6 +703,10 @@ export class GameRenderer {
     ctx.font = '800 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('💡', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + lightSwitch.h * 0.36);
     this._drawFitText(ctx, state.cartLightOn ? 'ON' : 'OFF', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + lightSwitch.h * 0.78, lightSwitch.w - 4, 7.8, 6.2, 800);
+    // Draw authentic Location Road Plaque on the front cart frame (ALWAYS above customers & glass — never covered!)
+    const biome = resolveStreetBiome(state.save.geo, state.rt?.month || 12, state.weather);
+    this._drawLocationRoadSign(ctx, w, eaveY, streetH, state.save.geo, biome);
+
     ctx.restore();
   }
 
@@ -722,8 +727,6 @@ export class GameRenderer {
       this._drawRealisticCharacter(ctx, c, isFront, state.assembly.stage === 'wrapped');
       ctx.restore();
     }
-    const front = state.getFrontCustomer();
-    if (front) this._drawMinimalBuyerBadge(ctx, L, front);
   }
 
   _drawRealisticCharacter(ctx, c, isFront, readyToReceive) {
@@ -1267,15 +1270,28 @@ export class GameRenderer {
     ctx.strokeStyle = '#d4dde6'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(plate.x + 1.5, plate.y + 1.5, plate.w - 3, plate.h - 3, 10); ctx.stroke();
 
-    // Temperature pill cleanly placed inside the dedicated 17px top bezel strip (ZERO overlap!)
-    const tempPillW = 54, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 16;
+    // Top bezel strip (dedicated 18px above plate): LEFT = Jam Usaha (Buka..Tutup Bebas), RIGHT = Temperature Pill!
+    const tempPillW = 52, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 16.5;
+    const openTxt = state.closingQueueMode
+      ? `⏳ Tutup stlh antrean`
+      : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Tutup Bebas`;
+    const hoursPillMaxW = Math.max(70, tempPillX - plate.x - 6);
+    const hoursPillW = Math.min(hoursPillMaxW, 152);
+    ctx.fillStyle = state.closingQueueMode ? 'rgba(154, 52, 18, 0.92)' : 'rgba(15, 36, 26, 0.90)';
+    ctx.strokeStyle = state.closingQueueMode ? '#fdba74' : 'rgba(105, 224, 131, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.roundRect(plate.x + 2, tempPillY, hoursPillW, 15, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : '#bbf7d0';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, openTxt, plate.x + 2 + hoursPillW / 2, tempPillY + 7.7, hoursPillW - 10, 8.2, 6.2, 800);
+
     const isHot = temp >= 72, isCold = temp < 48;
     ctx.fillStyle = isHot ? '#b91c1c' : isCold ? '#1e3a5f' : '#92400e';
     ctx.strokeStyle = isHot ? '#fcd34d' : isCold ? '#7dd3fc' : '#fdba74';
     ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 14.5, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 15, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.5, tempPillW - 8, 8.6, 7.0, 800);
+    this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.7, tempPillW - 8, 8.4, 6.8, 800);
 
     this._drawRoujiamoDisplayRack(ctx, displayRack, state);
     this._drawBulkMeatBatch(ctx, meatZone, state, hands);
