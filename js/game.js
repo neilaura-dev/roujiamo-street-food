@@ -29,6 +29,8 @@ import { ParticleSystem } from './particles.js';
 import { FirstPersonHands } from './hands.js';
 import { GameState } from './state.js';
 import { GameRenderer } from './renderer.js';
+import { searchCatalog, loadRegionData, renderWorldMapCanvas, haversineKm } from './world_map.js';
+import { resolveStreetBiome } from './world_biomes.js';
 
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
@@ -47,6 +49,7 @@ const eventToast = document.getElementById('event-toast');
 
 const btnEat = document.getElementById('btn-eat');
 const btnWallet = document.getElementById('btn-wallet');
+const btnMap = document.getElementById('btn-map');
 const btnShop = document.getElementById('btn-shop');
 const btnCloseStore = document.getElementById('btn-close-store');
 const btnSound = document.getElementById('btn-sound');
@@ -66,7 +69,21 @@ const prepDanaSpan = document.getElementById('prep-dana');
 const prepStatusBadge = document.getElementById('prep-status-badge');
 const prepRtClock = document.getElementById('prep-rt-clock');
 const prepRtWeather = document.getElementById('prep-rt-weather');
+const prepCityLabel = document.getElementById('prep-city-label');
+const btnPrepWorldmap = document.getElementById('btn-prep-worldmap');
 const prepEventStrip = document.getElementById('prep-event-strip');
+
+// World Map Modal (451+ Regions from the-driver-2!)
+const worldMapModal = document.getElementById('world-map-modal');
+const worldActiveSub = document.getElementById('world-active-sub');
+const worldMapCanvas = document.getElementById('world-map-canvas');
+const btnCloseWorld = document.getElementById('btn-close-world');
+const btnWmId = document.getElementById('btn-wm-id');
+const btnWmIntl = document.getElementById('btn-wm-intl');
+const btnWmPasar = document.getElementById('btn-wm-pasar');
+const worldSearchInput = document.getElementById('world-search-input');
+const btnWmBack = document.getElementById('btn-wm-back');
+const worldListContent = document.getElementById('world-list-content');
 const btnOpenHourTxt = document.getElementById('btn-open-hour-txt');
 const prepVeggiesBtn = document.getElementById('prep-veggies');
 const prepBrothBtn = document.getElementById('prep-broth');
@@ -157,6 +174,10 @@ let steamTick = 0;
 let lastHudClock = '';
 let chopHandToggle = 0;
 let draftHireSalary = state.getUmr2026();
+let worldFilterMode = 'id'; // id | intl
+let selectedWorldRegion = null;
+let loadedRegionSpots = [];
+let worldReturnMode = 'playing';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
 
@@ -700,6 +721,7 @@ function renderPrepModal() {
   prepDanaSpan.textContent = formatRp(state.save.dana);
   prepRtClock.textContent = `${state.rt.clockText} ${state.rt.tzLabel}`;
   prepRtWeather.textContent = `${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C`;
+  if (prepCityLabel) prepCityLabel.textContent = (state.save.geo.district || state.save.geo.city || 'Jakarta').slice(0, 14);
   btnOpenHourTxt.textContent = state.rt.clockText;
 
   const ev = state.rt.events.primary;
@@ -1145,6 +1167,124 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     });
   }
 }
+
+// ==================== INTERACTIVE WORLD MAP MODAL (451+ Regions from the-driver-2!) ====================
+function openWorldMapModal() {
+  worldReturnMode = state.mode;
+  if (state.mode === 'playing') state.mode = 'paused';
+  selectedWorldRegion = null;
+  loadedRegionSpots = [];
+  worldSearchInput.value = '';
+  worldMapModal.classList.remove('hidden');
+  renderWorldMapModal();
+}
+
+function closeWorldMapModal() {
+  worldMapModal.classList.add('hidden');
+  if (worldReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  if (state.mode === 'prep') renderPrepModal();
+  updateHud();
+}
+
+function renderWorldMapModal() {
+  const g = state.save.geo;
+  const biome = resolveStreetBiome(g, state.rt.month, state.weather);
+  worldActiveSub.textContent = `📍 ${g.district || g.city}, ${g.province} • ${state.rt.tzLabel} • ${biome.seasonLabel}`;
+  btnWmId.classList.toggle('active-filter', worldFilterMode === 'id');
+  btnWmIntl.classList.toggle('active-filter', worldFilterMode === 'intl');
+  btnWmBack.classList.toggle('hidden', !selectedWorldRegion);
+
+  const pasarDone = state.save.wholesalePassDate === state.rt.dateKey;
+  btnWmPasar.textContent = pasarDone ? '🏪 Grosir Aktif ✓' : '🏪 Pasar Induk (-16%)';
+
+  renderWorldMapCanvas(worldMapCanvas, g, worldFilterMode, state.save.branches || [], selectedWorldRegion);
+
+  worldListContent.innerHTML = '';
+  const q = worldSearchInput.value.trim().toLowerCase();
+
+  if (!selectedWorldRegion) {
+    const regions = searchCatalog(q, worldFilterMode).slice(0, 80);
+    if (!regions.length) {
+      worldListContent.innerHTML = '<div style="font-size:12px;color:var(--muted);text-align:center;padding:14px;">Wilayah tidak ditemukan. Coba ganti tab Indonesia / Dunia.</div>';
+      return;
+    }
+    regions.forEach((reg) => {
+      const distKm = Math.round(haversineKm(g.lat, g.lon, reg.lat, reg.lon));
+      const isHere = g.provId === reg.id;
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${reg.intl ? '🌍' : '🇮🇩'} ${reg.name} ${isHere ? '<span class="green-text">(Di Sini)</span>' : ''}</div>
+          <div class="shop-item-desc">${reg.spots} titik lokasi • Contoh: ${reg.sample} • ~${distKm.toLocaleString('id-ID')} km</div>
+        </div>
+        <button class="shop-buy-btn">Buka →</button>
+      `;
+      card.querySelector('button').addEventListener('click', async () => {
+        selectedWorldRegion = reg;
+        worldListContent.innerHTML = '<div style="font-size:12px;color:var(--gold);text-align:center;padding:16px;">🗺️ Memuat titik peta ' + reg.name + '...</div>';
+        loadedRegionSpots = await loadRegionData(reg);
+        worldSearchInput.value = '';
+        renderWorldMapModal();
+      });
+      worldListContent.appendChild(card);
+    });
+  } else {
+    const filtered = loadedRegionSpots.filter((s) => !q || s.district.toLowerCase().includes(q) || s.city.toLowerCase().includes(q) || (s.streetName || '').toLowerCase().includes(q)).slice(0, 90);
+    filtered.forEach((spot) => {
+      const distKm = Math.round(haversineKm(g.lat, g.lon, spot.lat, spot.lon));
+      const isCurrent = g.id === spot.id || (g.district === spot.district && g.provId === spot.provId);
+      const isFreeFirst = !state.save.freeFirstRelocateUsed && !spot.isInternational;
+      const moveCost = isFreeFirst ? 0 : (distKm <= 35 && !spot.isInternational ? (state.hasMotor() ? 0 : 25000) : spot.relocateCost);
+      const sb = resolveStreetBiome(spot, state.rt.month, state.weather);
+
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">📍 ${spot.district} <span class="gold-text">(${spot.city})</span></div>
+          <div class="shop-item-desc">UMR 2026: ${formatRp(spot.umr2026)} • Daya beli ${spot.pricePower}x • View: ${sb.style.replace(/_/g, ' ')} • ${distKm.toLocaleString('id-ID')} km</div>
+        </div>
+        <button class="shop-buy-btn ${isCurrent ? 'owned' : ''}" ${isCurrent ? 'disabled' : ''}>
+          ${isCurrent ? 'Di Sini ✓' : (moveCost === 0 ? 'Gratis!' : formatRp(moveCost))}
+        </button>
+      `;
+      card.querySelector('button').addEventListener('click', () => {
+        const res = state.relocateToWorldSpot(spot);
+        if (res.ok) {
+          sound.playUpgrade();
+          showToast(`🗺️ Pindah lapak ke ${spot.district}, ${spot.province}! View & cuaca diperbarui`, 3200);
+          renderWorldMapModal();
+          updateHud();
+        } else {
+          sound.playError();
+          showToast(res.reason);
+        }
+      });
+      worldListContent.appendChild(card);
+    });
+  }
+}
+
+btnMap.addEventListener('click', openWorldMapModal);
+btnPrepWorldmap.addEventListener('click', openWorldMapModal);
+btnCloseWorld.addEventListener('click', closeWorldMapModal);
+btnWmId.addEventListener('click', () => { worldFilterMode = 'id'; selectedWorldRegion = null; renderWorldMapModal(); });
+btnWmIntl.addEventListener('click', () => { worldFilterMode = 'intl'; selectedWorldRegion = null; renderWorldMapModal(); });
+btnWmBack.addEventListener('click', () => { selectedWorldRegion = null; worldSearchInput.value = ''; renderWorldMapModal(); });
+worldSearchInput.addEventListener('input', () => renderWorldMapModal());
+btnWmPasar.addEventListener('click', () => {
+  const res = state.visitPasarInduk();
+  if (res.ok) {
+    sound.playUpgrade();
+    showToast('🏪 Tiba di Pasar Induk! Semua bahan diskon grosir -16% hari ini!', 3000);
+    renderWorldMapModal();
+    updateHud();
+  } else {
+    sound.playError();
+    showToast(res.reason);
+  }
+});
 
 // In-Shift Quick Shop
 function openInShiftShop() { if (state.mode === 'playing') state.mode = 'paused'; shopModal.classList.remove('hidden'); renderInShiftShop(); }

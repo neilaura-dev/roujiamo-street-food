@@ -39,6 +39,7 @@ import {
   getOfflineSeasonalWeather,
   fetchLiveWeather
 } from './realtime.js';
+import { haversineKm } from './world_map.js';
 
 const SAVE_KEY = 'roujiamo_indo_save_v6';
 
@@ -55,7 +56,9 @@ export function createInitialSave() {
     rating: 4.7,
     totalServed: 0,
     totalPortionsSold: 0,
-    geo: { ...DEFAULT_GEO },
+    geo: { ...DEFAULT_GEO, provId: 'jakarta', district: 'Gambir', streetName: 'Gambir, Jakarta Pusat', medan: 'kota', pricePower: 1.05, isInternational: false },
+    freeFirstRelocateUsed: false,
+    wholesalePassDate: null,
     // All 6 upgrades go up to Lv 10 (NO cleaver speed upgrade!)
     upgrades: {
       burner: 1,
@@ -431,13 +434,84 @@ export class GameState {
     return Math.round(this.getStockMax(item) * ratio);
   }
 
-  // Dynamic daily market price (fluctuates per real date + event multiplier + RX-King Pasar Induk discount!)
+  // Dynamic daily market price (fluctuates per real date + event multiplier + RX-King + Pasar Induk wholesale!)
   getStockMarketInfo(item) {
     const mult = getDailyMarketMultiplier(this.rt.dateKey, item.id, this.rt.events.marketPriceMult);
     const vehDisc = this.getActiveVehicleObj().marketDiscount || 0;
-    const finalCost = Math.round((item.packCost * mult * (1 - vehDisc)) / 500) * 500;
+    const wholesaleDisc = this.save.wholesalePassDate === this.rt.dateKey ? 0.16 : 0;
+    const totalDisc = Math.min(0.36, vehDisc + wholesaleDisc);
+    const finalCost = Math.round((item.packCost * mult * (1 - totalDisc)) / 500) * 500;
     const trend = mult >= 1.10 ? 'up' : mult <= 0.93 ? 'down' : 'flat';
-    return { cost: Math.max(5000, finalCost), mult, trend };
+    return { cost: Math.max(5000, finalCost), mult, trend, isWholesale: wholesaleDisc > 0 };
+  }
+
+  // Visit Pasar Induk using RX-King fuel or transport fare to unlock wholesale discount for today!
+  visitPasarInduk() {
+    if (this.save.wholesalePassDate === this.rt.dateKey) {
+      return { ok: false, reason: 'Diskon Grosir Pasar Induk sudah aktif hari ini!' };
+    }
+    if (this.hasMotor()) {
+      const fuelNeed = 18;
+      if (this.save.fuelPct < fuelNeed) return { ok: false, reason: 'Bensin RX-King kurang! Isi di SPBU dulu' };
+      this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
+      this.save.oilPct = Math.max(0, this.save.oilPct - 4);
+    } else {
+      const fare = 28000;
+      if (!this.spendMoney(fare, false, 'Ongkos ke Pasar Induk')) return { ok: false, reason: 'Uang tidak cukup (Rp 28.000)' };
+      this.save.dailyStats.transportLapakCost += fare;
+    }
+    this.save.wholesalePassDate = this.rt.dateKey;
+    this.persist();
+    return { ok: true };
+  }
+
+  // Relocate main cart to ANY spot from the 451+ territory World Map!
+  relocateToWorldSpot(spot) {
+    if (!spot) return { ok: false, reason: 'Lokasi tidak valid' };
+    const distKm = Math.round(haversineKm(this.save.geo.lat, this.save.geo.lon, spot.lat, spot.lon));
+    const isFreeFirstIndo = !this.save.freeFirstRelocateUsed && !spot.isInternational;
+    let cost = 0;
+    if (!isFreeFirstIndo) {
+      if (distKm <= 35 && !spot.isInternational) {
+        cost = this.hasMotor() ? 0 : 25000;
+      } else {
+        cost = spot.relocateCost || (spot.isInternational ? 12000000 : 250000);
+      }
+    }
+    if (cost > 0 && !this.spendMoney(cost, true, `Pindah Lapak ke ${spot.district}`)) {
+      return { ok: false, reason: `Butuh ${formatRp(cost)} untuk pindah ke ${spot.district}` };
+    }
+    if (cost === 0 && distKm <= 35 && this.hasMotor() && !isFreeFirstIndo) {
+      const fuelNeed = Math.max(6, Math.min(28, Math.round(distKm * 0.8)));
+      if (this.save.fuelPct < fuelNeed) return { ok: false, reason: `Bensin RX-King kurang (${fuelNeed}%)` };
+      this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
+    }
+
+    if (isFreeFirstIndo) this.save.freeFirstRelocateUsed = true;
+    this.save.geo = {
+      id: spot.id,
+      provId: spot.provId,
+      city: spot.city,
+      district: spot.district,
+      streetName: spot.streetName,
+      province: spot.province,
+      country: spot.country,
+      countryCode: spot.countryCode,
+      lat: spot.lat,
+      lon: spot.lon,
+      medan: spot.medan || 'kota',
+      tzOffsetHours: spot.tzOffsetHours ?? 7,
+      umr2026: spot.umr2026 || DEFAULT_GEO.umr2026,
+      pricePower: spot.pricePower || 1.0,
+      isInternational: !!spot.isInternational
+    };
+
+    // Refresh real-time sun/clock & live Open-Meteo weather at the new coordinates!
+    this.refreshRealTime();
+    this.cartLightOn = this.rt.sun.isDark;
+    this.syncLiveWeather(true);
+    this.persist();
+    return { ok: true, distKm, cost, geo: this.save.geo };
   }
 
   getMaxBatchCapacity() {
@@ -782,15 +856,15 @@ export class GameState {
   }
 
   getFairRoujiamoPrice() {
-    // Upgradable pernak-pernik & rating justify slightly higher prices!
     const propBonus = (this.save.upgrades.pernak_pernik - 1) * 1200;
     const ratingBonus = Math.max(0, (this.save.rating - 4.5) * 3000);
-    return 20000 + propBonus + ratingBonus;
+    const power = this.save.geo?.pricePower || 1.0;
+    return Math.round((20000 + propBonus + ratingBonus) * power);
   }
 
   getPriceDemandFactor() {
     const fair = this.getFairRoujiamoPrice();
-    const cur = this.save.prices.roujiamo || 20000;
+    const cur = (this.save.prices.roujiamo || 20000) * (this.save.geo?.pricePower || 1.0);
     const ratio = cur / Math.max(12000, fair);
     if (ratio <= 0.85) return 1.28;
     if (ratio <= 1.05) return 1.06;
@@ -800,8 +874,9 @@ export class GameState {
   }
 
   estimateCurrentPortionPrice(hasBeef, hasChicken, seasonings = [], extras = []) {
+    const power = this.save.geo?.pricePower || 1.0;
     let base = this.save.prices.roujiamo || 20000;
-    if (hasBeef && hasChicken) base += 3000; // Mix Sapi + Ayam Spesial!
+    if (hasBeef && hasChicken) base += 3000;
     else if (!hasBeef && hasChicken) base = Math.max(12000, base - 2000);
 
     let spiceBonus = 0;
@@ -816,7 +891,7 @@ export class GameState {
     }
     base += Math.min(5000, spiceBonus);
     if (this.isPrepAllDone()) base += 1000;
-    return base;
+    return Math.round((base * power) / 500) * 500;
   }
 
   // Cook/Restock a Display Food item directly onto the hot griddle / drink dispenser!

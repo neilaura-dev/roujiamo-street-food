@@ -126,11 +126,24 @@ class SpriteManager {
   }
 
   _loadImage(key, src) {
+    if (this.images[key] || this._loading?.has(key)) return;
+    if (!this._loading) this._loading = new Set();
+    this._loading.add(key);
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => { this.images[key] = img; };
     img.onerror = () => {};
     img.src = src;
+  }
+
+  // Lazy-load any of the 26 world scenery sprites (buildings, mountains, seasonal trees) on demand!
+  getScenery(name) {
+    if (!name) return null;
+    const key = `scenery_${name}`;
+    if (!this.images[key]) {
+      this._loadImage(key, `./img/lingkungan/${name}.png`);
+    }
+    return this.images[key] || null;
   }
 
   get(key) {

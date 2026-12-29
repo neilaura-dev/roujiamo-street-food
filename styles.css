@@ -203,6 +203,46 @@ html, body {
   transform: scale(0.94);
 }
 
+.price-step-btn.active-filter {
+  background: linear-gradient(180deg, rgba(198, 40, 40, 0.9), rgba(130, 20, 16, 0.92));
+  border-color: var(--gold);
+  color: var(--gold-soft);
+}
+
+.world-top-wrap {
+  padding: 8px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.world-map-canvas {
+  width: 100%;
+  height: 132px;
+  border-radius: 11px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  display: block;
+}
+
+.world-filter-row, .world-search-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.world-search-input {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(245, 193, 86, 0.35);
+  background: rgba(16, 10, 8, 0.85);
+  color: var(--cream);
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* Event Toast */
 .event-toast {
   position: absolute;

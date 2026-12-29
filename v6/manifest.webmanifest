@@ -1,0 +1,18 @@
+{
+  "name": "Roujiamo Street Food Simulator",
+  "short_name": "Roujiamo 肉夹馍",
+  "description": "Simulator jajanan pinggir jalan khas China First-Person POV: racik, cincang, bungkus, dan sajikan Roujiamo hangat di pasar malam!",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#160d0a",
+  "theme_color": "#2a140e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

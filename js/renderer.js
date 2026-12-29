@@ -14,6 +14,7 @@ import {
   FLAME_LEVELS
 } from './config.js';
 import { sprites } from './sprites.js';
+import { resolveStreetBiome } from './world_biomes.js';
 
 export class GameRenderer {
   constructor() {
@@ -324,28 +325,62 @@ export class GameRenderer {
       }
     }
 
-    // Real Indonesian Ruko background from The Driver 2
-    const ruko1 = sprites.get('ruko_indo');
-    const ruko2 = sprites.get('ruko_modern');
-    if (ruko1 && ruko2) {
-      ctx.save();
-      ctx.globalAlpha = isNight ? 0.50 : isSunset || isDawn ? 0.72 : 0.88;
-      const rh = streetH * 0.62;
-      const ry = streetH * 0.28;
-      ctx.drawImage(ruko1, 0, ry, w * 0.36, rh);
-      ctx.drawImage(ruko2, w * 0.34, ry - 4, w * 0.35, rh + 4);
-      ctx.drawImage(ruko1, w * 0.67, ry, w * 0.36, rh);
-      ctx.globalAlpha = 1;
-      if (isNight || isSunset) {
-        ctx.fillStyle = isNight ? 'rgba(10, 14, 28, 0.56)' : 'rgba(65, 28, 18, 0.28)';
-        ctx.fillRect(0, ry - 6, w, streetH - ry + 6);
+    // ==================== REGIONAL STREET VIEW ENGINE (Unique front view per map/country!) ====================
+    const biome = resolveStreetBiome(state.save.geo, state.rt?.month || 12, state.weather);
+
+    // 1. Distant Iconic Mountain / Horizon Layer (Fuji, Alps, Table Mountain, Tropical Mountain)
+    if (biome.mountain) {
+      const mImg = sprites.getScenery(biome.mountain);
+      if (mImg) {
+        ctx.save();
+        ctx.globalAlpha = isNight ? 0.36 : isSunset || isDawn ? 0.62 : 0.78;
+        const mh = streetH * 0.44;
+        ctx.drawImage(mImg, 0, streetH * 0.20, w, mh);
+        ctx.restore();
       }
-      ctx.restore();
     }
 
+    // 2. Regional Architecture Buildings Layer (3 buildings across foreground street)
+    const [bLeft, bMid, bRight] = biome.buildings;
+    const imgL = sprites.getScenery(bLeft) || sprites.get('ruko_indo');
+    const imgM = sprites.getScenery(bMid) || sprites.get('ruko_modern');
+    const imgR = sprites.getScenery(bRight) || sprites.get('ruko_indo');
+    ctx.save();
+    ctx.globalAlpha = isNight ? 0.56 : isSunset || isDawn ? 0.76 : 0.92;
+    const rh = streetH * 0.62;
+    const ry = streetH * 0.27;
+    if (imgL) ctx.drawImage(imgL, -4, ry, w * 0.38, rh);
+    if (imgM) ctx.drawImage(imgM, w * 0.32, ry - 5, w * 0.38, rh + 5);
+    if (imgR) ctx.drawImage(imgR, w * 0.66, ry, w * 0.38, rh);
+    ctx.globalAlpha = 1;
+
+    // 3. Seasonal Regional Trees (Sakura, Snow Pines, Palm/Date, Savanna, Tropical)
+    const treeImg = sprites.getScenery(biome.tree);
+    if (treeImg) {
+      ctx.globalAlpha = isNight ? 0.52 : 0.88;
+      const th = streetH * 0.44;
+      const tw = th * 0.82;
+      ctx.drawImage(treeImg, -tw * 0.18, streetH * 0.43, tw, th);
+      ctx.drawImage(treeImg, w - tw * 0.82, streetH * 0.43, tw, th);
+      ctx.globalAlpha = 1;
+    }
+
+    if (isNight || isSunset) {
+      ctx.fillStyle = isNight ? 'rgba(10, 14, 28, 0.54)' : 'rgba(65, 28, 18, 0.26)';
+      ctx.fillRect(0, ry - 6, w, streetH - ry + 6);
+    }
+    ctx.restore();
+
     const lit = isNight || isSunset || isDawn;
-    this._drawNeighborPecelLele(ctx, w * 0.01, streetH * 0.56, w * 0.25, streetH * 0.34, lit, isRain);
-    this._drawNeighborBaksoCart(ctx, w * 0.74, streetH * 0.54, w * 0.25, streetH * 0.36, lit, isRain);
+    if (biome.neighborStyle === 'indo') {
+      this._drawNeighborPecelLele(ctx, w * 0.01, streetH * 0.56, w * 0.25, streetH * 0.34, lit, isRain);
+      this._drawNeighborBaksoCart(ctx, w * 0.74, streetH * 0.54, w * 0.25, streetH * 0.36, lit, isRain);
+    } else {
+      this._drawRegionalNeighborStalls(ctx, w, streetH, biome, lit, isRain);
+    }
+
+    // 4. Authentic Location Road Signboard (shows exact District / City from World Map!)
+    this._drawLocationRoadSign(ctx, w, eaveY, streetH, state.save.geo, biome);
 
     ctx.fillStyle = isDay || isAfternoon ? 'rgba(30, 26, 28, 0.52)' : 'rgba(12, 10, 14, 0.78)';
     for (const ped of state.pedestrians) {
@@ -359,8 +394,8 @@ export class GameRenderer {
 
     const groundY = streetH * 0.86;
     const roadGrad = ctx.createLinearGradient(0, groundY, 0, streetH);
-    roadGrad.addColorStop(0, isRain ? '#151a24' : (isDay || isAfternoon ? '#3f3d3d' : '#1b1616'));
-    roadGrad.addColorStop(1, '#0d0b0c');
+    roadGrad.addColorStop(0, isSnow ? '#cbd5e1' : isRain ? '#151a24' : (isDay || isAfternoon ? biome.roadTint : '#1b1616'));
+    roadGrad.addColorStop(1, isSnow ? '#94a3b8' : '#0d0b0c');
     ctx.fillStyle = roadGrad;
     ctx.fillRect(0, groundY, w, streetH - groundY);
 
@@ -388,6 +423,74 @@ export class GameRenderer {
         ctx.restore();
       }
     }
+  }
+
+  _drawRegionalNeighborStalls(ctx, w, streetH, biome, lit, isRain) {
+    ctx.save();
+    const y = streetH * 0.58, h = streetH * 0.32;
+    if (biome.neighborStyle === 'east_asia') {
+      // Japanese / Chinese / Korean Yatai stall with glowing paper lanterns & vending machine!
+      ctx.fillStyle = '#3b1510';
+      ctx.fillRect(w * 0.02, y + 6, w * 0.22, h - 6);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(w * 0.02, y + 6, w * 0.22, 10);
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = lit ? '#fef08a' : '#ef4444';
+        ctx.beginPath(); ctx.ellipse(w * (0.06 + i * 0.065), y + 20, 4.5, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Illuminated vending machine on right
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(w * 0.81, y + 10, w * 0.14, h - 10);
+      ctx.fillStyle = lit ? '#38bdf8' : '#0284c7';
+      ctx.fillRect(w * 0.825, y + 15, w * 0.11, h * 0.45);
+    } else if (biome.neighborStyle === 'europe') {
+      // European sidewalk bistro awning & wrought-iron streetlamp
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(w * 0.02, y + 4, w * 0.24, 12);
+      ctx.fillStyle = '#fef3c7';
+      for (let i = 0; i < 4; i++) ctx.fillRect(w * 0.02 + i * (w * 0.06), y + 4, w * 0.03, 12);
+      ctx.fillStyle = lit ? 'rgba(255, 226, 150, 0.45)' : 'rgba(40, 30, 26, 0.55)';
+      ctx.fillRect(w * 0.03, y + 16, w * 0.22, h - 16);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(w * 0.86, y - 6, 4, h + 6);
+      ctx.fillStyle = lit ? '#fef08a' : '#94a3b8';
+      ctx.beginPath(); ctx.arc(w * 0.86 + 2, y - 8, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (biome.neighborStyle === 'middle_east') {
+      // Golden Arabian arch souk shop & warm lantern glow
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(w * 0.02, y + 6, w * 0.24, h - 6);
+      ctx.fillStyle = lit ? 'rgba(251, 191, 36, 0.55)' : 'rgba(180, 120, 48, 0.45)';
+      ctx.beginPath(); ctx.arc(w * 0.14, y + 24, w * 0.08, Math.PI, 0); ctx.lineTo(w * 0.22, y + h); ctx.lineTo(w * 0.06, y + h); ctx.closePath(); ctx.fill();
+    } else {
+      // Modern international city kiosk
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(w * 0.74, y + 10, w * 0.22, h - 10);
+      ctx.fillStyle = lit ? '#38bdf8' : '#0369a1';
+      ctx.fillRect(w * 0.76, y + 14, w * 0.18, 6);
+    }
+    ctx.restore();
+  }
+
+  _drawLocationRoadSign(ctx, w, eaveY, streetH, geo, biome) {
+    if (!geo) return;
+    const label = `${geo.district || geo.city || 'Jakarta'}`;
+    const sub = geo.countryCode === 'id' ? (geo.province || 'Indonesia') : (geo.country || '');
+    ctx.save();
+    ctx.font = '800 8px -apple-system, sans-serif';
+    const textW = Math.min(132, Math.max(66, ctx.measureText(label).width + 16));
+    const sx = w - textW - 14;
+    const sy = eaveY + 14;
+    ctx.fillStyle = biome.signBg;
+    ctx.strokeStyle = biome.signBorder;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(sx, sy, textW, 22, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = biome.signText;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(label.slice(0, 18), sx + textW / 2, sy + 2.5);
+    ctx.font = '700 6.8px -apple-system, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fillText(sub.slice(0, 20), sx + textW / 2, sy + 12.2);
+    ctx.restore();
   }
 
   _drawNeighborPecelLele(ctx, x, y, w, h, lit, isRain) {

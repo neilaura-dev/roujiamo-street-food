@@ -1,4 +1,4 @@
-const CACHE_NAME = 'roujiamo-sim-v6';
+const CACHE_NAME = 'roujiamo-sim-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,9 @@ const ASSETS = [
   './img/sprites/basin_sambal_cabai.png',
   './img/sprites/basin_kecap_kaldu.png',
   './js/realtime.js',
+  './js/world_biomes.js',
+  './js/world_catalog.js',
+  './js/world_map.js',
   './js/config.js',
   './js/audio.js',
   './js/sprites.js',

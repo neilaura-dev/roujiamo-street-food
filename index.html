@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo Kaki Lima Indonesia v6</title>
+  <title>Roujiamo Kaki Lima Indonesia v7</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -34,6 +34,7 @@
         <button id="btn-wallet" class="hud-pill hud-money" title="Tunai &amp; Saldo DANA">
           <span id="hud-money-text">Rp 460.000</span>
         </button>
+        <button id="btn-map" class="hud-icon-btn" title="Peta Dunia &amp; Pindah Kota" aria-label="Peta Dunia">🗺️</button>
         <button id="btn-shop" class="hud-icon-btn" title="Pasar, Menu, Staff &amp; Lv10" aria-label="Kelola">🛒<span id="shop-badge" class="badge hidden">!</span></button>
         <button id="btn-close-store" class="hud-icon-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪</button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
@@ -50,10 +51,10 @@
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">ROUJIAMO REAL-TIME v6</span>
+          <span class="signboard-cn">ROUJIAMO WORLD MAP v7</span>
           <span class="mini-lantern">🏮</span>
         </div>
-        <h1 class="game-title">ROUJIAMO<br/><span>Simulasi Dunia Nyata ID</span></h1>
+        <h1 class="game-title">ROUJIAMO<br/><span>Simulasi Kuliner Dunia</span></h1>
         <p class="game-subtitle" id="start-rt-info">
           Jam, matahari, kalender &amp; cuaca <strong>real-time WIB</strong>.<br/>
           Masak <strong>Menu Display</strong> di plat panas, rekrut <strong>Karyawan UMR 2026</strong> yang tetap jualan saat kamu logout, dan kejar <strong>Upgrade Lv 10</strong>!
@@ -63,6 +64,7 @@
           <button id="btn-start-play" class="btn-primary">🔥 Buka Lapak Real-Time</button>
           <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjut Jualan • <span id="continue-money">Rp 0</span></button>
           <div style="display:flex; gap:5px;">
+            <a href="./v6/" class="btn-link-muted" style="flex:1;">🕰️ v6</a>
             <a href="./v5/" class="btn-link-muted" style="flex:1;">🕰️ v5</a>
             <a href="./v4/" class="btn-link-muted" style="flex:1;">🕰️ v4</a>
             <a href="./v3/" class="btn-link-muted" style="flex:1;">🕰️ v3</a>
@@ -83,8 +85,9 @@
         </div>
 
         <div class="prep-checklist">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
-            <span class="prep-section-title" style="margin:0;">🕐 Real-Time: <strong class="gold-text" id="prep-rt-clock">13.00 WIB</strong> • <span id="prep-rt-weather">☀️ 29°C</span></span>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+            <span class="prep-section-title" style="margin:0;">🕐 <strong class="gold-text" id="prep-rt-clock">13.00 WIB</strong> • <span id="prep-rt-weather">☀️ 29°C</span></span>
+            <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
           </div>
           <div id="prep-event-strip" class="prep-event-strip hidden"></div>
           <div class="prep-btn-grid">
@@ -138,6 +141,34 @@
           <button id="btn-restock-all" class="btn-accent">⚡ Restock Cepat</button>
           <button id="btn-resume-from-shop" class="btn-primary">Lanjut</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Interactive World Map Modal (451+ Regions from the-driver-2: Indonesia + Whole World!) -->
+    <section id="world-map-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>🗺️ Peta Dunia &amp; Wilayah</h2>
+            <p class="modal-sub" id="world-active-sub">📍 Gambir, Jakarta Pusat (WIB)</p>
+          </div>
+          <button id="btn-close-world" class="btn-close" aria-label="Tutup">✕</button>
+        </div>
+
+        <div class="world-top-wrap">
+          <canvas id="world-map-canvas" width="420" height="145" class="world-map-canvas"></canvas>
+          <div class="world-filter-row">
+            <button id="btn-wm-id" class="price-step-btn active-filter">🇮🇩 Indonesia</button>
+            <button id="btn-wm-intl" class="price-step-btn">🌍 Dunia</button>
+            <button id="btn-wm-pasar" class="price-step-btn" style="margin-left:auto;border-color:#4ade80;color:#86efac;">🏪 Pasar Induk</button>
+          </div>
+          <div class="world-search-row">
+            <input id="world-search-input" type="search" class="world-search-input" placeholder="Cari kota / provinsi / negara (Bali, Bandung, Tokyo, London)..." autocomplete="off" />
+            <button id="btn-wm-back" class="price-step-btn hidden">← Kembali</button>
+          </div>
+        </div>
+
+        <div id="world-list-content" class="shop-content"></div>
       </div>
     </section>
 
