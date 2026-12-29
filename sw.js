@@ -1,4 +1,4 @@
-const CACHE_NAME = 'roujiamo-sim-v19';
+const CACHE_NAME = 'roujiamo-sim-v20';
 const STATIC_IMAGES = [
   './icon.svg',
   './img/kendaraan/rxking.webp',

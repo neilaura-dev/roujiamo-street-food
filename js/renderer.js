@@ -1345,7 +1345,8 @@ export class GameRenderer {
     const count = items.length;
     const cap = state.getDisplaySlotCap ? state.getDisplaySlotCap() : 4;
     const front = state.getFrontCustomer();
-    const holdingMatch = state.assembly.stage === 'wrapped' && ((state.assembly.hasBeef ? 'beef' : 'chicken') === variant);
+    const holdingType = state.assembly.meatType || (state.assembly.hasChicken && !state.assembly.hasBeef ? 'chicken' : 'beef');
+    const holdingMatch = state.assembly.stage === 'wrapped' && (holdingType === variant);
     const canPut = holdingMatch && count < cap;
     const customerWants = !holdingMatch && front && front.qtyReceived < front.qtyWanted && count > 0;
     const isWantedMatch = customerWants && (!front.wantedVariant || front.wantedVariant === variant);
@@ -1444,21 +1445,25 @@ export class GameRenderer {
       ctx.fillStyle = b.temp >= 65 ? 'rgba(110, 40, 10, 0.36)' : 'rgba(65, 30, 12, 0.22)';
       ctx.beginPath(); ctx.ellipse(zone.cx, zone.cy + 5, mw * 0.46, mh * 0.40, 0, 0, Math.PI * 2); ctx.fill();
 
-      const rawKey = (b.hasChicken && !b.hasBeef) ? 'chickenChunks' : 'beefChunks';
+      const isChickenBatch = b.meatType === 'chicken' || (b.hasChicken && !b.hasBeef);
+      const rawKey = isChickenBatch ? 'chickenChunks' : 'beefChunks';
       const rawImg = sprites.get(rawKey);
       const minceImg = sprites.get('mixedMinced');
 
       if (rawImg && minceImg) {
         ctx.save();
-        ctx.globalAlpha = 1 - fineness * 0.85;
-        this._drawFit(ctx, rawImg, zone.cx, zone.cy, mw, mh);
-        // If mixed beef + chicken before chopping, draw chicken offset beside beef!
-        if (b.hasBeef && b.hasChicken && fineness < 0.7) {
-          const chImg = sprites.get('chickenChunks');
-          if (chImg) this._drawFit(ctx, chImg, zone.cx + mw * 0.16, zone.cy - mh * 0.06, mw * 0.65, mh * 0.65);
+        if (isChickenBatch) {
+          // Keep chicken clearly golden-roasted even when finely chopped (distinct from dark beef!)
+          ctx.globalAlpha = 1 - fineness * 0.35;
+          this._drawFit(ctx, rawImg, zone.cx, zone.cy, mw, mh);
+          ctx.globalAlpha = fineness * 0.42;
+          this._drawFit(ctx, minceImg, zone.cx, zone.cy, mw * 0.98, mh * 0.98);
+        } else {
+          ctx.globalAlpha = 1 - fineness * 0.85;
+          this._drawFit(ctx, rawImg, zone.cx, zone.cy, mw, mh);
+          ctx.globalAlpha = Math.min(1, fineness * 1.15);
+          this._drawFit(ctx, minceImg, zone.cx, zone.cy, mw * 1.04, mh * 1.04);
         }
-        ctx.globalAlpha = Math.min(1, fineness * 1.15);
-        this._drawFit(ctx, minceImg, zone.cx, zone.cy, mw * 1.04, mh * 1.04);
         ctx.restore();
       }
 
@@ -1477,18 +1482,21 @@ export class GameRenderer {
       const isCooked = (b.cookProgress || 0) >= 85;
       const isChopped = b.chopProgress >= 85;
       const isReady = isCooked && isChopped;
+      const vPrefix = isChickenBatch ? '🍗Ayam' : '🥩Sapi';
       const statusTxt = isReady
-        ? `✓ Siap Isi: ${b.portions}p`
-        : `🔥${Math.round(b.cookProgress || 0)}% 🔪${Math.round(b.chopProgress)}% (${b.portions}p)`;
-      ctx.font = '800 8.1px -apple-system, sans-serif';
-      const badgeW = Math.min(zone.w - 4, Math.max(82, ctx.measureText(statusTxt).width + 14));
+        ? `✓ ${vPrefix} Siap: ${b.portions}p`
+        : `${vPrefix} 🔥${Math.round(b.cookProgress || 0)}% 🔪${Math.round(b.chopProgress)}% (${b.portions}p)`;
+      ctx.font = '800 8.0px -apple-system, sans-serif';
+      const badgeW = Math.min(zone.w - 4, Math.max(88, ctx.measureText(statusTxt).width + 12));
       const badgeY = zone.y + 2; // Strictly INSIDE meatZone so it NEVER overlaps displayRack above!
-      ctx.fillStyle = isReady ? 'rgba(20, 96, 40, 0.94)' : 'rgba(28, 12, 6, 0.92)';
-      ctx.strokeStyle = isReady ? '#86efac' : (!isCooked ? '#fb923c' : '#fde047'); ctx.lineWidth = 1.2;
+      ctx.fillStyle = isReady
+        ? 'rgba(20, 96, 40, 0.94)'
+        : isChickenBatch ? 'rgba(66, 38, 8, 0.92)' : 'rgba(56, 16, 12, 0.92)';
+      ctx.strokeStyle = isReady ? '#86efac' : (isChickenBatch ? '#fbbf24' : '#f87171'); ctx.lineWidth = 1.25;
       ctx.beginPath(); ctx.roundRect(zone.cx - badgeW / 2, badgeY, badgeW, 15, 7.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isReady ? '#dcfce7' : (!isCooked ? '#fed7aa' : '#fef08a');
+      ctx.fillStyle = isReady ? '#dcfce7' : (isChickenBatch ? '#fef08a' : '#fecaca');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, statusTxt, zone.cx, badgeY + 7.8, badgeW - 8, 8.1, 6.2, 800);
+      this._drawFitText(ctx, statusTxt, zone.cx, badgeY + 7.8, badgeW - 8, 8.0, 6.0, 800);
     }
 
     if (hands.action !== 'dualChop' && hands.action !== 'stuffBun') {
@@ -1648,10 +1656,20 @@ export class GameRenderer {
     } else if (a.stage === 'stuffed') {
       // REAL STUDIO PHOTO OF OVERFLOWING STUFFED ROUJIAMO!
       this._drawFit(ctx, sprites.get('bunStuffed'), spot.cx, spot.cy, maxW * 1.04, maxH * 1.04);
+      const isCh = a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef);
+      ctx.fillStyle = isCh ? 'rgba(146, 64, 14, 0.92)' : 'rgba(127, 29, 29, 0.92)';
+      ctx.beginPath(); ctx.roundRect(spot.x + 4, spot.y + 3, 46, 13, 5); ctx.fill();
+      ctx.fillStyle = '#fff7ed'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, isCh ? '🍗Ayam' : '🥩Sapi', spot.x + 27, spot.y + 9.8, 42, 7.6, 6.0, 800);
     } else if (a.stage === 'wrapped') {
       // REAL STUDIO PHOTO OF PACKED KRAFT-PAPER ROUJIAMO!
       const pulse = Math.sin(this.time * 6) * 2.5;
       this._drawFit(ctx, sprites.get('packedRoujiamo'), spot.cx, spot.cy + pulse, maxW * 1.02, maxH * 1.06);
+      const isCh = a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef);
+      ctx.fillStyle = isCh ? 'rgba(180, 83, 9, 0.94)' : 'rgba(153, 27, 27, 0.94)';
+      ctx.beginPath(); ctx.roundRect(spot.x + 4, spot.y + 3, 48, 13, 5); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, isCh ? '🍗Ayam' : '🥩Sapi', spot.x + 28, spot.y + 9.8, 44, 7.6, 6.0, 800);
     }
     ctx.restore();
   }

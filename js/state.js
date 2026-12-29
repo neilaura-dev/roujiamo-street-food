@@ -216,6 +216,7 @@ export class GameState {
 
     this.griddle = { flameLevel: 2, temp: 88, bunTemp: 82 };
     this.batch = {
+      meatType: null, // 'beef' | 'chicken' | null (strictly separated — never mixed!)
       hasBeef: false,
       hasChicken: false,
       portions: 0,
@@ -270,6 +271,7 @@ export class GameState {
   _emptyAssembly() {
     return {
       stage: 'none',
+      meatType: null, // 'beef' | 'chicken' | null
       hasBeef: false,
       hasChicken: false,
       chopQuality: 0,
@@ -988,7 +990,7 @@ export class GameState {
     this.griddle.flameLevel = this.save.lpgPercent > 0 ? 2 : 0;
     this.griddle.temp = this.griddle.flameLevel > 0 ? 86 : 32;
     this.griddle.bunTemp = this.griddle.temp - 4;
-    this.batch = { hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: this.griddle.temp, seasonings: [] };
+    this.batch = { meatType: null, hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: this.griddle.temp, seasonings: [] };
     this.shiftOpenClock = this.rt.clockText;
     this.shiftCloseClock = null;
 
@@ -1100,14 +1102,15 @@ export class GameState {
   putWrappedIntoDisplay() {
     if (this.assembly.stage !== 'wrapped') return { ok: false, reason: 'Bungkus Roujiamo dulu!' };
     const a = this.assembly;
-    const variant = a.hasBeef ? 'beef' : 'chicken';
+    const variant = a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef) ? 'chicken' : 'beef';
     const slotCap = this.getDisplaySlotCap();
     const curSlot = this.getDisplayItems(variant).length;
     if (curSlot >= slotCap) {
       return { ok: false, reason: `Etalase ${variant === 'beef' ? 'Sapi' : 'Ayam'} penuh (${slotCap}/${slotCap})` };
     }
-    const price = this.estimateCurrentPortionPrice(a.hasBeef, a.hasChicken, a.seasonings, a.extras);
-    const label = a.hasBeef && a.hasChicken ? 'Sapi+Ayam' : a.hasChicken ? 'Ayam' : 'Sapi';
+    const isBeef = variant === 'beef';
+    const price = this.estimateCurrentPortionPrice(isBeef, !isBeef, a.seasonings, a.extras);
+    const label = isBeef ? 'Sapi' : 'Ayam';
     this.save.displayRoujiamo.push({
       variant,
       price,
@@ -1824,8 +1827,8 @@ export class GameState {
     const isPipingHot = a.serveTemp >= 68;
     const isWarm = a.serveTemp >= 46;
     const isWellChopped = a.chopQuality >= 68;
-    const servedVar = a.hasBeef ? 'beef' : 'chicken';
-    const matchedVariant = !customer.wantedVariant || servedVar === customer.wantedVariant || (a.hasBeef && a.hasChicken);
+    const servedVar = (a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef)) ? 'chicken' : 'beef';
+    const matchedVariant = !customer.wantedVariant || servedVar === customer.wantedVariant;
     const portionPrice = isWarm ? basePrice : Math.round(basePrice * 0.85);
 
     customer.qtyReceived++;

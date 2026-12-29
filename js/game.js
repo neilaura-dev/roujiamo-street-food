@@ -432,6 +432,14 @@ function actionAddProteinBatch(kind) {
   const L = renderer.layout;
   const maxCap = state.getMaxBatchCapacity();
   const stockKey = kind === 'beef' ? 'beef' : 'chicken';
+  const curType = state.batch.portions > 0 ? (state.batch.meatType || (state.batch.hasChicken && !state.batch.hasBeef ? 'chicken' : 'beef')) : null;
+  if (curType && curType !== kind) {
+    const curName = curType === 'chicken' ? 'Ayam' : 'Sapi';
+    const nextName = kind === 'chicken' ? 'Ayam' : 'Sapi';
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 10, `Habiskan ${curName} dulu sebelum ${nextName}!`, '#fde047', 11);
+    sound.playError();
+    return;
+  }
   if (state.batch.portions >= maxCap) {
     particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `Penuh (${maxCap}p)`, '#fde047', 12);
     return;
@@ -446,6 +454,7 @@ function actionAddProteinBatch(kind) {
   state.save.stock[stockKey] -= addQty;
 
   if (state.batch.portions === 0) {
+    state.batch.meatType = kind;
     state.batch.hasBeef = kind === 'beef';
     state.batch.hasChicken = kind === 'chicken';
     state.batch.portions = addQty;
@@ -455,8 +464,9 @@ function actionAddProteinBatch(kind) {
     state.batch.seasonings = [];
   } else {
     const oldQty = state.batch.portions;
-    if (kind === 'beef') state.batch.hasBeef = true;
-    if (kind === 'chicken') state.batch.hasChicken = true;
+    state.batch.meatType = kind;
+    state.batch.hasBeef = kind === 'beef';
+    state.batch.hasChicken = kind === 'chicken';
     state.batch.portions += addQty;
     state.batch.cookProgress = Math.round((state.batch.cookProgress * oldQty) / state.batch.portions);
     state.batch.chopProgress = Math.max(0, state.batch.chopProgress * 0.52);
@@ -478,8 +488,8 @@ function actionDualChopMeat() {
   const L = renderer.layout;
   const b = state.batch;
   if (b.portions <= 0) {
-    if (state.save.stock.beef > 0) actionAddProteinBatch('beef');
-    else actionAddProteinBatch('chicken');
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Ketuk +Sapi atau +Ayam di bawah!', '#fde047', 11.5);
+    sound.playError();
     return;
   }
 
@@ -611,15 +621,17 @@ function actionScoopBatchIntoBun() {
     return;
   }
 
+  const mType = b.meatType || (b.hasChicken && !b.hasBeef ? 'chicken' : 'beef');
   b.portions--;
-  a.hasBeef = b.hasBeef;
-  a.hasChicken = b.hasChicken;
+  a.meatType = mType;
+  a.hasBeef = mType === 'beef';
+  a.hasChicken = mType === 'chicken';
   a.chopQuality = b.chopProgress;
   a.serveTemp = Math.round((b.temp * 0.65) + (state.griddle.bunTemp * 0.35));
   a.seasonings = [...b.seasonings];
   a.stage = 'stuffed';
 
-  if (b.portions <= 0) { b.hasBeef = false; b.hasChicken = false; b.cookProgress = 0; b.chopProgress = 0; b.chopCount = 0; b.seasonings = []; }
+  if (b.portions <= 0) { b.meatType = null; b.hasBeef = false; b.hasChicken = false; b.cookProgress = 0; b.chopProgress = 0; b.chopCount = 0; b.seasonings = []; }
   hands.trigger('stuffBun');
   sound.playStuffBun();
   if (a.serveTemp >= 60) particles.spawnSteam(L.bunSpot.cx, L.bunSpot.cy - 6, 5, 0.95, 0.28);
@@ -675,9 +687,19 @@ function actionCycleGlass() {
 }
 
 function actionDiscardBun() {
-  if (state.assembly.stage === 'none') return;
-  state.assembly = state._emptyAssembly();
-  sound.playError();
+  const L = renderer.layout;
+  if (state.assembly.stage !== 'none') {
+    state.assembly = state._emptyAssembly();
+    sound.playError();
+    particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy, 'Roti dibuang', '#fca5a5', 11);
+    return;
+  }
+  if (state.batch.portions > 0) {
+    const oldName = state.batch.meatType === 'chicken' ? 'Ayam' : 'Sapi';
+    state.batch = { meatType: null, hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: state.griddle.temp, seasonings: [] };
+    sound.playError();
+    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `Plat ${oldName} dikosongkan`, '#fca5a5', 11);
+  }
 }
 
 // ==================== POINTER INPUT ====================
@@ -2168,7 +2190,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=19').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=20').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
