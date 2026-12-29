@@ -563,6 +563,81 @@ class SoundEngine {
       osc.stop(now + offset + 0.1);
     });
   }
+
+  // New Year 2027 distant celebratory firework boom + crackle!
+  playFirework() {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.3);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2600, now + 0.03);
+    bp.frequency.exponentialRampToValueAtTime(900, now + 0.36);
+    bp.Q.value = 1.4;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, now + 0.02);
+    ng.gain.linearRampToValueAtTime(0.11, now + 0.06);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.master);
+    src.start(now + 0.02, Math.random() * 0.6, 0.4);
+  }
+
+  // Scraping / cleaning the hot aluminum zinc griddle
+  playScrapeClean() {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    [0, 0.11].forEach((off) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2200, now + off);
+      bp.frequency.linearRampToValueAtTime(3400, now + off + 0.08);
+      bp.Q.value = 3.0;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now + off);
+      g.gain.linearRampToValueAtTime(0.14, now + off + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.09);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.master);
+      src.start(now + off, Math.random() * 0.5, 0.1);
+    });
+  }
+
+  // Refreshing iced tea / drink scoop & clink
+  playDrinkServe() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this.playLiquidPour();
+    [1850, 2450].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + 0.06 + i * 0.05);
+      g.gain.setValueAtTime(0.08, now + 0.06 + i * 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.15 + i * 0.05);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now + 0.06 + i * 0.05);
+      osc.stop(now + 0.17 + i * 0.05);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

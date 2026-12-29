@@ -14,6 +14,9 @@ export class ParticleSystem {
     this.eaveDrips = [];  // Realistic swelling & detaching water drops along the sloped roof edge
     this.splashes = [];   // Splash crowns & ripples where roof drips land
     this.popups = [];
+    this.fireworks = [];  // New Year 2027 & festival fireworks in sky!
+    this.fireworkTimer = 1.6;
+    this.snowflakes = []; // 4-season real snow for winter locations!
   }
 
   spawnSteam(x, y, count = 1, scale = 1, alpha = 0.25) {
@@ -113,7 +116,79 @@ export class ParticleSystem {
     });
   }
 
-  update(dt, width, streetH, eaveY, isRaining) {
+  spawnFirework(width, eaveY, streetH) {
+    const palettes = [
+      ['#fde047', '#f59e0b', '#fffbeb'],
+      ['#f43f5e', '#fb7185', '#fde68a'],
+      ['#38bdf8', '#7dd3fc', '#ffffff'],
+      ['#4ade80', '#a7f3d0', '#fef08a'],
+      ['#c084fc', '#f472b6', '#ffffff']
+    ];
+    const pal = palettes[Math.floor(Math.random() * palettes.length)];
+    const cx = width * (0.14 + Math.random() * 0.72);
+    const cy = eaveY + (streetH - eaveY) * (0.14 + Math.random() * 0.30);
+    const count = 22 + Math.floor(Math.random() * 14);
+    for (let i = 0; i < count; i++) {
+      if (this.fireworks.length > 220) break;
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+      const spd = 28 + Math.random() * 68;
+      this.fireworks.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 12,
+        color: pal[i % pal.length],
+        size: 1.4 + Math.random() * 1.9,
+        life: 0,
+        maxLife: 0.75 + Math.random() * 0.55
+      });
+    }
+  }
+
+  update(dt, width, streetH, eaveY, isRaining, opts = {}) {
+    const isSnowing = !!opts.isSnowing;
+    const fireworksActive = !!opts.fireworksActive;
+
+    // Fireworks update & periodic launch during New Year 2027 / Festive Nights!
+    if (fireworksActive) {
+      this.fireworkTimer -= dt;
+      if (this.fireworkTimer <= 0) {
+        this.fireworkTimer = 1.6 + Math.random() * 2.4;
+        this.spawnFirework(width, eaveY, streetH);
+        opts.onFirework?.();
+      }
+    }
+    for (let i = this.fireworks.length - 1; i >= 0; i--) {
+      const fw = this.fireworks[i];
+      fw.life += dt;
+      if (fw.life >= fw.maxLife) {
+        this.fireworks.splice(i, 1);
+        continue;
+      }
+      fw.vy += 42 * dt;
+      fw.vx *= 0.985;
+      fw.x += fw.vx * dt;
+      fw.y += fw.vy * dt;
+    }
+
+    // 4-Season Snowfall
+    if (isSnowing && this.snowflakes.length < 95 && Math.random() < dt * 28) {
+      this.snowflakes.push({
+        x: Math.random() * (width + 40) - 20,
+        y: eaveY - 8,
+        r: 1.2 + Math.random() * 2.3,
+        vy: 26 + Math.random() * 38,
+        drift: Math.random() * Math.PI * 2,
+        alpha: 0.55 + Math.random() * 0.42
+      });
+    }
+    for (let i = this.snowflakes.length - 1; i >= 0; i--) {
+      const sn = this.snowflakes[i];
+      sn.drift += dt * 2.1;
+      sn.x += Math.sin(sn.drift) * 18 * dt;
+      sn.y += sn.vy * dt;
+      if (sn.y > streetH + 6) this.snowflakes.splice(i, 1);
+    }
     // Steam
     for (let i = this.steam.length - 1; i >= 0; i--) {
       const p = this.steam[i];
@@ -310,6 +385,33 @@ export class ParticleSystem {
         continue;
       }
       sp.r = 1.4 + (sp.life / sp.maxLife) * sp.maxR;
+    }
+  }
+
+  drawFireworksAndSnow(ctx) {
+    if (this.fireworks.length) {
+      ctx.save();
+      for (const fw of this.fireworks) {
+        const alpha = Math.max(0, 1 - fw.life / fw.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = fw.color;
+        ctx.shadowColor = fw.color;
+        ctx.shadowBlur = 7;
+        ctx.beginPath();
+        ctx.arc(fw.x, fw.y, fw.size * (0.65 + alpha * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (this.snowflakes.length) {
+      ctx.save();
+      for (const sn of this.snowflakes) {
+        ctx.fillStyle = `rgba(244, 250, 255, ${sn.alpha})`;
+        ctx.beginPath();
+        ctx.arc(sn.x, sn.y, sn.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 

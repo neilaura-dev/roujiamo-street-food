@@ -9,6 +9,7 @@ import {
   VEGGIE_TOPPINGS,
   SAUCE_SPICES,
   EXTRA_ADDINS,
+  DISPLAY_ITEMS,
   INGREDIENT_BY_ID,
   FLAME_LEVELS
 } from './config.js';
@@ -74,25 +75,32 @@ export class GameRenderer {
 
     const shelfW = Math.max(32, Math.round(w * 0.092));
     const plateX = pad + shelfW + 4;
-    const plateY = workTop + 13;
+    const plateY = workTop + 12;
     const plateW = w - (pad + shelfW + 4) * 2;
-    const plateH = Math.round((workH - 76) * 0.80);
+    const plateH = Math.round((workH - 74) * 0.81);
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
 
     const oilBottles = {
       x: pad,
-      y: plateY + 16,
+      y: plateY + 14,
       w: shelfW,
-      h: Math.round(plateH * 0.44),
+      h: Math.round(plateH * 0.36),
       cx: pad + shelfW / 2,
-      cy: plateY + 16 + Math.round(plateH * 0.22)
+      cy: plateY + 14 + Math.round(plateH * 0.18)
     };
 
     const walletBtn = {
       x: pad,
-      y: oilBottles.y + oilBottles.h + 8,
+      y: oilBottles.y + oilBottles.h + 6,
       w: shelfW,
-      h: Math.round(plateH * 0.36)
+      h: Math.round(plateH * 0.28)
+    };
+
+    const cleanBtn = {
+      x: pad,
+      y: walletBtn.y + walletBtn.h + 6,
+      w: shelfW,
+      h: Math.round(plateH * 0.24)
     };
 
     const rightShelfX = plateX + plateW + 4;
@@ -103,52 +111,69 @@ export class GameRenderer {
       h: Math.round(plateH * 0.34)
     };
 
+    // TOP DISPLAY WARMING RACK STRIP ON HOT ALUMINUM PLATE (Kuotie, Martabak, Sosis Bakar, Es Teh!)
+    const dispGap = 3;
+    const dispH = Math.max(34, Math.round(plateH * 0.175));
+    const dispW = (plateW - 10 - dispGap * 3) / 4;
+    const displaySlots = DISPLAY_ITEMS.map((item, idx) => ({
+      ...item,
+      x: plateX + 5 + idx * (dispW + dispGap),
+      y: plateY + 6,
+      w: dispW,
+      h: dispH,
+      cx: plateX + 5 + idx * (dispW + dispGap) + dispW / 2,
+      cy: plateY + 6 + dispH / 2
+    }));
+
+    const mainTop = plateY + dispH + 10;
+    const mainH = plateY + plateH - mainTop - 3;
+
     const meatZoneW = Math.round(plateW * 0.56);
-    const meatZoneH = Math.round(plateH * 0.57);
+    const meatZoneH = Math.round(mainH * 0.56);
     const meatZone = {
       x: plateX + 5,
-      y: plateY + 11,
+      y: mainTop + 2,
       w: meatZoneW,
       h: meatZoneH,
       cx: plateX + 5 + meatZoneW / 2,
-      cy: plateY + 11 + meatZoneH * 0.5
+      cy: mainTop + 2 + meatZoneH * 0.5
     };
 
     // 3 compact tactile buttons under chopping area: "+Sapi", "+Ayam", "Buang"
-    const btnRowY = meatZone.y + meatZone.h + 4;
+    const btnRowY = meatZone.y + meatZone.h + 3;
     const bGap = 3;
-    const beefW = Math.round(meatZoneW * 0.35);
-    const chickW = Math.round(meatZoneW * 0.35);
+    const beefW = Math.round(meatZoneW * 0.36);
+    const chickW = Math.round(meatZoneW * 0.36);
     const trashW = meatZoneW - beefW - chickW - bGap * 2;
-    const addBeefBtn = { x: meatZone.x, y: btnRowY, w: beefW, h: 23 };
-    const addChickenBtn = { x: meatZone.x + beefW + bGap, y: btnRowY, w: chickW, h: 23 };
-    const trashBtn = { x: addChickenBtn.x + chickW + bGap, y: btnRowY, w: trashW, h: 23 };
+    const addBeefBtn = { x: meatZone.x, y: btnRowY, w: beefW, h: 21 };
+    const addChickenBtn = { x: meatZone.x + beefW + bGap, y: btnRowY, w: chickW, h: 21 };
+    const trashBtn = { x: addChickenBtn.x + chickW + bGap, y: btnRowY, w: trashW, h: 21 };
 
-    const bunSpotW = Math.round(plateW * 0.43);
-    const bunSpotH = Math.round(plateH * 0.36);
+    const bunSpotW = Math.round(plateW * 0.44);
+    const bunSpotH = Math.max(54, plateY + plateH - (btnRowY + 23) - 3);
     const bunSpot = {
-      x: plateX + Math.round(plateW * 0.23),
-      y: plateY + plateH - bunSpotH - 3,
+      x: plateX + Math.round(plateW * 0.14),
+      y: btnRowY + 23,
       w: bunSpotW,
       h: bunSpotH,
-      cx: plateX + Math.round(plateW * 0.23) + bunSpotW / 2,
-      cy: plateY + plateH - bunSpotH - 3 + bunSpotH * 0.5
+      cx: plateX + Math.round(plateW * 0.14) + bunSpotW / 2,
+      cy: btnRowY + 23 + bunSpotH * 0.5
     };
 
     const rightColX = meatZone.x + meatZone.w + 5;
     const rightColW = plateX + plateW - rightColX - 5;
     const bunWarmZone = {
       x: rightColX,
-      y: plateY + 7,
+      y: mainTop + 1,
       w: rightColW,
-      h: Math.round(plateH * 0.38),
+      h: Math.round(mainH * 0.38),
       cx: rightColX + rightColW / 2,
-      cy: plateY + 7 + Math.round(plateH * 0.38) / 2
+      cy: mainTop + 1 + Math.round(mainH * 0.38) / 2
     };
 
     // 3 Real Add-in Trays: Telur, Cumi, Tahu!
-    const extraY = bunWarmZone.y + bunWarmZone.h + 4;
-    const extraH = Math.round(plateH * 0.23);
+    const extraY = bunWarmZone.y + bunWarmZone.h + 3;
+    const extraH = Math.round(mainH * 0.25);
     const extraSlotW = (rightColW - 4) / 3;
     const extraSlots = EXTRA_ADDINS.map((ex, idx) => ({
       ...ex,
@@ -160,8 +185,8 @@ export class GameRenderer {
       cy: extraY + extraH / 2
     }));
 
-    const wrapperY = extraY + extraH + 4;
-    const wrapperH = Math.max(40, plateY + plateH - wrapperY - 4);
+    const wrapperY = extraY + extraH + 3;
+    const wrapperH = Math.max(36, plateY + plateH - wrapperY - 3);
     const wrapper = {
       x: rightColX,
       y: wrapperY,
@@ -200,8 +225,8 @@ export class GameRenderer {
 
     this.layout = {
       w, h, pad, sideRailW, streetTop, streetH, eaveY, counterTop, trayZoneH, workTop, workH,
-      trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, tissueBox,
-      meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
+      trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
+      displaySlots, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
       stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone
     };
     return this.layout;
@@ -219,8 +244,10 @@ export class GameRenderer {
     }
 
     this._drawStreetNeighborsAndRxKing(ctx, L, state);
+    particles.drawFireworksAndSnow(ctx);
     particles.drawRainBackdrop(ctx);
     this._drawCustomers(ctx, L, state);
+    this._drawEmployeeAssistant(ctx, L, state);
     this._drawSlidingRainGlass(ctx, L, state, particles);
     this._drawSlopedCartRoofAndProps(ctx, L, state);
     particles.drawRoofEaveDripsAndSplashes(ctx);
@@ -239,16 +266,17 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== FULL 24-HOUR DYNAMIC SKY, RUKO, NEIGHBORS & RX-KING ====================
+  // ==================== REAL-TIME SUN/MOON SKY, RUKO, NEIGHBORS & RX-KING ====================
   _drawStreetNeighborsAndRxKing(ctx, L, state) {
     const { w, streetH, eaveY } = L;
-    const h = state.getCurrentHour(); // 0..24 continuous
-    const isRain = state.weather === 'rain';
-    const isDawn = h >= 5.0 && h < 6.6;
-    const isDay = h >= 6.6 && h < 15.2;
-    const isAfternoon = h >= 15.2 && h < 17.2;
-    const isSunset = h >= 17.2 && h < 18.7;
-    const isNight = h >= 18.7 || h < 5.0;
+    const sun = state.rt?.sun || { phase: 'day', elevDeg: 35, isDark: false, solarHour: 13 };
+    const isRain = state.isPrecipitating();
+    const isSnow = state.isSnowing();
+    const isDawn = sun.phase === 'dawn';
+    const isDay = sun.phase === 'day' || sun.phase === 'morning';
+    const isAfternoon = sun.phase === 'afternoon';
+    const isSunset = sun.phase === 'sunset';
+    const isNight = sun.phase === 'night';
 
     const sky = ctx.createLinearGradient(0, eaveY - 12, 0, streetH);
     if (isDawn) {
@@ -256,9 +284,9 @@ export class GameRenderer {
       sky.addColorStop(0.55, isRain ? '#424b5c' : '#9c5a5a');
       sky.addColorStop(1, isRain ? '#3d4552' : '#f2b880');
     } else if (isDay) {
-      sky.addColorStop(0, isRain ? '#455466' : '#2c7ac9');
-      sky.addColorStop(0.55, isRain ? '#5c6b7a' : '#7ec2e8');
-      sky.addColorStop(1, isRain ? '#454e59' : '#d7effa');
+      sky.addColorStop(0, isRain ? '#455466' : isSnow ? '#7d92a8' : '#2c7ac9');
+      sky.addColorStop(0.55, isRain ? '#5c6b7a' : isSnow ? '#b7c8d9' : '#7ec2e8');
+      sky.addColorStop(1, isRain ? '#454e59' : isSnow ? '#dce8f2' : '#d7effa');
     } else if (isAfternoon) {
       sky.addColorStop(0, isRain ? '#3d4c5c' : '#3a7bb8');
       sky.addColorStop(0.55, isRain ? '#53606e' : '#85b8d9');
@@ -274,6 +302,27 @@ export class GameRenderer {
     }
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, w, streetH);
+
+    // Real-time astronomical Sun / Moon disc positioned by solar hour & elevation!
+    if (!isRain) {
+      const sunProgress = Math.max(0.08, Math.min(0.92, (sun.solarHour - 6) / 12));
+      if (!isNight) {
+        const sx = w * sunProgress;
+        const sy = eaveY + (streetH - eaveY) * (0.48 - Math.max(0, Math.min(60, sun.elevDeg)) / 155);
+        const sg = ctx.createRadialGradient(sx, sy, 2, sx, sy, 26);
+        sg.addColorStop(0, isSunset || isDawn ? 'rgba(255, 224, 145, 0.92)' : 'rgba(255, 250, 225, 0.95)');
+        sg.addColorStop(0.4, isSunset || isDawn ? 'rgba(255, 145, 65, 0.42)' : 'rgba(255, 232, 160, 0.34)');
+        sg.addColorStop(1, 'rgba(255, 200, 120, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.arc(sx, sy, 26, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const mx = w * 0.80, my = eaveY + 26;
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+        ctx.beginPath(); ctx.arc(mx, my, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0e1322';
+        ctx.beginPath(); ctx.arc(mx + 4, my - 2, 7.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
 
     // Real Indonesian Ruko background from The Driver 2
     const ruko1 = sprites.get('ruko_indo');
@@ -388,14 +437,14 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== SLOPED ROOF + UPGRADABLE SPANDUK NEON + SPINNING EXHAUST FAN + LIGHT SWITCH ====================
+  // ==================== SLOPED ROOF + UPGRADABLE SPANDUK NEON + FESTIVE LIGHTS + EXHAUST FAN ====================
   _drawSlopedCartRoofAndProps(ctx, L, state) {
     const { w, eaveY, streetH, lightSwitch } = L;
-    const isRain = state.weather === 'rain';
-    const hr = state.getCurrentHour();
-    const isDark = hr >= 18.2 || hr < 5.5;
+    const isRain = state.isPrecipitating();
+    const isDark = state.rt?.sun?.isDark || false;
     const spandukLvl = state.save.upgrades.spanduk || 1;
     const lampLvl = state.save.upgrades.lampu_kipas || 1;
+    const festive = !!state.rt?.events?.festiveLights;
 
     ctx.save();
     ctx.fillStyle = '#201410';
@@ -434,14 +483,34 @@ export class GameRenderer {
     ctx.fillStyle = isRain ? '#7e92a4' : '#805234';
     ctx.fillRect(0, eaveY - 3.5, w, 4.5);
 
-    // UPGRADABLE PROP: Spanduk / Papan Neon Gerobak (Lv.2 Wooden Board -> Lv.3 Glowing Neon Sign!)
+    // Festive New Year 2027 / Ramadhan string bulbs along cart eave!
+    if (festive) {
+      const bulbColors = ['#fde047', '#f43f5e', '#38bdf8', '#4ade80', '#fb923c'];
+      const bulbCount = 12;
+      for (let i = 0; i < bulbCount; i++) {
+        const bx = 18 + (i / (bulbCount - 1)) * (w - 36);
+        const by = eaveY + 1 + Math.sin(i * 0.9) * 1.6;
+        const tw = 0.65 + 0.35 * Math.sin(this.time * 5 + i * 1.1);
+        ctx.fillStyle = bulbColors[i % bulbColors.length];
+        ctx.globalAlpha = tw;
+        ctx.beginPath(); ctx.arc(bx, by, 2.7, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // UPGRADABLE PROP: Spanduk / Papan Neon Gerobak (Lv.2..Lv.10!)
     if (spandukLvl >= 2) {
-      const sw = Math.min(180, w * 0.48), sh = 16;
+      const sw = Math.min(200, w * 0.52), sh = 16;
       const sx = (w - sw) / 2, sy = eaveY - sh - 5;
       ctx.save();
-      if (spandukLvl >= 3) {
+      if (spandukLvl >= 6) {
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#1e1b4b';
+        ctx.strokeStyle = '#fde047';
+      } else if (spandukLvl >= 3) {
         ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 10;
         ctx.fillStyle = '#7f1d1d';
         ctx.strokeStyle = '#fde047';
       } else {
@@ -451,10 +520,11 @@ export class GameRenderer {
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 5); ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = spandukLvl >= 3 ? '#fef08a' : '#fde68a';
-      ctx.font = '900 9px -apple-system, sans-serif';
+      ctx.fillStyle = spandukLvl >= 6 ? '#7dd3fc' : '#fef08a';
+      ctx.font = '900 8.8px -apple-system, sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(spandukLvl >= 3 ? '★ ROUJIAMO SPESIAL ★' : 'ROUJIAMO ENAK', w / 2, sy + sh / 2 + 0.5);
+      const titleTxt = spandukLvl >= 8 ? '👑 ROUJIAMO JURAGAN 👑' : spandukLvl >= 4 ? '★ ROUJIAMO SPESIAL ★' : 'ROUJIAMO ENAK';
+      ctx.fillText(titleTxt, w / 2, sy + sh / 2 + 0.5);
       ctx.restore();
     }
 
@@ -653,44 +723,110 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  // ==================== HIRED EMPLOYEE STANDBY ASSISTANT ====================
+  _drawEmployeeAssistant(ctx, L, state) {
+    const emp = state.save.employee;
+    if (!emp || !emp.hired) return;
+    const ex = L.w * 0.13;
+    const ey = L.streetH - 2;
+    const bob = Math.sin(this.time * 3.1) * 1.3;
+
+    ctx.save();
+    ctx.translate(ex, ey + bob);
+    // Apron & torso
+    ctx.fillStyle = '#1e3a5f';
+    ctx.beginPath(); ctx.roundRect(-16, -42, 32, 44, 8); ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-10, -34, 20, 32);
+    // Head
+    ctx.fillStyle = '#d5a179';
+    ctx.beginPath(); ctx.arc(0, -52, 11.5, 0, Math.PI * 2); ctx.fill();
+    // Chef/street cap
+    ctx.fillStyle = '#b91c1c';
+    ctx.beginPath(); ctx.arc(0, -56, 12, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-12, -57, 25, 3.5);
+    // Eyes & smile
+    ctx.fillStyle = '#1c1917';
+    ctx.beginPath(); ctx.arc(-4, -52, 1.3, 0, Math.PI * 2); ctx.arc(4, -52, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, -48, 3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+
+    // Name tag
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+    ctx.beginPath(); ctx.roundRect(-24, -14, 48, 12, 4); ctx.fill();
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 7.5px -apple-system, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(emp.name.slice(0, 9), 0, -8);
+
+    // Action bubble when employee serves display / cleans griddle!
+    if (state.employeeBubble) {
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.96)';
+      ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(-34, -84, 72, 18, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#166534';
+      ctx.font = '800 8.5px -apple-system, sans-serif';
+      ctx.fillText(state.employeeBubble.text, 2, -75);
+    }
+    ctx.restore();
+  }
+
   _drawMinimalBuyerBadge(ctx, L, customer) {
     const { w, streetH, eaveY } = L;
-    const bw = customer.isOjol ? 116 : 108, bh = 40;
-    const bx = Math.min(w - bw - 14, Math.max(w * 0.44, customer.visualX * w + 26));
-    const by = Math.max(eaveY + 14, streetH * 0.44);
+    const remDisp = [];
+    if (customer.displayWanted) {
+      for (const item of DISPLAY_ITEMS) {
+        const want = customer.displayWanted[item.id] || 0;
+        const got = customer.displayReceived?.[item.id] || 0;
+        if (want > got) remDisp.push(`${item.icon}${want - got}`);
+      }
+    }
+    const hasDisp = remDisp.length > 0;
+    const bw = customer.isOjol ? 124 : 118;
+    const bh = hasDisp ? 52 : 40;
+    const bx = Math.min(w - bw - 14, Math.max(w * 0.44, customer.visualX * w + 24));
+    const by = Math.max(eaveY + 12, streetH * 0.39);
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-    ctx.fillStyle = 'rgba(255, 250, 240, 0.95)';
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
     ctx.strokeStyle = customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#c88d3a');
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 11); ctx.fill(); ctx.stroke();
     ctx.shadowBlur = 0;
 
-    ctx.fillStyle = 'rgba(255, 250, 240, 0.95)';
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
     ctx.beginPath(); ctx.moveTo(bx + 2, by + 15); ctx.lineTo(bx - 7, by + 21); ctx.lineTo(bx + 2, by + 27); ctx.closePath(); ctx.fill();
 
     if (customer.isOjol) {
       ctx.fillStyle = customer.platform.badgeBg;
-      ctx.beginPath(); ctx.roundRect(bx + 6, by + 5, bw - 12, 15, 6); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 6, by + 4, bw - 12, 15, 6); ctx.fill();
       ctx.fillStyle = customer.platform.badgeText;
-      ctx.font = '800 9.5px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(customer.platform.brand, bx + bw / 2, by + 12.8);
+      ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(customer.platform.brand, bx + bw / 2, by + 11.8);
     } else {
-      ctx.fillStyle = '#5e1a0f'; ctx.font = '800 10px -apple-system, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      ctx.fillText(customer.style.name, bx + 8, by + 6);
-      ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'right';
-      ctx.fillText(customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 8, by + 7);
+      ctx.fillStyle = '#5e1a0f'; ctx.font = '800 9.5px -apple-system, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText(customer.style.name, bx + 8, by + 5);
+      ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.font = '800 8.5px -apple-system, sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText(customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 8, by + 6);
     }
-    ctx.fillStyle = '#1e293b'; ctx.font = '800 11px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${customer.qtyReceived} / ${customer.qtyWanted} porsi`, bx + bw / 2, by + 30);
+
+    ctx.fillStyle = '#1e293b'; ctx.font = '800 10.5px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const roujTxt = customer.qtyWanted > 0 ? `🫓 ${customer.qtyReceived}/${customer.qtyWanted} Roujiamo` : '⚡ Beli Display Cepat';
+    ctx.fillText(roujTxt, bx + bw / 2, by + 28);
+
+    if (hasDisp) {
+      ctx.fillStyle = '#b45309';
+      ctx.font = '800 10px -apple-system, sans-serif';
+      ctx.fillText(remDisp.join('  '), bx + bw / 2, by + 42);
+    }
     ctx.restore();
   }
 
   _drawSlidingRainGlass(ctx, L, state, particles) {
     const { w, streetH, eaveY, glassBtn } = L;
     const openRatio = state.glass.pos;
-    const isRain = state.weather === 'rain';
+    const isRain = state.isPrecipitating();
     const glassTop = eaveY + 1, glassH = streetH - glassTop;
 
     ctx.save();
@@ -805,9 +941,9 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== UPGRADABLE SIDE CART PROPS ====================
+  // ==================== UPGRADABLE SIDE CART PROPS + CLEAN PLATE BUTTON ====================
   _drawSideCartProps(ctx, L, state) {
-    const { oilBottles, walletBtn, tissueBox } = L;
+    const { oilBottles, walletBtn, cleanBtn, tissueBox } = L;
     const propLvl = state.save.upgrades.pernak_pernik || 1;
 
     ctx.save();
@@ -824,16 +960,29 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Dual Wallet / HP Icon (reflects Phone Upgrade!)
+    // Dual Wallet / HP Icon
     const phoneId = state.save.phoneId;
     ctx.fillStyle = phoneId === 'hp_flagship' ? 'rgba(30, 27, 75, 0.92)' : 'rgba(14, 30, 52, 0.90)';
     ctx.strokeStyle = phoneId === 'hp_flagship' ? '#fbbf24' : '#38bdf8';
     ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.roundRect(walletBtn.x, walletBtn.y, walletBtn.w, walletBtn.h, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#38bdf8'; ctx.font = '900 8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('DANA', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.30);
-    ctx.fillStyle = '#86efac'; ctx.font = '800 8px -apple-system, sans-serif';
-    ctx.fillText('Tunai', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.68);
+    ctx.fillStyle = '#38bdf8'; ctx.font = '900 7.8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('DANA', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.32);
+    ctx.fillStyle = '#86efac'; ctx.font = '800 7.6px -apple-system, sans-serif';
+    ctx.fillText('Tunai', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.70);
+
+    // Clean Griddle Hygiene Button
+    const hyg = Math.round(state.save.hygiene);
+    const dirty = hyg < 45;
+    ctx.fillStyle = dirty ? 'rgba(127, 29, 29, 0.92)' : 'rgba(20, 34, 38, 0.90)';
+    ctx.strokeStyle = dirty ? '#fde047' : '#5eead4';
+    ctx.lineWidth = dirty ? 1.8 : 1.1;
+    ctx.beginPath(); ctx.roundRect(cleanBtn.x, cleanBtn.y, cleanBtn.w, cleanBtn.h, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dirty ? '#fef08a' : '#99f6e4';
+    ctx.font = '800 8px -apple-system, sans-serif';
+    ctx.fillText('🧹', cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.34);
+    ctx.font = '800 7.2px -apple-system, sans-serif';
+    ctx.fillText(`${hyg}%`, cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.74);
 
     const tisImg = sprites.get(propLvl >= 2 ? 'tissuePro' : 'tissueCloth');
     if (tisImg) ctx.drawImage(tisImg, tissueBox.x, tissueBox.y, tissueBox.w, tissueBox.h);
@@ -909,9 +1058,9 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== HOT ALUMINUM TABLE WITH REAL PHOTO FOOD SPRITES ====================
+  // ==================== HOT ALUMINUM TABLE WITH DISPLAY FOOD RACK + REAL PHOTO FOOD SPRITES ====================
   _drawHotAluminumTable(ctx, L, state, hands) {
-    const { plate, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper } = L;
+    const { plate, displaySlots, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper } = L;
     const temp = state.griddle.temp;
     const heatRatio = Math.max(0, Math.min(1, (temp - 28) / 100));
 
@@ -925,6 +1074,12 @@ export class GameRenderer {
     ctx.beginPath(); ctx.roundRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6, 8); ctx.clip();
     const zImg = sprites.get('zincPlate');
     if (zImg) ctx.drawImage(zImg, plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
+    // Subtle dark cooking grease patina when hygiene drops!
+    if (state.save.hygiene < 75) {
+      const dirtAlpha = Math.min(0.42, ((75 - state.save.hygiene) / 75) * 0.42);
+      ctx.fillStyle = `rgba(38, 18, 6, ${dirtAlpha})`;
+      ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
+    }
     if (state.cartLightOn) {
       const lampSpot = ctx.createRadialGradient(plate.x + plate.w * 0.46, plate.y + plate.h * 0.42, 12, plate.x + plate.w * 0.46, plate.y + plate.h * 0.46, plate.w * 0.65);
       lampSpot.addColorStop(0, 'rgba(255, 234, 180, 0.24)'); lampSpot.addColorStop(1, 'rgba(15, 10, 8, 0.22)');
@@ -945,6 +1100,7 @@ export class GameRenderer {
     ctx.fillStyle = '#ffffff'; ctx.font = '800 8.8px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(`${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 8.2);
 
+    this._drawDisplayWarmingRack(ctx, displaySlots, state);
     this._drawBulkMeatBatch(ctx, meatZone, state, hands);
     this._drawPlateBtn(ctx, addBeefBtn, `+Sapi (${state.save.stock.beef})`, state.batch.portions === 0 && state.save.stock.beef > 0);
     this._drawPlateBtn(ctx, addChickenBtn, `+Ayam (${state.save.stock.chicken})`, state.batch.portions === 0 && state.save.stock.chicken > 0);
@@ -954,6 +1110,48 @@ export class GameRenderer {
     this._drawWrapperStack(ctx, wrapper, state);
     this._drawAssemblySpot(ctx, bunSpot, state);
     ctx.restore();
+  }
+
+  // DISPLAY WARMING RACK ON TOP EDGE OF HOT ALUMINUM PLATE (Kuotie, Martabak Mini, Sosis Bakar, Es Teh!)
+  _drawDisplayWarmingRack(ctx, slots, state) {
+    const front = state.getFrontCustomer();
+    for (const slot of slots) {
+      const qty = state.save.displayStock[slot.id] || 0;
+      const wanted = (front && front.displayWanted?.[slot.id] > (front.displayReceived?.[slot.id] || 0));
+      const pulse = wanted ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
+
+      ctx.save();
+      ctx.fillStyle = qty > 0 ? 'rgba(34, 22, 16, 0.88)' : 'rgba(20, 16, 15, 0.72)';
+      ctx.strokeStyle = wanted ? `rgba(253, 224, 71, ${pulse})` : (qty > 0 ? 'rgba(245, 185, 92, 0.52)' : 'rgba(148, 163, 184, 0.32)');
+      ctx.lineWidth = wanted ? 2.2 : 1.1;
+      ctx.beginPath(); ctx.roundRect(slot.x, slot.y, slot.w, slot.h, 7); ctx.fill(); ctx.stroke();
+
+      // Mini food visual glow when cooked & ready on hot display rack
+      if (qty > 0) {
+        const g = ctx.createRadialGradient(slot.cx, slot.y + 12, 2, slot.cx, slot.y + 14, slot.w * 0.45);
+        g.addColorStop(0, slot.accent); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = g;
+        ctx.fillRect(slot.x + 2, slot.y + 2, slot.w - 4, slot.h - 4);
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.font = '13px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(slot.icon, slot.x + 4, slot.y + 12);
+
+      // Quantity pill
+      ctx.fillStyle = qty > 0 ? (wanted ? '#16a34a' : '#b45309') : '#52525b';
+      ctx.beginPath(); ctx.roundRect(slot.x + slot.w - 23, slot.y + 3, 20, 13, 5); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 8.5px -apple-system, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(qty > 0 ? `${qty}` : '+', slot.x + slot.w - 13, slot.y + 9.8);
+
+      // Bottom label
+      ctx.fillStyle = wanted ? '#fef08a' : (qty > 0 ? '#fde68a' : '#a1a1aa');
+      ctx.font = '800 7.6px -apple-system, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(wanted && qty > 0 ? `Beri ${slot.short}` : slot.short, slot.cx, slot.y + slot.h - 7.5);
+      ctx.restore();
+    }
   }
 
   _drawPlateBtn(ctx, rect, label, pulseGlow = false, isDanger = false) {
@@ -1179,8 +1377,7 @@ export class GameRenderer {
 
   _drawCinematicLightingOverlay(ctx, L, state) {
     const { w, h } = L;
-    const hr = state.getCurrentHour();
-    const isDark = hr >= 18.2 || hr < 5.5;
+    const isDark = state.rt?.sun?.isDark || false;
 
     ctx.save();
     if (isDark && !state.cartLightOn) {
