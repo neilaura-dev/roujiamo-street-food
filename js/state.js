@@ -26,6 +26,9 @@ import {
   TOKEN_OPTIONS,
   DATA_PLANS,
   EMPLOYEE_CANDIDATES,
+  KUR_LOANS,
+  KAMPUNG_GIFTS,
+  GOLD_BASE_PRICE,
   CUSTOMER_STYLES,
   OJOL_PLATFORMS,
   FLAME_LEVELS,
@@ -130,6 +133,20 @@ export function createInitialSave() {
       daysWorked: 0
     },
     jumatBerkahDoneDate: null,
+    // Endgame v8: Multi-Branches (Indonesia & Go International), Bank/KUR/Gold/Deposit, & Google Maps Reviews!
+    branches: [],
+    finance: {
+      loanDebt: 0,
+      goldGrams: 0,
+      depositBalance: 0,
+      totalKampungSent: 0,
+      ownedRuko: false,
+      thrPaidYear: null,
+      lastCateringDate: null
+    },
+    reviews: [
+      { author: 'Mas Hendra', source: 'Google Maps', stars: 5, text: 'Daging cincangnya wangi banget, roti garing hangat pas malam!', date: rt.dateCompact }
+    ],
     // Session summary stats (persisted across refreshes for current real date!)
     dailyLogDate: rt.dateKey,
     dailyStats: {
@@ -181,6 +198,10 @@ export class GameState {
     this.eatingTimer = 0;
     this.employeeActionTimer = 4.2;
     this.employeeBubble = null; // { text, timer }
+    this.worldEventTimer = 75 + Math.random() * 55;
+    this.blackoutTimer = 0; // PLN blackout event (Genset protects!)
+    this.vloggerBoostTimer = 0; // Viral Food Vlogger boost!
+    this.branchTickTimer = 0;
 
     this.prepTasks = { veggies: false, broth: false, chili: false };
     this.transactions = [];
@@ -320,6 +341,9 @@ export class GameState {
           prices: { ...base.prices, ...(parsed.prices || {}) },
           lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
           employee: { ...base.employee, ...(parsed.employee || {}) },
+          finance: { ...base.finance, ...(parsed.finance || {}) },
+          branches: Array.isArray(parsed.branches) ? parsed.branches : [],
+          reviews: Array.isArray(parsed.reviews) && parsed.reviews.length ? parsed.reviews : base.reviews,
           dailyStats: { ...base.dailyStats, ...(parsed.dailyStats || {}) },
           ownedHomes: Array.isArray(parsed.ownedHomes) ? parsed.ownedHomes : ['kos_petak'],
           ownedPhones: Array.isArray(parsed.ownedPhones) ? parsed.ownedPhones : ['hp_kentang'],
@@ -396,7 +420,12 @@ export class GameState {
   }
 
   hasMotor() {
-    return this.save.ownedVehicles.includes('rxking') && this.save.activeVehicle === 'rxking';
+    return (this.save.ownedVehicles.includes('rxking') && this.save.activeVehicle === 'rxking')
+      || (this.save.ownedVehicles.includes('pickup') && this.save.activeVehicle === 'pickup');
+  }
+
+  hasPickup() {
+    return this.save.ownedVehicles.includes('pickup') && this.save.activeVehicle === 'pickup';
   }
 
   getHomeObj() {
@@ -414,6 +443,7 @@ export class GameState {
   getActiveLocationObj() {
     const loc = LOCATIONS.find((l) => l.id === this.save.activeLocation) || LOCATIONS[0];
     if (loc.requiresVehicle && !this.hasMotor()) return LOCATIONS[0];
+    if (loc.id === 'ruko_milik' && !this.save.finance?.ownedRuko) return LOCATIONS[0];
     return loc;
   }
 
@@ -421,9 +451,10 @@ export class GameState {
   getStockMax(item) {
     if (item.id === 'lpg') return item.baseMax + Math.floor((this.save.upgrades.lpg_tank - 1) / 2);
     const homeBonus = this.getHomeObj().stockBonus || 0;
+    const vehBonus = this.getActiveVehicleObj().stockBonus || 0;
     const freezerLvl = this.save.upgrades.kulkas_freezer || 1;
-    const freezerBonus = (freezerLvl - 1) * 0.28; // Lv 10 = +252% stock storage!
-    return Math.round(item.baseMax * (1 + homeBonus + freezerBonus));
+    const freezerBonus = (freezerLvl - 1) * 0.28;
+    return Math.round(item.baseMax * (1 + homeBonus + vehBonus + freezerBonus));
   }
 
   getSafeColdCapacity(item) {
@@ -567,11 +598,22 @@ export class GameState {
         this.spendMoney(paid, false, 'Sewa Kamar, Retribusi & Hidup Harian');
       }
 
-      // 3. Employee salary accrual (prorated monthly UMR 2026)
+      // 3. Employee salary accrual (prorated monthly UMR 2026) & Bank Deposit Interest + KUR daily installment!
       if (this.save.employee.hired) {
         const dailyWage = Math.round(this.save.employee.monthlySalary / 30);
         this.save.employee.unpaidSalary += dailyWage * daysPassed;
         this.save.employee.daysWorked += daysPassed;
+      }
+      if ((this.save.finance.depositBalance || 0) > 0) {
+        const interest = Math.round(this.save.finance.depositBalance * 0.0025 * daysPassed);
+        this.save.finance.depositBalance += interest;
+      }
+      if ((this.save.finance.loanDebt || 0) > 0) {
+        const autoInst = Math.min(this.save.finance.loanDebt, Math.round(this.save.finance.loanDebt * 0.03 * daysPassed));
+        if (autoInst > 0 && this.getTotalMoney() >= autoInst) {
+          this.spendMoney(autoInst, true, 'Cicilan KUR Bank');
+          this.save.finance.loanDebt = Math.max(0, this.save.finance.loanDebt - autoInst);
+        }
       }
 
       // 4. Morning rest & home kWh
@@ -599,6 +641,18 @@ export class GameState {
 
     // First handle any calendar rollover
     this.checkCalendarDayRollover(nowMs);
+
+    // Accumulate real-time passive income for ALL owned branches while logged out!
+    if (elapsedSec >= 120 && Array.isArray(this.save.branches) && this.save.branches.length > 0) {
+      const hrs = Math.min(24, elapsedSec / 3600);
+      for (const br of this.save.branches) {
+        if (br.stockPct <= 5 || br.needsService) continue;
+        const earned = Math.round((br.hourlyNet || 45000) * hrs);
+        br.pendingIncome = (br.pendingIncome || 0) + earned;
+        br.totalEarned = (br.totalEarned || 0) + earned;
+        br.stockPct = Math.max(0, Math.round(br.stockPct - hrs * 7.5));
+      }
+    }
 
     if (!emp.hired || !emp.standbyOffline || elapsedSec < 180) {
       this.save.lastActiveMs = nowMs;
@@ -649,7 +703,8 @@ export class GameState {
         if (this.save.stock.spices > 0) this.save.stock.spices--;
         this.save.lpgPercent = Math.max(0, this.save.lpgPercent - lpgPerPortion);
 
-        const price = this.save.prices.roujiamo || 20000;
+        const power = this.save.geo?.pricePower || 1.0;
+        const price = Math.round(((this.save.prices.roujiamo || 20000) * power) / 500) * 500;
         const canOnline = this.save.dataGb > 0.05;
         const isOjol = canOnline && Math.random() < 0.34;
         const isQris = canOnline && (isOjol || Math.random() < 0.45);
@@ -676,7 +731,8 @@ export class GameState {
         const availDisp = DISPLAY_ITEMS.find((d) => (this.save.displayStock[d.id] || 0) > 0);
         if (availDisp) {
           this.save.displayStock[availDisp.id]--;
-          const dp = this.save.prices[availDisp.id] || availDisp.defaultPrice;
+          const power = this.save.geo?.pricePower || 1.0;
+          const dp = Math.round(((this.save.prices[availDisp.id] || availDisp.defaultPrice) * power) / 500) * 500;
           grossCash += dp;
           soldDisplay++;
         }
@@ -933,7 +989,8 @@ export class GameState {
     this.save.displayStock[displayId]--;
     this.save.stock.wrappers--;
     front.displayReceived[displayId] = received + 1;
-    const price = this.save.prices[displayId] || item.defaultPrice;
+    const power = this.save.geo?.pricePower || 1.0;
+    const price = Math.round(((this.save.prices[displayId] || item.defaultPrice) * power) / 500) * 500;
     front.pendingTotal += price;
     front.bagBounce = 1.0;
     this.save.dailyStats.displaySold++;
@@ -1262,6 +1319,24 @@ export class GameState {
       this.employeeBubble.timer -= dt;
       if (this.employeeBubble.timer <= 0) this.employeeBubble = null;
     }
+    if (this.blackoutTimer > 0) this.blackoutTimer = Math.max(0, this.blackoutTimer - dt);
+    if (this.vloggerBoostTimer > 0) this.vloggerBoostTimer = Math.max(0, this.vloggerBoostTimer - dt);
+
+    // Passive live branch accumulation (real-time per minute!)
+    if (this.save.branches.length > 0) {
+      this.branchTickTimer += dt;
+      if (this.branchTickTimer >= 15) {
+        const hrs = this.branchTickTimer / 3600;
+        this.branchTickTimer = 0;
+        for (const br of this.save.branches) {
+          if (br.stockPct <= 5 || br.needsService) continue;
+          const gain = Math.round((br.hourlyNet || 45000) * hrs);
+          br.pendingIncome = (br.pendingIncome || 0) + gain;
+          br.totalEarned = (br.totalEarned || 0) + gain;
+          br.stockPct = Math.max(0, Number((br.stockPct - 0.18).toFixed(1)));
+        }
+      }
+    }
 
     // Keep real-time WIB clock & calendar synced every 1 second!
     this.rtTimer += dt;
@@ -1385,18 +1460,43 @@ export class GameState {
       }
     }
 
-    // Spawn customers based on Real-Time WIB demand, location, spanduk Lv1-10, phone & events!
+    // Dynamic World Events: PLN Blackout, Satpol PP (only on illegal sidewalk 'gang'), Food Vlogger!
+    this.worldEventTimer -= dt;
+    if (this.worldEventTimer <= 0) {
+      this.worldEventTimer = 110 + Math.random() * 85;
+      const roll = Math.random();
+      if (roll < 0.34 && this.rt.sun.isDark) {
+        this.blackoutTimer = 28;
+        if (this.save.ownedHousehold.includes('genset')) {
+          callbacks.onToast?.('🔋 Mati lampu PLN! Gensetmu menyala terang — pembeli merapat!', 3600);
+        } else {
+          callbacks.onToast?.('⚡ Mati lampu PLN 28 detik! Beli Genset di Aset biar tetap terang', 3600);
+        }
+      } else if (roll < 0.66 && loc.isTrotoarLiar) {
+        const fine = Math.min(this.getTotalMoney(), 35000);
+        if (fine > 0) this.spendMoney(fine, false, 'Penertiban Satpol PP (Trotoar)');
+        callbacks.onToast?.('🚨 Razia Satpol PP di trotoar! Sewa lapak resmi / Ruko biar aman!', 3800);
+      } else {
+        this.vloggerBoostTimer = 75;
+        this._pushReview('Food Vlogger Lokal', 'TikTok / Maps', 5, `Lagi viral di ${this.save.geo.district || this.save.geo.city}! Daging cincangnya juara!`);
+        callbacks.onToast?.('🎥 Food Vlogger mampir review! Antrean makin ramai!', 3500);
+      }
+    }
+
+    // Spawn customers based on Real-Time WIB demand, location, spanduk Lv1-10, phone, vlogger & events!
     const activeCustomers = this.customers.filter((c) => !c.leaving);
     if (!this.closingQueueMode && activeCustomers.length < 4) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnCustomer();
-        const darkPenalty = (this.rt.sun.isDark && !this.cartLightOn) ? 1.65 : 1.0;
+        const isBlackoutDark = this.blackoutTimer > 0 && !this.save.ownedHousehold.includes('genset');
+        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.65 : 1.0;
         const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.09;
         const phoneBonus = 1 + (this.getPhoneObj().crowdBonus || 0);
         const hygieneMult = this.save.hygiene < 30 ? 0.72 : 1.0;
+        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.85 : 1.0;
         const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.78 : 1.0;
-        const demand = Math.max(0.35, this.getHourlyDemandMult() * loc.crowdMult * spandukBonus * phoneBonus * hygieneMult * weatherMult);
+        const demand = Math.max(0.35, this.getHourlyDemandMult() * loc.crowdMult * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult);
         this.spawnTimer = ((9.8 + Math.random() * 3.8) * darkPenalty) / demand;
       }
     }
@@ -1535,6 +1635,16 @@ export class GameState {
       this.save.totalServed++;
       this.save.dailyStats.served++;
       if (customer.isOjol) this.save.dailyStats.ojolServed++;
+
+      // Authentic Google Maps / GoFood / GrabFood Customer Reviews!
+      if (Math.random() < 0.42) {
+        const src = customer.isOjol ? customer.platform.brand : 'Google Maps';
+        const locName = this.save.geo.district || this.save.geo.city || 'sini';
+        const msg = stars >= 4.7
+          ? (customer.isOjol ? `Orderan cepat siap di ${locName}, packing rapi & panas!` : `Mantap banget Roujiamo & display di ${locName}, pasti balik lagi!`)
+          : (this.save.hygiene < 40 ? `Enak sih tapi platnya agak kotor, tolong sering dibersihkan ya.` : `Porsinya oke, lumayan buat ganjal lapar di ${locName}.`);
+        this._pushReview(customer.style.name, src, Math.round(stars), msg);
+      }
     }
 
     this.persist();
@@ -1708,5 +1818,206 @@ export class GameState {
     this.save.dataGb = Number((this.save.dataGb + plan.gbGain).toFixed(1));
     this.persist();
     return true;
+  }
+
+  // ==================== ENDGAME v8: MULTI-BRANCH, BANK/KUR/GOLD, RUKO SHM, CATERING, THR & REVIEWS ====================
+  _pushReview(author, source, stars, text) {
+    this.save.reviews.unshift({ author, source, stars, text, date: this.rt.dateCompact });
+    if (this.save.reviews.length > 18) this.save.reviews.pop();
+  }
+
+  openBranchAtSpot(spot) {
+    if (!spot) return { ok: false, reason: 'Lokasi tidak valid' };
+    if (this.save.branches.some((b) => b.id === spot.id)) {
+      return { ok: false, reason: `Kamu sudah punya cabang di ${spot.district}!` };
+    }
+    const cost = spot.branchSetupCost || (spot.isInternational ? 180000000 : 22000000);
+    if (!this.spendMoney(cost, true, `Buka Cabang ${spot.district}`)) {
+      return { ok: false, reason: `Modal buka cabang butuh ${formatRp(cost)}` };
+    }
+    this.save.dailyStats.shopExpenses += cost;
+    // Balanced hourly net profit after branch employee UMR 2026 & ingredients!
+    const hourlyNet = Math.round((spot.isInternational ? 165000 : 48000) * (spot.pricePower || 1.0));
+    this.save.branches.push({
+      id: spot.id,
+      district: spot.district,
+      city: spot.city,
+      province: spot.province,
+      country: spot.country,
+      countryCode: spot.countryCode,
+      lat: spot.lat,
+      lon: spot.lon,
+      umr2026: spot.umr2026,
+      pricePower: spot.pricePower || 1.0,
+      isInternational: !!spot.isInternational,
+      stockPct: 100,
+      needsService: false,
+      pendingIncome: 0,
+      totalEarned: 0,
+      hourlyNet
+    });
+    this._pushReview('Media Kuliner', 'Berita Lokal', 5, `Cabang baru Roujiamo resmi dibuka di ${spot.district}, ${spot.province}!`);
+    this.persist();
+    return { ok: true, cost };
+  }
+
+  restockBranch(branchId) {
+    const br = this.save.branches.find((b) => b.id === branchId);
+    if (!br) return { ok: false, reason: 'Cabang tidak ditemukan' };
+    const disc = this.getActiveVehicleObj().branchRestockDisc || 0;
+    const baseCost = br.isInternational ? 2200000 : 420000;
+    const cost = Math.round(baseCost * (1 - disc));
+    if (!this.spendMoney(cost, true, `Kirim Stok Cabang ${br.district}`)) {
+      return { ok: false, reason: `Butuh ${formatRp(cost)} untuk kirim stok` };
+    }
+    br.stockPct = 100;
+    br.needsService = false;
+    this.persist();
+    return { ok: true, cost };
+  }
+
+  claimAllBranchIncome() {
+    let total = 0;
+    for (const br of this.save.branches) {
+      total += Math.round(br.pendingIncome || 0);
+      br.pendingIncome = 0;
+    }
+    if (total <= 0) return 0;
+    this.save.dana += total;
+    this.save.dailyStats.danaSales += total;
+    this.addTransaction('DANA', total, `Laba ${this.save.branches.length} Cabang`);
+    this.persist();
+    return total;
+  }
+
+  buyOwnRuko() {
+    const ruko = LOCATIONS.find((l) => l.id === 'ruko_milik');
+    if (!ruko || this.save.finance.ownedRuko) return false;
+    if (!this.spendMoney(ruko.buyPrice, true, 'Beli Ruko SHM Sendiri')) return false;
+    this.save.dailyStats.shopExpenses += ruko.buyPrice;
+    this.save.finance.ownedRuko = true;
+    this.save.activeLocation = 'ruko_milik';
+    this.persist();
+    return true;
+  }
+
+  getTodayGoldPrice() {
+    const mult = getDailyMarketMultiplier(this.rt.dateKey, 'antam_gold', 1.0);
+    return Math.round((GOLD_BASE_PRICE * (0.94 + (mult - 0.86) * 0.35)) / 5000) * 5000;
+  }
+
+  buyGold(grams = 1) {
+    const cost = this.getTodayGoldPrice() * grams;
+    if (!this.spendMoney(cost, true, `Beli Emas Antam ${grams}g`)) return false;
+    this.save.finance.goldGrams = Number(((this.save.finance.goldGrams || 0) + grams).toFixed(2));
+    this.persist();
+    return true;
+  }
+
+  sellGold(grams = 1) {
+    if ((this.save.finance.goldGrams || 0) < grams) return false;
+    const gain = Math.round(this.getTodayGoldPrice() * grams * 0.97); // 3% realistic buyback spread
+    this.save.finance.goldGrams = Number((this.save.finance.goldGrams - grams).toFixed(2));
+    this.save.dana += gain;
+    this.addTransaction('DANA', gain, `Jual Emas Antam ${grams}g`);
+    this.persist();
+    return true;
+  }
+
+  takeKurLoan(loanId) {
+    const loan = KUR_LOANS.find((l) => l.id === loanId);
+    if (!loan) return { ok: false, reason: 'Paket KUR tidak ada' };
+    if ((this.save.finance.loanDebt || 0) > 350000000) return { ok: false, reason: 'Plafon pinjaman bank sudah penuh!' };
+    this.save.dana += loan.principal;
+    this.save.finance.loanDebt = (this.save.finance.loanDebt || 0) + loan.totalRepay;
+    this.addTransaction('DANA', loan.principal, `Cair ${loan.name}`);
+    this.persist();
+    return { ok: true, loan };
+  }
+
+  repayKurLoan(amount) {
+    const debt = this.save.finance.loanDebt || 0;
+    const pay = Math.min(debt, Math.round(amount), this.getTotalMoney());
+    if (pay <= 0) return false;
+    if (!this.spendMoney(pay, true, 'Bayar Cicilan KUR Bank')) return false;
+    this.save.finance.loanDebt = Math.max(0, debt - pay);
+    this.persist();
+    return true;
+  }
+
+  depositToBank(amount) {
+    const amt = Math.min(Math.round(amount), this.getTotalMoney());
+    if (amt <= 0) return false;
+    if (!this.spendMoney(amt, true, 'Setor Deposito Bank')) return false;
+    this.save.finance.depositBalance = (this.save.finance.depositBalance || 0) + amt;
+    this.persist();
+    return true;
+  }
+
+  withdrawFromBank(amount) {
+    const bal = this.save.finance.depositBalance || 0;
+    const amt = Math.min(bal, Math.round(amount));
+    if (amt <= 0) return false;
+    this.save.finance.depositBalance = bal - amt;
+    this.save.dana += amt;
+    this.addTransaction('DANA', amt, 'Tarik Deposito Bank');
+    this.persist();
+    return true;
+  }
+
+  sendMoneyToKampung(giftId) {
+    const g = KAMPUNG_GIFTS.find((x) => x.id === giftId);
+    if (!g) return false;
+    if (!this.spendMoney(g.cost, true, g.name)) return false;
+    this.save.finance.totalKampungSent = (this.save.finance.totalKampungSent || 0) + g.cost;
+    this.save.health = Math.min(100, this.save.health + g.healthGain);
+    this.save.hunger = Math.min(100, this.save.hunger + 18);
+    this.save.rating = Number(Math.min(5.0, this.save.rating + g.ratingGain).toFixed(2));
+    this.persist();
+    return true;
+  }
+
+  // Pre-Order Bukber / Borongan Katering (15 porsi sekaligus!)
+  acceptCateringOrder() {
+    if (this.save.finance.lastCateringDate === this.rt.dateKey) {
+      return { ok: false, reason: 'Borongan/Pre-Order hari ini sudah selesai ✓' };
+    }
+    if (this.save.stock.buns < 15 || (this.save.stock.beef + this.save.stock.chicken) < 15 || this.save.stock.wrappers < 15) {
+      return { ok: false, reason: 'Butuh minimal 15 roti, 15 daging & 15 bungkus!' };
+    }
+    this.save.stock.buns -= 15;
+    this.save.stock.wrappers -= 15;
+    let left = 15;
+    const ch = Math.min(left, this.save.stock.chicken);
+    this.save.stock.chicken -= ch;
+    left -= ch;
+    this.save.stock.beef = Math.max(0, this.save.stock.beef - left);
+
+    const perPortion = Math.round((this.save.prices.roujiamo || 20000) * (this.save.geo.pricePower || 1.0));
+    const totalPay = Math.round(perPortion * 15 * 1.15); // +15% paket lengkap!
+    this.save.dana += totalPay;
+    this.save.dailyStats.danaSales += totalPay;
+    this.save.dailyStats.portionsSold += 15;
+    this.save.totalPortionsSold += 15;
+    this.save.finance.lastCateringDate = this.rt.dateKey;
+    const label = this.rt.events.isRamadhan ? 'Pre-Order Bukber (15p)' : 'Borongan Katering Kantor (15p)';
+    this.addTransaction('DANA', totalPay, label);
+    this._pushReview('Panitia Acara', 'Google Maps', 5, `Pesan 15 porsi ${label} datang hangat semua, top!`);
+    this.persist();
+    return { ok: true, totalPay, label };
+  }
+
+  payEmployeeThr() {
+    const emp = this.save.employee;
+    if (!emp.hired) return { ok: false, reason: 'Belum punya karyawan' };
+    if (this.save.finance.thrPaidYear === this.rt.year) return { ok: false, reason: 'THR tahun ini sudah dibayar ✓' };
+    const thr = emp.monthlySalary;
+    if (!this.spendMoney(thr, true, `THR Lebaran ${emp.name}`)) return { ok: false, reason: `Butuh ${formatRp(thr)} untuk THR` };
+    this.save.dailyStats.salaryPaid += thr;
+    this.save.finance.thrPaidYear = this.rt.year;
+    emp.mood = 100;
+    this.save.rating = Number(Math.min(5.0, this.save.rating + 0.15).toFixed(2));
+    this.persist();
+    return { ok: true, thr };
   }
 }

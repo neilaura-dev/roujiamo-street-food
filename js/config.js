@@ -248,12 +248,13 @@ export const UPGRADES = [
   }
 ];
 
-// Sewa Lapak Jualan (plus retribusi harian nyata!)
+// Sewa Lapak Jualan + Beli Ruko Sendiri (Endgame!)
 export const LOCATIONS = [
-  { id: 'gang', name: 'Pinggir Gang Kontrakan', requiresVehicle: false, fuelCostPct: 0, dailyFee: 5000, weeklyFee: 30000, retribusi: 5000, crowdMult: 1.0, ojolBonus: 0, rainShield: false, desc: 'Retribusi keamanan Rp 5rb/hr • Dekat rumah' },
-  { id: 'teras_mini', name: 'Sewa Teras Minimarket', requiresVehicle: false, fuelCostPct: 10, dailyFee: 35000, weeklyFee: 210000, retribusi: 10000, crowdMult: 1.34, ojolBonus: 0.08, rainShield: false, desc: 'Ramai pembeli sore-malam (+34% ramai)' },
-  { id: 'alunalun', name: 'Sentra Kuliner Alun-Alun', requiresVehicle: true, fuelCostPct: 22, dailyFee: 75000, weeklyFee: 450000, retribusi: 15000, crowdMult: 1.72, ojolBonus: 0.16, rainShield: false, desc: 'Butuh RX-King • Paling ramai & banjir Ojol!' },
-  { id: 'ruko_sewa', name: 'Sewa Kios Ruko Strategis', requiresVehicle: false, fuelCostPct: 12, dailyFee: 165000, weeklyFee: 980000, retribusi: 25000, crowdMult: 2.15, ojolBonus: 0.24, rainShield: true, desc: 'Omzet tertinggi, nyaman & terlindung hujan!' }
+  { id: 'gang', name: 'Pinggir Gang Kontrakan', requiresVehicle: false, fuelCostPct: 0, dailyFee: 5000, weeklyFee: 30000, retribusi: 5000, crowdMult: 1.0, ojolBonus: 0, rainShield: false, isTrotoarLiar: true, desc: 'Retribusi Rp 5rb/hr • Rawan razia Satpol PP' },
+  { id: 'teras_mini', name: 'Sewa Teras Minimarket', requiresVehicle: false, fuelCostPct: 10, dailyFee: 35000, weeklyFee: 210000, retribusi: 10000, crowdMult: 1.34, ojolBonus: 0.08, rainShield: false, isTrotoarLiar: false, desc: 'Aman resmi • Ramai pembeli sore-malam (+34%)' },
+  { id: 'alunalun', name: 'Sentra Kuliner Alun-Alun', requiresVehicle: true, fuelCostPct: 22, dailyFee: 75000, weeklyFee: 450000, retribusi: 15000, crowdMult: 1.72, ojolBonus: 0.16, rainShield: false, isTrotoarLiar: false, desc: 'Butuh Motor/Pick-Up • Paling ramai & banjir Ojol!' },
+  { id: 'ruko_sewa', name: 'Sewa Kios Ruko Strategis', requiresVehicle: false, fuelCostPct: 12, dailyFee: 165000, weeklyFee: 980000, retribusi: 25000, crowdMult: 2.15, ojolBonus: 0.24, rainShield: true, isTrotoarLiar: false, desc: 'Omzet tinggi, resmi & terlindung hujan!' },
+  { id: 'ruko_milik', name: 'Ruko Milik Sendiri (SHM)', requiresVehicle: false, fuelCostPct: 8, dailyFee: 0, weeklyFee: 0, buyPrice: 650000000, retribusi: 15000, crowdMult: 2.55, ojolBonus: 0.30, rainShield: true, isTrotoarLiar: false, desc: 'Beli SHM Rp 650jt — BEBAS sewa lapak selamanya!' }
 ];
 
 // Properti & Tempat Tinggal (Harga realistis Indonesia — target jangka panjang!)
@@ -277,9 +278,26 @@ export const HOUSEHOLD_ITEMS = [
 ];
 
 export const VEHICLES = [
-  { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 18000, spriteKey: null, desc: 'Ongkos angkot belanja Rp 18.000/hari' },
-  { id: 'rxking', name: 'Yamaha RX-King 135', price: 18500000, marketDiscount: 0.16, marketTransportFee: 0, spriteKey: 'rxking', desc: 'Diskon Pasar Induk 16%, gratis angkot, buka Alun-Alun & parkir di samping gerobak!' }
+  { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 18000, stockBonus: 0, branchRestockDisc: 0, spriteKey: null, desc: 'Ongkos angkot belanja Rp 18.000/hari' },
+  { id: 'rxking', name: 'Yamaha RX-King 135', price: 18500000, marketDiscount: 0.16, marketTransportFee: 0, stockBonus: 0.10, branchRestockDisc: 0.15, spriteKey: 'rxking', desc: 'Diskon Pasar Induk 16%, gratis angkot, buka Alun-Alun & parkir di samping gerobak!' },
+  { id: 'pickup', name: 'Mobil Pick-Up Operasional', price: 145000000, marketDiscount: 0.24, marketTransportFee: 0, stockBonus: 0.35, branchRestockDisc: 0.50, spriteKey: null, desc: 'Diskon pasar 24%, +35% angkut stok, kirim stok cabang 50% lebih murah & anti hujan!' }
 ];
+
+// Bank KUR Loans (Endgame Financing)
+export const KUR_LOANS = [
+  { id: 'kur_mikro', name: 'KUR Mikro Rp 10 Juta', principal: 10000000, totalRepay: 10800000, desc: 'Bunga ringan 8% • Untuk modal upgrade & stok' },
+  { id: 'kur_kecil', name: 'KUR Kecil Rp 50 Juta', principal: 50000000, totalRepay: 54500000, desc: 'Bunga 9% • Cocok buat buka Cabang 2 atau beli Pick-Up' },
+  { id: 'kur_bisnis', name: 'Kredit Ruko / Ekspansi Rp 250 Juta', principal: 250000000, totalRepay: 275000000, desc: 'Bunga 10% • Ekspansi Go International / DP Ruko SHM' }
+];
+
+// Kirim Uang ke Orang Tua di Kampung
+export const KAMPUNG_GIFTS = [
+  { id: 'kmp_sederhana', name: 'Kirim ke Orang Tua Rp 250rb', cost: 250000, ratingGain: 0.05, healthGain: 15, desc: 'Doa orang tua bikin hati tenang & usaha berkah' },
+  { id: 'kmp_bulanan', name: 'Kirim Bulanan Kampung Rp 1 Juta', cost: 1000000, ratingGain: 0.10, healthGain: 30, desc: 'Bantu kebutuhan rumah di kampung halaman' },
+  { id: 'kmp_renov', name: 'Renovasi Rumah Orang Tua Rp 5 Juta', cost: 5000000, ratingGain: 0.20, healthGain: 100, desc: 'Banggakan keluarga — stamina & sehat 100%!' }
+];
+
+export const GOLD_BASE_PRICE = 1560000; // Harga dasar Emas Antam per gram (fluktuatif per tanggal!)
 
 export const MEAL_OPTIONS = [
   { id: 'roujiamo_sendiri', name: 'Makan Roujiamo Sendiri', cost: 0, hungerGain: 45, healthGain: 5, usesOwnStock: true, desc: 'Gratis! Pakai 1 roti & 1 porsi cincangan' },

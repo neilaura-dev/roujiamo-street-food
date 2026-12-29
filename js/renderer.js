@@ -114,51 +114,53 @@ export class GameRenderer {
 
     // TOP DISPLAY WARMING RACK STRIP ON HOT ALUMINUM PLATE (Kuotie, Martabak, Sosis Bakar, Es Teh!)
     const dispGap = 3;
-    const dispH = Math.max(34, Math.round(plateH * 0.175));
+    const dispH = Math.max(28, Math.min(44, Math.round(plateH * 0.16)));
     const dispW = (plateW - 10 - dispGap * 3) / 4;
     const displaySlots = DISPLAY_ITEMS.map((item, idx) => ({
       ...item,
       x: plateX + 5 + idx * (dispW + dispGap),
-      y: plateY + 6,
+      y: plateY + 5,
       w: dispW,
       h: dispH,
       cx: plateX + 5 + idx * (dispW + dispGap) + dispW / 2,
-      cy: plateY + 6 + dispH / 2
+      cy: plateY + 5 + dispH / 2
     }));
 
-    const mainTop = plateY + dispH + 10;
+    const mainTop = plateY + dispH + 8;
     const mainH = plateY + plateH - mainTop - 3;
 
     const meatZoneW = Math.round(plateW * 0.56);
-    const meatZoneH = Math.round(mainH * 0.56);
+    const meatZoneH = Math.round(mainH * 0.48);
     const meatZone = {
       x: plateX + 5,
-      y: mainTop + 2,
+      y: mainTop + 1,
       w: meatZoneW,
       h: meatZoneH,
       cx: plateX + 5 + meatZoneW / 2,
-      cy: mainTop + 2 + meatZoneH * 0.5
+      cy: mainTop + 1 + meatZoneH * 0.5
     };
 
     // 3 compact tactile buttons under chopping area: "+Sapi", "+Ayam", "Buang"
     const btnRowY = meatZone.y + meatZone.h + 3;
+    const btnH = Math.max(18, Math.min(22, Math.round(mainH * 0.11)));
     const bGap = 3;
     const beefW = Math.round(meatZoneW * 0.36);
     const chickW = Math.round(meatZoneW * 0.36);
     const trashW = meatZoneW - beefW - chickW - bGap * 2;
-    const addBeefBtn = { x: meatZone.x, y: btnRowY, w: beefW, h: 21 };
-    const addChickenBtn = { x: meatZone.x + beefW + bGap, y: btnRowY, w: chickW, h: 21 };
-    const trashBtn = { x: addChickenBtn.x + chickW + bGap, y: btnRowY, w: trashW, h: 21 };
+    const addBeefBtn = { x: meatZone.x, y: btnRowY, w: beefW, h: btnH };
+    const addChickenBtn = { x: meatZone.x + beefW + bGap, y: btnRowY, w: chickW, h: btnH };
+    const trashBtn = { x: addChickenBtn.x + chickW + bGap, y: btnRowY, w: trashW, h: btnH };
 
     const bunSpotW = Math.round(plateW * 0.44);
-    const bunSpotH = Math.max(54, plateY + plateH - (btnRowY + 23) - 3);
+    const bunSpotY = btnRowY + btnH + 2;
+    const bunSpotH = Math.max(28, plateY + plateH - bunSpotY - 2);
     const bunSpot = {
       x: plateX + Math.round(plateW * 0.14),
-      y: btnRowY + 23,
+      y: bunSpotY,
       w: bunSpotW,
       h: bunSpotH,
       cx: plateX + Math.round(plateW * 0.14) + bunSpotW / 2,
-      cy: btnRowY + 23 + bunSpotH * 0.5
+      cy: bunSpotY + bunSpotH * 0.5
     };
 
     const rightColX = meatZone.x + meatZone.w + 5;
@@ -1481,9 +1483,13 @@ export class GameRenderer {
   _drawCinematicLightingOverlay(ctx, L, state) {
     const { w, h } = L;
     const isDark = state.rt?.sun?.isDark || false;
+    const isBlackout = (state.blackoutTimer || 0) > 0 && !state.save.ownedHousehold.includes('genset');
 
     ctx.save();
-    if (isDark && !state.cartLightOn) {
+    if (isBlackout) {
+      ctx.fillStyle = 'rgba(4, 6, 14, 0.56)';
+      ctx.fillRect(0, L.eaveY, w, h - L.eaveY);
+    } else if (isDark && !state.cartLightOn) {
       ctx.fillStyle = 'rgba(6, 10, 20, 0.38)';
       ctx.fillRect(0, L.eaveY, w, h - L.eaveY);
     }

@@ -70,21 +70,21 @@ html, body {
 .hud-left, .hud-right {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   pointer-events: auto;
 }
 
 .hud-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 3px;
+  padding: 3px 6px;
   border-radius: 999px;
-  background: rgba(20, 9, 7, 0.78);
+  background: rgba(20, 9, 7, 0.80);
   border: 1px solid var(--border-gold);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--cream);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
@@ -111,13 +111,13 @@ html, body {
 
 .hud-icon-btn {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: 1px solid var(--border-gold);
-  background: rgba(28, 12, 8, 0.84);
+  background: rgba(28, 12, 8, 0.86);
   color: var(--cream);
-  font-size: 15px;
+  font-size: 13px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -636,7 +636,7 @@ button {
   padding: 8px 12px 6px;
 }
 
-.tab-btn, .prep-tab-btn {
+.tab-btn, .prep-tab-btn, .emp-tab-btn {
   padding: 7px 4px;
   border-radius: 9px;
   border: 1px solid rgba(245, 193, 86, 0.22);
@@ -648,7 +648,7 @@ button {
   white-space: nowrap;
 }
 
-.tab-btn.active, .prep-tab-btn.active {
+.tab-btn.active, .prep-tab-btn.active, .emp-tab-btn.active {
   background: linear-gradient(180deg, rgba(198, 40, 40, 0.85), rgba(130, 20, 16, 0.9));
   border-color: var(--gold);
   color: var(--gold-soft);

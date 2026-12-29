@@ -31,10 +31,11 @@ export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO) {
   const hourFloat = hour + minute / 60 + second / 3600;
 
   const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const tzLabel = geo.tzOffsetHours === 7 ? 'WIB'
-    : geo.tzOffsetHours === 8 ? 'WITA'
-    : geo.tzOffsetHours === 9 ? 'WIT'
-    : `UTC${geo.tzOffsetHours >= 0 ? '+' : ''}${geo.tzOffsetHours}`;
+  const isIndo = !geo.countryCode || geo.countryCode.toLowerCase() === 'id';
+  const tzOff = geo.tzOffsetHours ?? 7;
+  const tzLabel = isIndo
+    ? (tzOff === 7 ? 'WIB' : tzOff === 8 ? 'WITA' : 'WIT')
+    : `UTC${tzOff >= 0 ? '+' : ''}${tzOff}`;
 
   const clockText = `${String(hour).padStart(2, '0')}.${String(minute).padStart(2, '0')}`;
   const dateShort = `${HARI_ID[dow]}, ${day} ${BULAN_ID[month - 1]} ${year}`;

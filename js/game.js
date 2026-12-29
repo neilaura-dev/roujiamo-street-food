@@ -21,7 +21,10 @@ import {
   TOKEN_OPTIONS,
   DATA_PLANS,
   EMPLOYEE_CANDIDATES,
-  formatRp
+  KUR_LOANS,
+  KAMPUNG_GIFTS,
+  formatRp,
+  formatRpShort
 } from './config.js';
 import { sound } from './audio.js';
 import { sprites } from './sprites.js';
@@ -50,6 +53,7 @@ const eventToast = document.getElementById('event-toast');
 const btnEat = document.getElementById('btn-eat');
 const btnWallet = document.getElementById('btn-wallet');
 const btnMap = document.getElementById('btn-map');
+const btnEmpire = document.getElementById('btn-empire');
 const btnShop = document.getElementById('btn-shop');
 const btnCloseStore = document.getElementById('btn-close-store');
 const btnSound = document.getElementById('btn-sound');
@@ -71,7 +75,15 @@ const prepRtClock = document.getElementById('prep-rt-clock');
 const prepRtWeather = document.getElementById('prep-rt-weather');
 const prepCityLabel = document.getElementById('prep-city-label');
 const btnPrepWorldmap = document.getElementById('btn-prep-worldmap');
+const btnPrepEmpire = document.getElementById('btn-prep-empire');
 const prepEventStrip = document.getElementById('prep-event-strip');
+
+// Business Empire, Bank/Gold & Reviews Modal
+const empireModal = document.getElementById('empire-modal');
+const empireSub = document.getElementById('empire-sub');
+const empireContent = document.getElementById('empire-content');
+const btnCloseEmpire = document.getElementById('btn-close-empire');
+const empTabBtns = document.querySelectorAll('.emp-tab-btn');
 
 // World Map Modal (451+ Regions from the-driver-2!)
 const worldMapModal = document.getElementById('world-map-modal');
@@ -178,6 +190,8 @@ let worldFilterMode = 'id'; // id | intl
 let selectedWorldRegion = null;
 let loadedRegionSpots = [];
 let worldReturnMode = 'playing';
+let currentEmpireTab = 'branches';
+let empireReturnMode = 'playing';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
 
@@ -978,9 +992,13 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     }
   } else if (tabName === 'lapak_motor') {
     const ownsRx = state.save.ownedVehicles.includes('rxking');
+    const ownsPickup = state.save.ownedVehicles.includes('pickup');
+    const ownsAnyMotor = ownsRx || ownsPickup;
     if (isPrepPhase) {
       LOCATIONS.forEach((loc) => {
-        const locked = loc.requiresVehicle && !ownsRx;
+        const isRukoBuy = loc.id === 'ruko_milik';
+        const ownedRuko = state.save.finance.ownedRuko;
+        const locked = (loc.requiresVehicle && !ownsAnyMotor) || (isRukoBuy && !ownedRuko);
         const active = state.save.activeLocation === loc.id;
         const hasContract = state.save.lapakContract.locationId === loc.id && state.save.lapakContract.daysLeft > 0;
         const lc = document.createElement('div');
@@ -988,18 +1006,27 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         lc.innerHTML = `
           <div class="shop-item-info">
             <div class="shop-item-title">📍 ${loc.name} ${hasContract ? `<span class="green-text">(Kontrak ${state.save.lapakContract.daysLeft}hr)</span>` : ''}</div>
-            <div class="shop-item-desc">${loc.desc} • Harian ${formatRp(loc.dailyFee)}</div>
+            <div class="shop-item-desc">${loc.desc}${loc.dailyFee ? ` • Harian ${formatRp(loc.dailyFee)}` : ''}</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:4px;">
-            <button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>
-              ${active ? 'Dipilih ✓' : locked ? 'Butuh RX-King' : 'Pilih'}
-            </button>
-            ${loc.weeklyFee > 0 && !locked && !hasContract ? `<button class="shop-buy-btn btn-week-loc" ${totalWallet < loc.weeklyFee ? 'disabled' : ''}>7Hr ${formatRp(loc.weeklyFee)}</button>` : ''}
+            ${isRukoBuy && !ownedRuko
+              ? `<button class="shop-buy-btn btn-buy-ruko" ${totalWallet < loc.buyPrice ? 'disabled' : ''}>Beli ${formatRpShort(loc.buyPrice)}</button>`
+              : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Dipilih ✓' : locked ? 'Butuh Motor' : 'Pilih'}</button>`}
+            ${loc.weeklyFee > 0 && !locked && !hasContract ? `<button class="shop-buy-btn btn-week-loc" ${totalWallet < loc.weeklyFee ? 'disabled' : ''}>7Hr ${formatRpShort(loc.weeklyFee)}</button>` : ''}
           </div>
         `;
-        lc.querySelector('.btn-pick-loc').addEventListener('click', () => {
-          if (!locked) { state.save.activeLocation = loc.id; state.persist(); sound.playBunPickup(); onRefresh(); }
-        });
+        const buyRukoBtn = lc.querySelector('.btn-buy-ruko');
+        if (buyRukoBtn) {
+          buyRukoBtn.addEventListener('click', () => {
+            if (state.buyOwnRuko()) { sound.playUpgrade(); showToast('🏢 Selamat! Ruko SHM Milik Sendiri aktif!'); onRefresh(); updateHud(); }
+          });
+        }
+        const pickBtn = lc.querySelector('.btn-pick-loc');
+        if (pickBtn) {
+          pickBtn.addEventListener('click', () => {
+            if (!locked) { state.save.activeLocation = loc.id; state.persist(); sound.playBunPickup(); onRefresh(); }
+          });
+        }
         const wkBtn = lc.querySelector('.btn-week-loc');
         if (wkBtn) {
           wkBtn.addEventListener('click', () => {
@@ -1019,22 +1046,44 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         <div class="shop-item-title">${rx.name}</div>
         <div class="shop-item-desc">${rx.desc}</div>
       </div>
-      <button class="shop-buy-btn ${ownsRx ? 'owned' : ''}" ${ownsRx || totalWallet < rx.price ? 'disabled' : ''}>
-        ${ownsRx ? 'Dimiliki ✓' : formatRp(rx.price)}
+      <button class="shop-buy-btn ${ownsRx ? 'owned' : ''}" ${(ownsRx && state.save.activeVehicle === 'rxking') || (!ownsRx && totalWallet < rx.price) ? 'disabled' : ''}>
+        ${ownsRx ? (state.save.activeVehicle === 'rxking' ? 'Dipakai ✓' : 'Pakai') : formatRpShort(rx.price)}
       </button>
     `;
     rxCard.querySelector('button').addEventListener('click', () => {
-      if (state.buyVehicle('rxking')) { sound.playUpgrade(); showToast('🏍️ Yamaha RX-King 135 terparkir!'); onRefresh(); updateHud(); }
+      if (ownsRx) { state.save.activeVehicle = 'rxking'; state.persist(); sound.playBunPickup(); onRefresh(); }
+      else if (state.buyVehicle('rxking')) { sound.playUpgrade(); showToast('🏍️ Yamaha RX-King 135 terparkir!'); onRefresh(); updateHud(); }
     });
     container.appendChild(rxCard);
 
-    if (ownsRx) {
+    // Mobil Pick-Up Operasional (Endgame Logistic Vehicle!)
+    const pu = VEHICLES.find((v) => v.id === 'pickup');
+    if (pu) {
+      const puCard = document.createElement('div');
+      puCard.className = 'shop-item';
+      puCard.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">🛻 ${pu.name}</div>
+          <div class="shop-item-desc">${pu.desc}</div>
+        </div>
+        <button class="shop-buy-btn ${ownsPickup ? 'owned' : ''}" ${(ownsPickup && state.save.activeVehicle === 'pickup') || (!ownsPickup && totalWallet < pu.price) ? 'disabled' : ''}>
+          ${ownsPickup ? (state.save.activeVehicle === 'pickup' ? 'Dipakai ✓' : 'Pakai') : formatRpShort(pu.price)}
+        </button>
+      `;
+      puCard.querySelector('button').addEventListener('click', () => {
+        if (ownsPickup) { state.save.activeVehicle = 'pickup'; state.persist(); sound.playBunPickup(); onRefresh(); }
+        else if (state.buyVehicle('pickup')) { sound.playUpgrade(); showToast('🛻 Mobil Pick-Up Operasional siap angkut stok & cabang!'); onRefresh(); updateHud(); }
+      });
+      container.appendChild(puCard);
+    }
+
+    if (ownsAnyMotor) {
       const stc = document.createElement('div');
       stc.className = 'shop-item';
       stc.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">⛽ Bensin ${Math.round(state.save.fuelPct)}% • 🛢️ Oli ${Math.round(state.save.oilPct)}%</div>
-          <div class="shop-item-desc">Rawat RX-King biar bensin tetap irit</div>
+          <div class="shop-item-desc">Rawat kendaraan biar bensin tetap irit</div>
         </div>
         <button class="shop-buy-btn" ${state.save.oilPct >= 95 || totalWallet < 65000 ? 'disabled' : ''}>Oli ${formatRp(65000)}</button>
       `;
@@ -1234,8 +1283,10 @@ function renderWorldMapModal() {
     filtered.forEach((spot) => {
       const distKm = Math.round(haversineKm(g.lat, g.lon, spot.lat, spot.lon));
       const isCurrent = g.id === spot.id || (g.district === spot.district && g.provId === spot.provId);
+      const hasBranch = (state.save.branches || []).some((b) => b.id === spot.id);
       const isFreeFirst = !state.save.freeFirstRelocateUsed && !spot.isInternational;
       const moveCost = isFreeFirst ? 0 : (distKm <= 35 && !spot.isInternational ? (state.hasMotor() ? 0 : 25000) : spot.relocateCost);
+      const brCost = spot.branchSetupCost || (spot.isInternational ? 180000000 : 22000000);
       const sb = resolveStreetBiome(spot, state.rt.month, state.weather);
 
       const card = document.createElement('div');
@@ -1243,17 +1294,34 @@ function renderWorldMapModal() {
       card.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">📍 ${spot.district} <span class="gold-text">(${spot.city})</span></div>
-          <div class="shop-item-desc">UMR 2026: ${formatRp(spot.umr2026)} • Daya beli ${spot.pricePower}x • View: ${sb.style.replace(/_/g, ' ')} • ${distKm.toLocaleString('id-ID')} km</div>
+          <div class="shop-item-desc">UMR: ${formatRpShort(spot.umr2026)} • Daya beli ${spot.pricePower}x • ${sb.style.replace(/_/g, ' ')} • ${distKm.toLocaleString('id-ID')} km</div>
         </div>
-        <button class="shop-buy-btn ${isCurrent ? 'owned' : ''}" ${isCurrent ? 'disabled' : ''}>
-          ${isCurrent ? 'Di Sini ✓' : (moveCost === 0 ? 'Gratis!' : formatRp(moveCost))}
-        </button>
+        <div style="display:flex; flex-direction:column; gap:4px;">
+          <button class="shop-buy-btn btn-move ${isCurrent ? 'owned' : ''}" ${isCurrent ? 'disabled' : ''}>
+            ${isCurrent ? 'Di Sini ✓' : (moveCost === 0 ? 'Pindah Gratis' : `Pindah ${formatRpShort(moveCost)}`)}
+          </button>
+          <button class="shop-buy-btn btn-branch ${hasBranch ? 'owned' : ''}" ${hasBranch || state.getTotalMoney() < brCost ? 'disabled' : ''}>
+            ${hasBranch ? 'Cabang ✓' : `🏢 ${formatRpShort(brCost)}`}
+          </button>
+        </div>
       `;
-      card.querySelector('button').addEventListener('click', () => {
+      card.querySelector('.btn-move').addEventListener('click', () => {
         const res = state.relocateToWorldSpot(spot);
         if (res.ok) {
           sound.playUpgrade();
-          showToast(`🗺️ Pindah lapak ke ${spot.district}, ${spot.province}! View & cuaca diperbarui`, 3200);
+          showToast(`🗺️ Pindah lapak ke ${spot.district}, ${spot.province}!`, 3200);
+          renderWorldMapModal();
+          updateHud();
+        } else {
+          sound.playError();
+          showToast(res.reason);
+        }
+      });
+      card.querySelector('.btn-branch').addEventListener('click', () => {
+        const res = state.openBranchAtSpot(spot);
+        if (res.ok) {
+          sound.playUpgrade();
+          showToast(`🏢 Cabang baru dibuka di ${spot.district}, ${spot.province}!`, 3400);
           renderWorldMapModal();
           updateHud();
         } else {
@@ -1284,6 +1352,219 @@ btnWmPasar.addEventListener('click', () => {
     sound.playError();
     showToast(res.reason);
   }
+});
+
+// ==================== BUSINESS EMPIRE, BANK/KUR/GOLD & REVIEWS MODAL (v8) ====================
+function openEmpireModal() {
+  empireReturnMode = state.mode;
+  if (state.mode === 'playing') state.mode = 'paused';
+  empireModal.classList.remove('hidden');
+  renderEmpireModal();
+}
+
+function closeEmpireModal() {
+  empireModal.classList.add('hidden');
+  if (empireReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  if (state.mode === 'prep') renderPrepModal();
+  updateHud();
+}
+
+function renderEmpireModal() {
+  const f = state.save.finance;
+  const brs = state.save.branches || [];
+  empireSub.textContent = `Cabang: ${brs.length} • ★ ${state.save.rating.toFixed(1)} • Hutang KUR: ${formatRpShort(f.loanDebt || 0)}`;
+  empireContent.innerHTML = '';
+  const totalWallet = state.getTotalMoney();
+
+  if (currentEmpireTab === 'branches') {
+    // 1. Pre-Order Bukber / Borongan Katering 15 porsi!
+    const catDone = f.lastCateringDate === state.rt.dateKey;
+    const catLabel = state.rt.events.isRamadhan ? '🌙 Pre-Order Bukber (15 Porsi)' : '📦 Borongan Katering Kantor (15 Porsi)';
+    const catCard = document.createElement('div');
+    catCard.className = 'shop-item';
+    catCard.style.borderColor = 'rgba(253,224,71,0.5)';
+    catCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">${catLabel}</div>
+        <div class="shop-item-desc">Pakai 15 roti, 15 daging &amp; 15 bungkus → bayar langsung +15% ke DANA!</div>
+      </div>
+      <button class="shop-buy-btn ${catDone ? 'owned' : ''}" ${catDone ? 'disabled' : ''}>${catDone ? 'Selesai ✓' : 'Terima'}</button>
+    `;
+    catCard.querySelector('button').addEventListener('click', () => {
+      const r = state.acceptCateringOrder();
+      if (r.ok) { sound.playDanaQris(); showToast(`📦 ${r.label} cair +${formatRp(r.totalPay)} ke DANA!`); renderEmpireModal(); updateHud(); }
+      else { sound.playError(); showToast(r.reason); }
+    });
+    empireContent.appendChild(catCard);
+
+    // 2. Claim All Branch Passive Income
+    const totalPending = brs.reduce((s, b) => s + Math.round(b.pendingIncome || 0), 0);
+    const sumCard = document.createElement('div');
+    sumCard.className = 'shop-item';
+    sumCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🏢 Total ${brs.length} Cabang Aktif</div>
+        <div class="shop-item-desc">Laba siap klaim: <strong class="green-text">${formatRp(totalPending)}</strong> • Buka cabang baru di 🗺️ Peta Dunia!</div>
+      </div>
+      <button class="shop-buy-btn" ${totalPending <= 0 ? 'disabled' : ''}>Klaim DANA</button>
+    `;
+    sumCard.querySelector('button').addEventListener('click', () => {
+      const got = state.claimAllBranchIncome();
+      if (got > 0) { sound.playDanaQris(); showToast(`💙 Laba cabang +${formatRp(got)} masuk DANA!`); renderEmpireModal(); updateHud(); }
+    });
+    empireContent.appendChild(sumCard);
+
+    if (!brs.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:12px;color:var(--muted);text-align:center;padding:12px;';
+      empty.textContent = 'Belum punya cabang. Buka 🗺️ Peta Dunia lalu ketuk tombol 🏢 di kota/negara tujuan untuk ekspansi!';
+      empireContent.appendChild(empty);
+    } else {
+      brs.forEach((br) => {
+        const bc = document.createElement('div');
+        bc.className = 'shop-item';
+        const disc = state.getActiveVehicleObj().branchRestockDisc || 0;
+        const restockCost = Math.round((br.isInternational ? 2200000 : 420000) * (1 - disc));
+        bc.innerHTML = `
+          <div class="shop-item-info">
+            <div class="shop-item-title">${br.isInternational ? '🌍' : '🇮🇩'} ${br.district}, ${br.province}</div>
+            <div class="shop-item-desc">Stok: <strong class="${br.stockPct <= 20 ? 'red-text' : 'gold-text'}">${Math.round(br.stockPct)}%</strong> • Laba ~${formatRpShort(br.hourlyNet)}/jam • Siap: ${formatRpShort(br.pendingIncome || 0)}</div>
+          </div>
+          <button class="shop-buy-btn" ${br.stockPct >= 95 || totalWallet < restockCost ? 'disabled' : ''}>Stok ${formatRpShort(restockCost)}</button>
+        `;
+        bc.querySelector('button').addEventListener('click', () => {
+          const r = state.restockBranch(br.id);
+          if (r.ok) { sound.playUpgrade(); showToast(`🚚 Stok cabang ${br.district} terisi 100%!`); renderEmpireModal(); updateHud(); }
+          else { sound.playError(); showToast(r.reason); }
+        });
+        empireContent.appendChild(bc);
+      });
+    }
+  } else if (currentEmpireTab === 'bank') {
+    // 1. Gold Antam Investment (Daily Fluctuating Price!)
+    const goldPrice = state.getTodayGoldPrice();
+    const gCard = document.createElement('div');
+    gCard.className = 'shop-item';
+    gCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🪙 Emas Antam: <strong class="gold-text">${(f.goldGrams || 0).toFixed(1)} gram</strong></div>
+        <div class="shop-item-desc">Harga hari ini: <strong>${formatRp(goldPrice)}/g</strong> (Simpanan aman dana darurat)</div>
+      </div>
+      <div class="price-ctrl">
+        <button class="price-step-btn btn-buy-g" ${totalWallet < goldPrice ? 'disabled' : ''}>Beli 1g</button>
+        <button class="price-step-btn btn-sell-g" ${(f.goldGrams || 0) < 1 ? 'disabled' : ''}>Jual 1g</button>
+      </div>
+    `;
+    gCard.querySelector('.btn-buy-g').addEventListener('click', () => { if (state.buyGold(1)) { sound.playUpgrade(); renderEmpireModal(); updateHud(); } });
+    gCard.querySelector('.btn-sell-g').addEventListener('click', () => { if (state.sellGold(1)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+    empireContent.appendChild(gCard);
+
+    // 2. Bank Deposit (0.25% daily interest!)
+    const dCard = document.createElement('div');
+    dCard.className = 'shop-item';
+    dCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🏦 Deposito Bank: <strong class="dana-text">${formatRp(f.depositBalance || 0)}</strong></div>
+        <div class="shop-item-desc">Bunga 0.25% tiap ganti tanggal (~7.5%/bulan)</div>
+      </div>
+      <div class="price-ctrl">
+        <button class="price-step-btn btn-dep" ${totalWallet < 500000 ? 'disabled' : ''}>+500rb</button>
+        <button class="price-step-btn btn-wd" ${(f.depositBalance || 0) <= 0 ? 'disabled' : ''}>Tarik</button>
+      </div>
+    `;
+    dCard.querySelector('.btn-dep').addEventListener('click', () => { if (state.depositToBank(500000)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+    dCard.querySelector('.btn-wd').addEventListener('click', () => { if (state.withdrawFromBank(f.depositBalance)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+    empireContent.appendChild(dCard);
+
+    // 3. KUR Bank Loans & Repay
+    if ((f.loanDebt || 0) > 0) {
+      const repCard = document.createElement('div');
+      repCard.className = 'shop-item';
+      repCard.style.borderColor = 'rgba(255,124,124,0.5)';
+      repCard.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">📑 Sisa Hutang KUR: <strong class="red-text">${formatRp(f.loanDebt)}</strong></div>
+          <div class="shop-item-desc">Cicilan otomatis tiap ganti tanggal atau bayar manual kapan saja</div>
+        </div>
+        <button class="shop-buy-btn" ${totalWallet < 500000 ? 'disabled' : ''}>Bayar 1jt</button>
+      `;
+      repCard.querySelector('button').addEventListener('click', () => { if (state.repayKurLoan(1000000)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
+      empireContent.appendChild(repCard);
+    }
+    KUR_LOANS.forEach((loan) => {
+      const lc = document.createElement('div');
+      lc.className = 'shop-item';
+      lc.innerHTML = `
+        <div class="shop-item-info"><div class="shop-item-title">🏛️ ${loan.name}</div><div class="shop-item-desc">${loan.desc}</div></div>
+        <button class="shop-buy-btn">Ajukan</button>
+      `;
+      lc.querySelector('button').addEventListener('click', () => {
+        const r = state.takeKurLoan(loan.id);
+        if (r.ok) { sound.playDanaQris(); showToast(`🏛️ ${loan.name} cair ke DANA!`); renderEmpireModal(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      empireContent.appendChild(lc);
+    });
+
+    // 4. THR Karyawan (Ramadhan / Lebaran!)
+    if (state.save.employee.hired) {
+      const thrDone = f.thrPaidYear === state.rt.year;
+      const thrCard = document.createElement('div');
+      thrCard.className = 'shop-item';
+      thrCard.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">🕌 THR Karyawan (${state.save.employee.name})</div>
+          <div class="shop-item-desc">1x Gaji Bulanan UMR (${formatRp(state.save.employee.monthlySalary)}) — Mood 100% &amp; Rating naik!</div>
+        </div>
+        <button class="shop-buy-btn ${thrDone ? 'owned' : ''}" ${thrDone || totalWallet < state.save.employee.monthlySalary ? 'disabled' : ''}>${thrDone ? 'Lunas ✓' : 'Bayar THR'}</button>
+      `;
+      thrCard.querySelector('button').addEventListener('click', () => {
+        const r = state.payEmployeeThr();
+        if (r.ok) { sound.playUpgrade(); showToast(`🕌 THR ${state.save.employee.name} dibayar! Berkah Lebaran!`); renderEmpireModal(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      empireContent.appendChild(thrCard);
+    }
+
+    // 5. Kirim Uang ke Orang Tua di Kampung
+    KAMPUNG_GIFTS.forEach((kg) => {
+      const kc = document.createElement('div');
+      kc.className = 'shop-item';
+      kc.innerHTML = `
+        <div class="shop-item-info"><div class="shop-item-title">💌 ${kg.name}</div><div class="shop-item-desc">${kg.desc}</div></div>
+        <button class="shop-buy-btn" ${totalWallet < kg.cost ? 'disabled' : ''}>Kirim</button>
+      `;
+      kc.querySelector('button').addEventListener('click', () => {
+        if (state.sendMoneyToKampung(kg.id)) { sound.playUpgrade(); showToast('💌 Uang terkirim ke kampung! Stamina & rating naik'); renderEmpireModal(); updateHud(); }
+      });
+      empireContent.appendChild(kc);
+    });
+  } else {
+    // Google Maps / GoFood / GrabFood Reviews!
+    const revs = state.save.reviews || [];
+    revs.forEach((rv) => {
+      const rc = document.createElement('div');
+      rc.className = 'shop-item';
+      rc.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${'★'.repeat(rv.stars)} ${rv.author} <span class="dana-text">(${rv.source} • ${rv.date})</span></div>
+          <div class="shop-item-desc">"${rv.text}"</div>
+        </div>
+      `;
+      empireContent.appendChild(rc);
+    });
+  }
+}
+
+btnEmpire.addEventListener('click', openEmpireModal);
+btnPrepEmpire.addEventListener('click', openEmpireModal);
+btnCloseEmpire.addEventListener('click', closeEmpireModal);
+empTabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentEmpireTab = btn.dataset.tab;
+    empTabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+    renderEmpireModal();
+  });
 });
 
 // In-Shift Quick Shop

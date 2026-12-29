@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo Kaki Lima Indonesia v7</title>
+  <title>Roujiamo Kaki Lima Indonesia v8</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -34,7 +34,8 @@
         <button id="btn-wallet" class="hud-pill hud-money" title="Tunai &amp; Saldo DANA">
           <span id="hud-money-text">Rp 460.000</span>
         </button>
-        <button id="btn-map" class="hud-icon-btn" title="Peta Dunia &amp; Pindah Kota" aria-label="Peta Dunia">🗺️</button>
+        <button id="btn-map" class="hud-icon-btn" title="Peta Dunia &amp; Cabang" aria-label="Peta Dunia">🗺️</button>
+        <button id="btn-empire" class="hud-icon-btn" title="Cabang, Bank, Emas &amp; Ulasan" aria-label="Bisnis">🏢</button>
         <button id="btn-shop" class="hud-icon-btn" title="Pasar, Menu, Staff &amp; Lv10" aria-label="Kelola">🛒<span id="shop-badge" class="badge hidden">!</span></button>
         <button id="btn-close-store" class="hud-icon-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪</button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
@@ -51,7 +52,7 @@
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">ROUJIAMO WORLD MAP v7</span>
+          <span class="signboard-cn">ROUJIAMO WORLD EMPIRE v8</span>
           <span class="mini-lantern">🏮</span>
         </div>
         <h1 class="game-title">ROUJIAMO<br/><span>Simulasi Kuliner Dunia</span></h1>
@@ -63,11 +64,12 @@
         <div class="title-actions">
           <button id="btn-start-play" class="btn-primary">🔥 Buka Lapak Real-Time</button>
           <button id="btn-continue-play" class="btn-secondary hidden">▶ Lanjut Jualan • <span id="continue-money">Rp 0</span></button>
-          <div style="display:flex; gap:5px;">
-            <a href="./v6/" class="btn-link-muted" style="flex:1;">🕰️ v6</a>
-            <a href="./v5/" class="btn-link-muted" style="flex:1;">🕰️ v5</a>
-            <a href="./v4/" class="btn-link-muted" style="flex:1;">🕰️ v4</a>
-            <a href="./v3/" class="btn-link-muted" style="flex:1;">🕰️ v3</a>
+          <div style="display:flex; gap:4px;">
+            <a href="./v7/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v7</a>
+            <a href="./v6/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v6</a>
+            <a href="./v5/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v5</a>
+            <a href="./v4/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v4</a>
+            <a href="./v3/" class="btn-link-muted" style="flex:1;padding:7px 4px;font-size:11px;">v3</a>
           </div>
         </div>
       </div>
@@ -85,9 +87,12 @@
         </div>
 
         <div class="prep-checklist">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:6px;">
             <span class="prep-section-title" style="margin:0;">🕐 <strong class="gold-text" id="prep-rt-clock">13.00 WIB</strong> • <span id="prep-rt-weather">☀️ 29°C</span></span>
-            <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
+            <div style="display:flex; gap:4px;">
+              <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
+              <button id="btn-prep-empire" class="price-step-btn">🏢 Bisnis</button>
+            </div>
           </div>
           <div id="prep-event-strip" class="prep-event-strip hidden"></div>
           <div class="prep-btn-grid">
@@ -169,6 +174,27 @@
         </div>
 
         <div id="world-list-content" class="shop-content"></div>
+      </div>
+    </section>
+
+    <!-- Business Empire, Bank/KUR/Gold, Kampung & Google Maps Reviews Modal -->
+    <section id="empire-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>🏢 Kerajaan Bisnis &amp; Bank</h2>
+            <p class="modal-sub" id="empire-sub">Cabang: 0 • ★ 4.7 • Hutang KUR: Rp 0</p>
+          </div>
+          <button id="btn-close-empire" class="btn-close" aria-label="Tutup">✕</button>
+        </div>
+
+        <div class="shop-tabs">
+          <button class="emp-tab-btn active" data-tab="branches">🏢 Cabang</button>
+          <button class="emp-tab-btn" data-tab="bank">🏦 Bank/Emas</button>
+          <button class="emp-tab-btn" data-tab="reviews">⭐ Ulasan</button>
+        </div>
+
+        <div id="empire-content" class="shop-content"></div>
       </div>
     </section>
 
@@ -279,15 +305,15 @@
     <section id="help-modal" class="overlay hidden">
       <div class="modal-sheet help-sheet">
         <div class="modal-header">
-          <h2>📖 Panduan Real-Time v6</h2>
+          <h2>📖 Panduan Lengkap v8</h2>
           <button id="btn-close-help" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>Jam &amp; Cuaca Real-Time WIB:</strong> Kalender, matahari, event (<strong>Tahun Baru 2027</strong>, <strong>Ramadhan</strong>, Jumat Berkah), dan hujan mengikuti dunia nyata!</li>
-            <li><strong>Menu Display Cepat di Plat Panas:</strong> Ketuk rak atas (<strong>Kuotie, Martabak Mini, Sosis Bakar, Es Teh</strong>) untuk masak/isi stok display. Jika pembeli pesan, ketuk 1x langsung masuk kantong tanpa nunggu cincang!</li>
-            <li><strong>Karyawan UMR 2026 &amp; Jualan Offline:</strong> Rekrut 1 karyawan di tab <strong>👷 Staff</strong>, tentukan gajinya (patokan UMR 2026). Dia membantu saat online dan <strong>tetap jualan real-time saat kamu logout</strong>!</li>
-            <li><strong>Ekonomi Dunia Nyata &amp; Upgrade Lv 10:</strong> Semua upgrade naik sampai Level 10 (cincang tetap manual 2 pisau biar seru!), jaga kapasitas <strong>Kulkas/Freezer</strong> agar bahan segar tidak basi, isi <strong>Kuota Internet</strong> biar Ojol &amp; QRIS masuk, dan bersihkan plat (🧹)!</li>
+            <li><strong>Jam, Cuaca &amp; Peta Dunia Real-Time:</strong> Ketuk <strong>🗺️</strong> untuk pindah ke <strong>38 Provinsi Indonesia &amp; 426 Wilayah Seluruh Dunia</strong> — view depan bangunan/gunung/pohon, cuaca, salju/hujan, &amp; UMR 2026 berubah nyata!</li>
+            <li><strong>Menu Display Cepat &amp; 2 Pisau:</strong> Ketuk rak atas plat panas (<strong>Kuotie, Martabak Mini, Sosis Bakar, Es Teh</strong>) untuk masak/sajikan cepat tanpa nunggu cincang!</li>
+            <li><strong>Karyawan UMR 2026 &amp; Jualan Offline:</strong> Rekrut 1 karyawan di <strong>👷 Staff</strong> — dia bantu saat online &amp; <strong>tetap jualan real-time saat kamu logout</strong>!</li>
+            <li><strong>Endgame Tanpa Batas (🏢 Bisnis):</strong> Buka <strong>Multi-Cabang Indonesia hingga Go International</strong>, ambil <strong>KUR Bank</strong>, tabung <strong>Emas Antam &amp; Deposito</strong>, kirim uang ke kampung, beli <strong>Pick-Up &amp; Ruko SHM</strong>, hadapi <strong>Tahun Baru 2027, Ramadhan/THR, Vlogger, PLN &amp; Satpol PP</strong>!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>

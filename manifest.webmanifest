@@ -1,7 +1,7 @@
 {
-  "name": "Roujiamo Street Food Simulator",
-  "short_name": "Roujiamo 肉夹馍",
-  "description": "Simulator jajanan pinggir jalan khas China First-Person POV: racik, cincang, bungkus, dan sajikan Roujiamo hangat di pasar malam!",
+  "name": "Roujiamo Kaki Lima — Simulasi Dunia Nyata",
+  "short_name": "Roujiamo ID",
+  "description": "Simulator gerobak Roujiamo First-Person POV real-time WIB: cincang 2 pisau, menu display, karyawan UMR 2026, Peta Dunia 464 wilayah, Multi-Cabang & Go International!",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
