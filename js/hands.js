@@ -94,8 +94,9 @@ export class FirstPersonHands {
       const toNormX = (px) => (px !== undefined ? px / layout.w : 0.5);
       const toNormY = (py) => (py !== undefined ? py / layout.h : 0.7);
 
-      const meatX = toNormX(layout.meatZone.cx);
-      const meatY = toNormY(layout.meatZone.cy);
+      const activeZone = (this.actionData.panKey && layout.meatZones && layout.meatZones[this.actionData.panKey]) || layout.meatZone;
+      const meatX = toNormX(activeZone.cx);
+      const meatY = toNormY(activeZone.cy);
       const bunSpotX = toNormX(layout.bunSpot.cx);
       const bunSpotY = toNormY(layout.bunSpot.cy);
 

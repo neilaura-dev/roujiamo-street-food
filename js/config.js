@@ -33,13 +33,15 @@ export function formatHudRp(amount) {
 
 export const OJOL_COMMISSION_RATE = 0.18; // 18% real Indonesian GoFood/GrabFood/ShopeeFood commission!
 
-// 2 Bahan Utama yang Dicincang di Meja Seng Panas
+// 3 Bahan Utama yang Dimasak & Dicincang di 3 Penggorengan Terpisah (Sapi, Ayam, Kambing!)
 export const MEAT_TYPES = [
   {
     id: 'daging_sapi',
+    key: 'beef',
     name: 'Daging Sapi',
-    short: 'Daging',
-    basePrice: 20000,
+    short: 'Sapi',
+    icon: '🥩',
+    basePrice: 22000,
     color: '#762913',
     highlight: '#bd5728',
     fatColor: '#e6be8f',
@@ -48,18 +50,33 @@ export const MEAT_TYPES = [
   },
   {
     id: 'daging_ayam',
+    key: 'chicken',
     name: 'Daging Ayam',
     short: 'Ayam',
-    basePrice: 16000,
+    icon: '🍗',
+    basePrice: 18000,
     color: '#a85a1c',
     highlight: '#e39642',
     fatColor: '#f5d093',
     stockKey: 'chicken',
     desc: 'Potongan daging ayam bumbu kecap lembut & wangi'
+  },
+  {
+    id: 'daging_kambing',
+    key: 'lamb',
+    name: 'Daging Kambing',
+    short: 'Kambing',
+    icon: '🐐',
+    basePrice: 26000,
+    color: '#5a1e16',
+    highlight: '#9c3e24',
+    fatColor: '#e2c29b',
+    stockKey: 'lamb',
+    desc: 'Potongan daging kambing muda rempah gulai/sate premium — paling dicari malam hari!'
   }
 ];
 
-// 3 Bahan Tambahan
+// 4 Bahan Tambahan (Telur, Cumi, Tahu, + Keju Leleh!)
 export const EXTRA_ADDINS = [
   {
     id: 'telur_ayam',
@@ -93,6 +110,17 @@ export const EXTRA_ADDINS = [
     stockKey: 'tofu',
     traySprite: 'tray_tahu',
     desc: 'Tahu goreng dadu lembut berbumbu (+Rp 3.000/porsi)'
+  },
+  {
+    id: 'keju_leleh',
+    name: 'Keju Leleh',
+    short: 'Keju',
+    priceBonus: 4000,
+    color: '#facc15',
+    accent: '#fef08a',
+    stockKey: 'cheese',
+    traySprite: null,
+    desc: 'Keju cheddar leleh gurih kekinian (+Rp 4.000/porsi)'
   }
 ];
 
@@ -119,15 +147,24 @@ export const MEAT_BY_ID = Object.fromEntries(MEAT_TYPES.map((m) => [m.id, m]));
 // Bahan Belanja Pasar (perishable=true -> bisa basi jika stok melebihi kapasitas aman Kulkas/Freezer!)
 export const STOCK_ITEMS = [
   { id: 'buns', name: 'Roti Panggang Bulat', icon: '🥖', packQty: 15, packCost: 34000, baseMax: 55, perishable: true, desc: 'Adonan roti bulat siap panggang garing' },
-  { id: 'beef', name: 'Daging Sapi Segar', icon: '🥩', packQty: 15, packCost: 92000, baseMax: 50, perishable: true, desc: 'Bahan utama daging sapi cincang (mudah basi tanpa kulkas)' },
-  { id: 'chicken', name: 'Daging Ayam Fillet', icon: '🍗', packQty: 18, packCost: 62000, baseMax: 60, perishable: true, desc: 'Bahan utama daging ayam cincang gurih' },
+  { id: 'beef', name: 'Daging Sapi Segar', icon: '🥩', packQty: 15, packCost: 92000, baseMax: 50, perishable: true, desc: 'Penggorengan 1: daging sapi cincang (mudah basi tanpa kulkas)' },
+  { id: 'chicken', name: 'Daging Ayam Fillet', icon: '🍗', packQty: 18, packCost: 62000, baseMax: 60, perishable: true, desc: 'Penggorengan 2: daging ayam cincang gurih' },
+  { id: 'lamb', name: 'Daging Kambing Muda', icon: '🐐', packQty: 12, packCost: 112000, baseMax: 45, perishable: true, desc: 'Penggorengan 3: daging kambing rempah premium (+margin tinggi!)' },
   { id: 'eggs', name: 'Telur Ayam (1 Tray)', icon: '🥚', packQty: 16, packCost: 32000, baseMax: 55, perishable: true, desc: 'Tambahan telur orak-arik panas (+Rp 3.000/porsi)' },
   { id: 'squid', name: 'Cumi Segar Cincin', icon: '🦑', packQty: 12, packCost: 64000, baseMax: 40, perishable: true, desc: 'Tambahan cumi cincin kenyal (+Rp 6.000/porsi)' },
   { id: 'tofu', name: 'Tahu Goreng Dadu', icon: '🟨', packQty: 18, packCost: 24000, baseMax: 55, perishable: true, desc: 'Tambahan tahu goreng berbumbu (+Rp 3.000/porsi)' },
+  { id: 'cheese', name: 'Keju Cheddar Leleh', icon: '🧀', packQty: 16, packCost: 42000, baseMax: 50, perishable: true, desc: 'Tambahan keju leleh gurih kekinian (+Rp 4.000/porsi)' },
   { id: 'veggies', name: 'Sayur Pasar Lokal', icon: '🥬', packQty: 25, packCost: 22000, baseMax: 80, perishable: true, desc: 'Cabai rawit, daun bawang, seledri, bawang goreng & acar' },
   { id: 'spices', name: 'Bumbu & Kecap', icon: '🌶️', packQty: 30, packCost: 20000, baseMax: 100, perishable: false, desc: 'Kecap manis, sambal, bawang putih, lada & kaldu' },
   { id: 'wrappers', name: 'Kertas Bungkus & Kresek', icon: '📦', packQty: 25, packCost: 16000, baseMax: 110, perishable: false, desc: 'Kertas kraft tahan minyak & kantong plastik' },
   { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 25000, baseMax: 6, perishable: false, desc: 'Tabung LPG cadangan untuk kompor meja seng' }
+];
+
+// Target / Misi Harian (Bonus Tunai & Rating otomatis tiap siklus!)
+export const DAILY_MISSIONS = [
+  { id: 'sell_lamb_4', title: 'Jual 4 Roujiamo Kambing', icon: '🐐', statKey: 'lambSold', target: 4, rewardCash: 85000, rewardRating: 0.05 },
+  { id: 'sell_matched_6', title: 'Sajikan 6 Pesanan Pas Selera', icon: '🎯', statKey: 'matchedServed', target: 6, rewardCash: 65000, rewardRating: 0.05 },
+  { id: 'display_serve_5', title: 'Sajikan 5 Porsi dari Rak Display', icon: '🔥', statKey: 'displaySold', target: 5, rewardCash: 50000, rewardRating: 0.03 }
 ];
 
 // SEMUA UPGRADE LEVEL 1-10 (TIDAK ADA upgrade kecepatan cincang! Harga jauh lebih realistis & menantang!)

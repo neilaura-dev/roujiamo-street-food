@@ -23,6 +23,7 @@ import {
   PROMO_CAMPAIGNS,
   SECRET_RECIPES,
   PACKAGING_TIERS,
+  DAILY_MISSIONS,
   KUR_LOANS,
   KAMPUNG_GIFTS,
   formatRp,
@@ -334,17 +335,24 @@ function detectZone(x, y) {
   for (const t of L.trays) if (hitRect(x, y, t, 2)) return { type: 'tray', item: t };
   if (L.displayBeefRack && hitRect(x, y, L.displayBeefRack, 3)) return { type: 'displayBeef' };
   if (L.displayChickenRack && hitRect(x, y, L.displayChickenRack, 3)) return { type: 'displayChicken' };
+  if (L.displayLambRack && hitRect(x, y, L.displayLambRack, 3)) return { type: 'displayLamb' };
   if (hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
   if (hitRect(x, y, L.addBeefBtn, 3)) return { type: 'addBeef' };
   if (hitRect(x, y, L.addChickenBtn, 3)) return { type: 'addChicken' };
+  if (L.addLambBtn && hitRect(x, y, L.addLambBtn, 3)) return { type: 'addLamb' };
   if (hitRect(x, y, L.trashBtn, 3)) return { type: 'trashBtn' };
   if (hitRect(x, y, L.bunWarmZone, 3)) return { type: 'bunWarmZone' };
   for (const ex of L.extraSlots) if (hitRect(x, y, ex, 2)) return { type: 'extra', item: ex };
   if (hitRect(x, y, L.wrapper, 4)) return { type: 'wrapper' };
   if (hitRect(x, y, L.bunSpot, 4)) return { type: 'bunSpot' };
-  if (hitRect(x, y, L.meatZone, 4)) return { type: 'meatZone' };
+  if (L.meatZones) {
+    for (const pk of ['beef', 'chicken', 'lamb']) {
+      if (L.meatZones[pk] && hitRect(x, y, L.meatZones[pk], 3)) return { type: 'meatPan', panKey: pk };
+    }
+  }
+  if (hitRect(x, y, L.meatZone, 4)) return { type: 'meatPan', panKey: 'beef' };
   if (y >= L.eaveY && y <= L.streetH) return { type: 'windowArea' };
   return null;
 }
@@ -375,19 +383,17 @@ function actionCleanGriddle() {
   }
 }
 
-// Tap Sapi or Ayam section of the Warm Roujiamo Display Rack:
-// - If holding a freshly wrapped Roujiamo -> place it into its matching Sapi or Ayam section!
-// - Otherwise if front customer is waiting -> instant 1-tap handover from the tapped section!
+// Tap Sapi / Ayam / Kambing section of the 3-section Warm Roujiamo Display Rack!
 function actionTapDisplayRack(variant = 'beef') {
   const L = renderer.layout;
-  const rack = variant === 'chicken' ? (L.displayChickenRack || L.displayRack) : (L.displayBeefRack || L.displayRack);
+  const rack = (L.displayRacks && L.displayRacks[variant]) || L.displayRack;
 
   if (state.assembly.stage === 'wrapped') {
     const put = state.putWrappedIntoDisplay();
     if (put.ok) {
       sound.playPaperWrap();
-      const targetRack = put.variant === 'chicken' ? (L.displayChickenRack || L.displayRack) : (L.displayBeefRack || L.displayRack);
-      const ic = put.variant === 'chicken' ? '🍗' : '🥩';
+      const targetRack = (L.displayRacks && L.displayRacks[put.variant]) || L.displayRack;
+      const ic = put.variant === 'lamb' ? '🐐' : put.variant === 'chicken' ? '🍗' : '🥩';
       particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} Dipajang (${put.count}/${state.getDisplaySlotCap()})`, '#fde047', 12);
     } else {
       sound.playError();
@@ -420,7 +426,7 @@ function actionTapDisplayRack(variant = 'beef') {
     }
   }
 
-  const vName = variant === 'chicken' ? 'Ayam' : 'Sapi';
+  const vName = variant === 'lamb' ? 'Kambing' : variant === 'chicken' ? 'Ayam' : 'Sapi';
   if (slotItems.length === 0) {
     particles.spawnPopup(rack.cx, rack.y - 4, `Etalase ${vName} kosong`, '#fde047', 11);
   } else {
@@ -430,75 +436,77 @@ function actionTapDisplayRack(variant = 'beef') {
 
 function actionAddProteinBatch(kind) {
   const L = renderer.layout;
+  const panZone = (L.meatZones && L.meatZones[kind]) || L.meatZone;
+  const pan = state.batches[kind];
+  if (!pan) return;
+  state.activeMeat = kind;
   const maxCap = state.getMaxBatchCapacity();
-  const stockKey = kind === 'beef' ? 'beef' : 'chicken';
-  const curType = state.batch.portions > 0 ? (state.batch.meatType || (state.batch.hasChicken && !state.batch.hasBeef ? 'chicken' : 'beef')) : null;
-  if (curType && curType !== kind) {
-    const curName = curType === 'chicken' ? 'Ayam' : 'Sapi';
-    const nextName = kind === 'chicken' ? 'Ayam' : 'Sapi';
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 10, `Habiskan ${curName} dulu sebelum ${nextName}!`, '#fde047', 11);
-    sound.playError();
+  const labelName = kind === 'lamb' ? 'Kambing' : kind === 'chicken' ? 'Ayam' : 'Sapi';
+
+  if (pan.portions >= maxCap) {
+    particles.spawnPopup(panZone.cx, panZone.cy, `Wajan ${labelName} penuh (${maxCap}p)`, '#fde047', 11);
     return;
   }
-  if (state.batch.portions >= maxCap) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `Penuh (${maxCap}p)`, '#fde047', 12);
-    return;
-  }
-  if (state.save.stock[stockKey] <= 0) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `${kind === 'beef' ? 'Sapi' : 'Ayam'} habis!`, '#fca5a5', 13);
+  if ((state.save.stock[kind] || 0) <= 0) {
+    particles.spawnPopup(panZone.cx, panZone.cy, `${labelName} habis! Belanja di 🛒`, '#fca5a5', 12);
     sound.playError();
     return;
   }
 
-  const addQty = Math.min(state.getBatchAddSize(), state.save.stock[stockKey], maxCap - state.batch.portions);
-  state.save.stock[stockKey] -= addQty;
+  const addQty = Math.min(state.getBatchAddSize(), state.save.stock[kind], maxCap - pan.portions);
+  state.save.stock[kind] -= addQty;
 
-  if (state.batch.portions === 0) {
-    state.batch.meatType = kind;
-    state.batch.hasBeef = kind === 'beef';
-    state.batch.hasChicken = kind === 'chicken';
-    state.batch.portions = addQty;
-    state.batch.cookProgress = 0;
-    state.batch.chopProgress = 0;
-    state.batch.chopCount = 0;
-    state.batch.seasonings = [];
+  if (pan.portions === 0) {
+    pan.meatType = kind;
+    pan.hasBeef = kind === 'beef';
+    pan.hasChicken = kind === 'chicken';
+    pan.hasLamb = kind === 'lamb';
+    pan.portions = addQty;
+    pan.cookProgress = 0;
+    pan.chopProgress = 0;
+    pan.chopCount = 0;
+    pan.seasonings = [];
   } else {
-    const oldQty = state.batch.portions;
-    state.batch.meatType = kind;
-    state.batch.hasBeef = kind === 'beef';
-    state.batch.hasChicken = kind === 'chicken';
-    state.batch.portions += addQty;
-    state.batch.cookProgress = Math.round((state.batch.cookProgress * oldQty) / state.batch.portions);
-    state.batch.chopProgress = Math.max(0, state.batch.chopProgress * 0.52);
+    const oldQty = pan.portions;
+    pan.portions += addQty;
+    pan.cookProgress = Math.round((pan.cookProgress * oldQty) / pan.portions);
+    pan.chopProgress = Math.max(0, pan.chopProgress * 0.52);
   }
 
-  hands.trigger('addMeatBatch');
+  hands.trigger('addMeatBatch', { panKey: kind });
   if (state.griddle.temp >= 60) {
     sound.playSizzleBoost(1.15);
-    particles.spawnSteam(L.meatZone.cx, L.meatZone.cy - 8, 7, 1.15, 0.32);
-    particles.spawnSizzleSparks(L.meatZone.cx, L.meatZone.cy, 10);
+    particles.spawnSteam(panZone.cx, panZone.cy - 6, 6, 1.0, 0.30);
+    particles.spawnSizzleSparks(panZone.cx, panZone.cy, 8);
   } else {
     sound.playBunPickup();
   }
-  particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 14, `+${addQty}p ${kind === 'beef' ? 'Sapi' : 'Ayam'}`, '#86efac', 13);
+  particles.spawnPopup(panZone.cx, panZone.cy - 12, `+${addQty}p ${labelName}`, '#86efac', 12);
 }
 
-// Manual Realistic Dual-Cleaver Chop (Slower & realistic — scaled to batch size, stirring helps cook slightly!)
-function actionDualChopMeat() {
+// Manual Realistic Dual-Cleaver Chop on one of the 3 separate frying pans (Sapi, Ayam, Kambing!)
+function actionDualChopMeat(panKey = null) {
   const L = renderer.layout;
-  const b = state.batch;
+  const key = panKey || state.activeMeat || 'beef';
+  state.activeMeat = key;
+  const b = state.batches[key];
+  const panZone = (L.meatZones && L.meatZones[key]) || L.meatZone;
+
   if (b.portions <= 0) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Ketuk +Sapi atau +Ayam di bawah!', '#fde047', 11.5);
-    sound.playError();
+    actionAddProteinBatch(key);
+    return;
+  }
+
+  // Convenience: if a sliced bun is ready in bunSpot AND this pan is cooked & finely chopped, 1 tap scoops straight in!
+  if (state.assembly.stage === 'sliced' && (b.cookProgress || 0) >= 85 && b.chopProgress >= 85) {
+    actionScoopBatchIntoBun(key);
     return;
   }
 
   const fatigueMult = (state.save.hunger < 20 || state.save.isSick) ? 0.72 : 1.0;
-  // Realistic chopping effort: ~15-24 rhythmic twin-cleaver chops for a full batch!
   const sizeScale = Math.max(3.6, 8.2 - b.portions * 0.34);
   const stepGain = sizeScale * fatigueMult;
   b.chopProgress = Math.min(100, b.chopProgress + stepGain);
-  // Tossing/chopping on a hot plate helps heat penetrate evenly (+1.6% cook progress per chop if plate is hot!)
   if (state.griddle.temp >= 72 && b.cookProgress < 100) {
     b.cookProgress = Math.min(100, b.cookProgress + 1.6);
   }
@@ -508,19 +516,25 @@ function actionDualChopMeat() {
   state.save.hunger = Math.max(0, state.save.hunger - 0.10);
   state.save.hygiene = Math.max(0, state.save.hygiene - 0.16);
 
-  hands.trigger('dualChop', { side: chopHandToggle });
+  hands.trigger('dualChop', { side: chopHandToggle, panKey: key });
   sound.playDualCleaverChop(chopHandToggle, b.chopCount);
 
-  const burstColors = b.hasChicken && !b.hasBeef ? ['#c97830', '#f0c486', '#8c4716'] : ['#762913', '#bd5728', '#e6be8f'];
+  const burstColors = key === 'chicken'
+    ? ['#c97830', '#f0c486', '#8c4716']
+    : key === 'lamb'
+      ? ['#5a1e16', '#9c3e24', '#86efac']
+      : ['#762913', '#bd5728', '#e6be8f'];
   if (b.seasonings.includes('cabai_rawit')) burstColors.push('#22c55e', '#ef4444');
   if (b.seasonings.includes('telur_ayam')) burstColors.push('#fde047', '#fef3c7');
+  if (b.seasonings.includes('keju_leleh')) burstColors.push('#facc15', '#fef08a');
   if (b.seasonings.includes('cumi_segar')) burstColors.push('#f6efe6', '#b85c74');
   if (b.seasonings.includes('tahu_potong')) burstColors.push('#d9933b', '#f8f0dc');
 
-  particles.spawnChopBurst(L.meatZone.cx, L.meatZone.cy, burstColors, 11);
+  particles.spawnChopBurst(panZone.cx, panZone.cy, burstColors, 10);
   if (b.chopProgress >= 100 && b.chopProgress - stepGain < 100) {
-    const msg = b.cookProgress >= 85 ? `✓ ${b.portions}p Siap Isi!` : `🔪 Halus! Tunggu matang (${Math.round(b.cookProgress)}%)`;
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 22, msg, b.cookProgress >= 85 ? '#86efac' : '#fed7aa', 13);
+    const lbl = key === 'lamb' ? 'Kambing' : key === 'chicken' ? 'Ayam' : 'Sapi';
+    const msg = b.cookProgress >= 85 ? `✓ ${lbl} ${b.portions}p Siap Isi!` : `🔪 Halus! Tunggu matang (${Math.round(b.cookProgress)}%)`;
+    particles.spawnPopup(panZone.cx, panZone.cy - 18, msg, b.cookProgress >= 85 ? '#86efac' : '#fed7aa', 12);
   }
 }
 
@@ -533,14 +547,23 @@ function actionAddSeasoning(item, isExtra = false) {
     return;
   }
 
+  // Find active frying pan with meat (or fallback to any non-empty pan)
+  let targetKey = state.activeMeat || 'beef';
+  if (state.batches[targetKey].portions <= 0) {
+    const found = ['beef', 'chicken', 'lamb'].find((k) => state.batches[k].portions > 0);
+    if (found) { targetKey = found; state.activeMeat = found; }
+  }
+  const pan = state.batches[targetKey];
+  const panZone = (L.meatZones && L.meatZones[targetKey]) || L.meatZone;
+
   if (isExtra) {
-    if (state.batch.portions > 0) {
+    if (pan.portions > 0) {
       state.save.stock[stockKey]--;
-      if (!state.batch.seasonings.includes(item.id)) state.batch.seasonings.push(item.id);
+      if (!pan.seasonings.includes(item.id)) pan.seasonings.push(item.id);
       sound.playSizzleBoost(0.9);
-      hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: L.meatZone.cx, dy: L.meatZone.cy, tool: 'tongs', color: item.color });
-      particles.spawnChopBurst(L.meatZone.cx, L.meatZone.cy, [item.color, item.accent], 10);
-      particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 20, `+${item.short}`, '#fde047', 13);
+      hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: panZone.cx, dy: panZone.cy, tool: 'tongs', color: item.color });
+      particles.spawnChopBurst(panZone.cx, panZone.cy, [item.color, item.accent], 9);
+      particles.spawnPopup(panZone.cx, panZone.cy - 16, `+${item.short}`, '#fde047', 12);
       return;
     } else if (state.assembly.stage === 'sliced' || state.assembly.stage === 'stuffed') {
       state.save.stock[stockKey]--;
@@ -550,25 +573,25 @@ function actionAddSeasoning(item, isExtra = false) {
       particles.spawnChopBurst(L.bunSpot.cx, L.bunSpot.cy, [item.color, item.accent], 8);
       return;
     } else {
-      particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh +Sapi/+Ayam dulu', '#fde047', 12);
+      particles.spawnPopup(panZone.cx, panZone.cy, 'Taruh daging di wajan dulu', '#fde047', 11);
       sound.playError();
       return;
     }
   }
 
-  if (state.batch.portions <= 0 && state.assembly.stage !== 'stuffed') {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh +Sapi/+Ayam dulu', '#fde047', 12);
+  if (pan.portions <= 0 && state.assembly.stage !== 'stuffed') {
+    particles.spawnPopup(panZone.cx, panZone.cy, 'Taruh daging di wajan dulu', '#fde047', 11);
     sound.playError();
     return;
   }
 
   state.save.stock[stockKey]--;
-  const targetBatch = state.batch.portions > 0;
-  const destX = targetBatch ? L.meatZone.cx : L.bunSpot.cx;
-  const destY = targetBatch ? L.meatZone.cy : L.bunSpot.cy;
+  const targetBatch = pan.portions > 0;
+  const destX = targetBatch ? panZone.cx : L.bunSpot.cx;
+  const destY = targetBatch ? panZone.cy : L.bunSpot.cy;
 
   if (targetBatch) {
-    if (!state.batch.seasonings.includes(item.id)) state.batch.seasonings.push(item.id);
+    if (!pan.seasonings.includes(item.id)) pan.seasonings.push(item.id);
   } else {
     if (!state.assembly.seasonings.includes(item.id)) state.assembly.seasonings.push(item.id);
   }
@@ -604,35 +627,48 @@ function actionSliceBun() {
   particles.spawnCrumbs(L.bunSpot.cx, L.bunSpot.cy);
 }
 
-function actionScoopBatchIntoBun() {
+function actionScoopBatchIntoBun(panKey = null) {
   const L = renderer.layout;
-  const a = state.assembly, b = state.batch;
+  const a = state.assembly;
   if (a.stage === 'whole') { actionSliceBun(); return; }
   if (a.stage !== 'sliced') return;
-  if (b.portions <= 0) { particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, 'Taruh daging dulu!', '#fde047', 12); sound.playError(); return; }
+
+  let key = panKey || state.activeMeat || 'beef';
+  if (!panKey && state.batches[key].portions <= 0) {
+    const readyPan = ['beef', 'chicken', 'lamb'].find((k) => state.batches[k].portions > 0 && (state.batches[k].cookProgress || 0) >= 85 && state.batches[k].chopProgress >= 80);
+    const anyPan = readyPan || ['beef', 'chicken', 'lamb'].find((k) => state.batches[k].portions > 0);
+    if (anyPan) key = anyPan;
+  }
+  state.activeMeat = key;
+  const b = state.batches[key];
+  const panZone = (L.meatZones && L.meatZones[key]) || L.meatZone;
+
+  if (b.portions <= 0) { particles.spawnPopup(panZone.cx, panZone.cy, 'Taruh daging dulu!', '#fde047', 12); sound.playError(); return; }
   if ((b.cookProgress || 0) < 85) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 12, `Belum matang (${Math.round(b.cookProgress || 0)}%)!`, '#fed7aa', 12);
+    particles.spawnPopup(panZone.cx, panZone.cy - 10, `Belum matang (${Math.round(b.cookProgress || 0)}%)!`, '#fed7aa', 11.5);
     sound.playError();
     return;
   }
   if (b.chopProgress < 80) {
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy - 12, `Cincang lagi (${Math.round(b.chopProgress)}%)!`, '#fde047', 12);
+    particles.spawnPopup(panZone.cx, panZone.cy - 10, `Cincang lagi (${Math.round(b.chopProgress)}%)!`, '#fde047', 11.5);
     sound.playError();
     return;
   }
 
-  const mType = b.meatType || (b.hasChicken && !b.hasBeef ? 'chicken' : 'beef');
   b.portions--;
-  a.meatType = mType;
-  a.hasBeef = mType === 'beef';
-  a.hasChicken = mType === 'chicken';
+  a.meatType = key;
+  a.hasBeef = key === 'beef';
+  a.hasChicken = key === 'chicken';
+  a.hasLamb = key === 'lamb';
   a.chopQuality = b.chopProgress;
   a.serveTemp = Math.round((b.temp * 0.65) + (state.griddle.bunTemp * 0.35));
   a.seasonings = [...b.seasonings];
   a.stage = 'stuffed';
 
-  if (b.portions <= 0) { b.meatType = null; b.hasBeef = false; b.hasChicken = false; b.cookProgress = 0; b.chopProgress = 0; b.chopCount = 0; b.seasonings = []; }
-  hands.trigger('stuffBun');
+  if (b.portions <= 0) {
+    state.batches[key] = state._emptyMeatPan(key);
+  }
+  hands.trigger('stuffBun', { panKey: key });
   sound.playStuffBun();
   if (a.serveTemp >= 60) particles.spawnSteam(L.bunSpot.cx, L.bunSpot.cy - 6, 5, 0.95, 0.28);
 }
@@ -694,11 +730,14 @@ function actionDiscardBun() {
     particles.spawnPopup(L.bunSpot.cx, L.bunSpot.cy, 'Roti dibuang', '#fca5a5', 11);
     return;
   }
-  if (state.batch.portions > 0) {
-    const oldName = state.batch.meatType === 'chicken' ? 'Ayam' : 'Sapi';
-    state.batch = { meatType: null, hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: state.griddle.temp, seasonings: [] };
+  const key = state.activeMeat || 'beef';
+  const pan = state.batches[key];
+  if (pan && pan.portions > 0) {
+    const oldName = key === 'lamb' ? 'Kambing' : key === 'chicken' ? 'Ayam' : 'Sapi';
+    const pz = (L.meatZones && L.meatZones[key]) || L.meatZone;
+    state.batches[key] = state._emptyMeatPan(key);
     sound.playError();
-    particles.spawnPopup(L.meatZone.cx, L.meatZone.cy, `Plat ${oldName} dikosongkan`, '#fca5a5', 11);
+    particles.spawnPopup(pz.cx, pz.cy, `Wajan ${oldName} dikosongkan`, '#fca5a5', 11);
   }
 }
 
@@ -718,7 +757,7 @@ canvas.addEventListener('pointermove', (e) => {
   const pos = getCanvasPos(e), dx = pos.x - pointer.startX, dy = pos.y - pointer.startY;
 
   if (pointer.startZone?.type === 'bunSpot' && state.assembly.stage === 'whole' && Math.abs(dx) > 24) { pointer.swipeConsumed = true; actionSliceBun(); return; }
-  if (pointer.startZone?.type === 'meatZone' && state.assembly.stage === 'sliced' && state.batch.portions > 0 && dy > 32) { pointer.swipeConsumed = true; actionScoopBatchIntoBun(); return; }
+  if (pointer.startZone?.type === 'meatPan' && state.assembly.stage === 'sliced' && state.batches[pointer.startZone.panKey]?.portions > 0 && dy > 28) { pointer.swipeConsumed = true; actionScoopBatchIntoBun(pointer.startZone.panKey); return; }
   if (pointer.startZone?.type === 'bunSpot' && state.assembly.stage === 'wrapped' && dy < -36) { pointer.swipeConsumed = true; actionDeliverToBag(); return; }
   if ((pointer.startZone?.type === 'windowArea' || pointer.startZone?.type === 'glassBtn') && Math.abs(dx) > 36) {
     pointer.swipeConsumed = true;
@@ -746,13 +785,15 @@ canvas.addEventListener('pointerup', (e) => {
     case 'oilBottles': actionDrizzleOil(); break;
     case 'displayBeef': actionTapDisplayRack('beef'); break;
     case 'displayChicken': actionTapDisplayRack('chicken'); break;
+    case 'displayLamb': actionTapDisplayRack('lamb'); break;
     case 'bag': if (state.assembly.stage === 'wrapped') actionDeliverToBag(); break;
     case 'tray': actionAddSeasoning(zone.item, false); break;
     case 'extra': actionAddSeasoning(zone.item, true); break;
     case 'addBeef': actionAddProteinBatch('beef'); break;
     case 'addChicken': actionAddProteinBatch('chicken'); break;
+    case 'addLamb': actionAddProteinBatch('lamb'); break;
     case 'trashBtn': actionDiscardBun(); break;
-    case 'meatZone': actionDualChopMeat(); break;
+    case 'meatPan': actionDualChopMeat(zone.panKey); break;
     case 'bunWarmZone': actionPickupBun(); break;
     case 'wrapper': actionWrapBun(); break;
     case 'bunSpot':
@@ -1073,6 +1114,42 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       });
       container.appendChild(card);
     });
+
+    // 🎯 Target / Misi Harian Berhadiah Tunai & Rating!
+    const mHead = document.createElement('div');
+    mHead.className = 'shop-item';
+    mHead.style.borderColor = 'rgba(105,224,131,0.45)';
+    mHead.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🎯 Misi Target Penjualan (Bonus Tunai!)</div>
+        <div class="shop-item-desc">Selesaikan target untuk klaim hadiah uang tunai &amp; naikkan rating lapak!</div>
+      </div>
+    `;
+    container.appendChild(mHead);
+
+    DAILY_MISSIONS.forEach((m) => {
+      const curVal = state.save.dailyStats[m.statKey] || 0;
+      const claimed = (state.save.claimedMissions || []).includes(m.id);
+      const ready = !claimed && curVal >= m.target;
+      const pct = Math.min(100, Math.round((curVal / m.target) * 100));
+      const mc = document.createElement('div');
+      mc.className = 'shop-item';
+      mc.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${m.icon} ${m.title} <span class="gold-text">(${Math.min(curVal, m.target)}/${m.target})</span></div>
+          <div class="shop-item-desc">Hadiah: <strong class="green-text">+${formatRp(m.rewardCash)} Tunai</strong> &amp; +★${m.rewardRating}</div>
+          <div class="stock-bar-wrap"><div class="stock-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+        <button class="shop-buy-btn ${claimed ? 'owned' : ''}" ${!ready ? 'disabled' : ''}>
+          ${claimed ? 'Diklaim ✓' : ready ? '🎁 Klaim!' : `${pct}%`}
+        </button>
+      `;
+      mc.querySelector('button').addEventListener('click', () => {
+        const r = state.claimDailyMission(m.id);
+        if (r.ok) { sound.playPayment(false, true); showToast(`🎁 Misi selesai! +${formatRp(r.rewardCash)} Tunai!`); onRefresh(); updateHud(); }
+      });
+      container.appendChild(mc);
+    });
   } else if (tabName === 'menu') {
     // 1. Atur Harga Jual Roujiamo Sapi & Ayam secara terpisah!
     const fairB = state.getFairRoujiamoPrice('beef');
@@ -1113,15 +1190,34 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     cCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('chicken', 1000); sound.playBunPickup(); onRefresh(); });
     container.appendChild(cCard);
 
-    // 2. Status Rak Display Terpisah (Sapi vs Ayam) & Langganan Tetap
+    const fairL = state.getFairRoujiamoPrice('lamb');
+    const curL = state.save.prices.lamb || 26000;
+    const demL = Math.round(state.getPriceDemandFactor('lamb') * 100);
+    const lCard = document.createElement('div');
+    lCard.className = 'shop-item';
+    lCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">🐐 Roujiamo Kambing: <strong class="gold-text">${formatRp(curL)}</strong></div>
+        <div class="shop-item-desc">Wajar ~${formatRp(fairL)} • Minat: <strong>${demL}%</strong> (Spesial premium!)</div>
+      </div>
+      <div class="price-ctrl">
+        <button class="price-step-btn btn-minus">-1rb</button>
+        <button class="price-step-btn btn-plus">+1rb</button>
+      </div>
+    `;
+    lCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('lamb', -1000); sound.playBunPickup(); onRefresh(); });
+    lCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('lamb', 1000); sound.playBunPickup(); onRefresh(); });
+    container.appendChild(lCard);
+
+    // 2. Status Rak Display 3 Sekat (Sapi | Ayam | Kambing) & Langganan Tetap
     const sCap = state.getDisplaySlotCap();
     const regCount = Object.values(state.save.regularCustomers || {}).filter((v) => v >= 2).length;
     const dispCard = document.createElement('div');
     dispCard.className = 'shop-item';
     dispCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🔥 Etalase: <strong class="green-text">🥩 ${state.getDisplayItems('beef').length}/${sCap}</strong> • <strong class="gold-text">🍗 ${state.getDisplayItems('chicken').length}/${sCap}</strong></div>
-        <div class="shop-item-desc">Sekat Sapi &amp; Ayam terpisah! ❤️ Langganan Tetap: <strong>${regCount} orang</strong> (sering borong 2-4p!)</div>
+        <div class="shop-item-title">🔥 Etalase: <strong class="green-text">🥩${state.getDisplayItems('beef').length}/${sCap}</strong> • <strong class="gold-text">🍗${state.getDisplayItems('chicken').length}/${sCap}</strong> • <strong style="color:#f0abfc;">🐐${state.getDisplayItems('lamb').length}/${sCap}</strong></div>
+        <div class="shop-item-desc">3 wajan &amp; 3 etalase terpisah! ❤️ Langganan Tetap: <strong>${regCount} orang</strong></div>
       </div>
     `;
     container.appendChild(dispCard);
@@ -2160,15 +2256,20 @@ function loop(ts) {
     fireworksActive: !!state.rt.events.fireworksActive && state.mode === 'playing',
     onFirework: () => sound.playFirework()
   });
-  sound.updateAmbience(state.griddle.temp, state.batch.portions > 0, state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, state.mode === 'playing');
+  sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, state.mode === 'playing');
 
   steamTick += dt;
   if (steamTick >= 0.20) {
     steamTick = 0;
     const hotFactor = Math.max(0, (state.griddle.temp - 55) / 75);
-    if (state.batch.portions > 0 && hotFactor > 0.08) {
-      particles.spawnSteam(L.meatZone.cx, L.meatZone.cy - 10, 1, 0.95 + hotFactor * 0.35, 0.25 * hotFactor);
-      if (hotFactor > 0.45 && Math.random() < 0.45) particles.spawnSizzleSparks(L.meatZone.cx, L.meatZone.cy, 1);
+    if (hotFactor > 0.08 && L.meatZones) {
+      for (const pk of ['beef', 'chicken', 'lamb']) {
+        if (state.batches[pk].portions > 0) {
+          const pz = L.meatZones[pk];
+          particles.spawnSteam(pz.cx, pz.cy - 6, 1, 0.72 + hotFactor * 0.25, 0.22 * hotFactor);
+          if (hotFactor > 0.45 && Math.random() < 0.35) particles.spawnSizzleSparks(pz.cx, pz.cy, 1);
+        }
+      }
     }
     if (state.grill.readyBuns > 0 && state.griddle.bunTemp > 58 && Math.random() < 0.45) {
       particles.spawnSteam(L.bunWarmZone.cx, L.bunWarmZone.cy - 6, 1, 0.72, 0.16 * hotFactor);
@@ -2190,7 +2291,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=20').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=21').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

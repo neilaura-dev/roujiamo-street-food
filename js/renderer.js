@@ -146,106 +146,102 @@ export class GameRenderer {
       h: Math.round(plateH * 0.34)
     };
 
-    // SPLIT 2-SECTION WARM DISPLAY RACK: LEFT = 🥩 SAPI, RIGHT = 🍗 AYAM!
-    const dispH = Math.max(30, Math.min(42, Math.round(plateH * 0.145)));
+    // ROW 1: 3-SECTION WARM DISPLAY RACK (🥩 Sapi | 🍗 Ayam | 🐐 Kambing)
+    const innerX = plateX + 4;
+    const innerW = plateW - 8;
+    const dispH = Math.max(26, Math.min(36, Math.round(plateH * 0.155)));
     const displayRack = {
-      x: plateX + 5,
-      y: plateY + 5,
-      w: plateW - 10,
+      x: innerX,
+      y: plateY + 4,
+      w: innerW,
       h: dispH,
-      cx: plateX + plateW / 2,
-      cy: plateY + 5 + dispH / 2
+      cx: innerX + innerW / 2,
+      cy: plateY + 4 + dispH / 2
     };
-    const dispGap = 4;
-    const dispHalfW = Math.floor((displayRack.w - dispGap) / 2);
-    const displayBeefRack = {
-      x: displayRack.x,
-      y: displayRack.y,
-      w: dispHalfW,
-      h: dispH,
-      cx: displayRack.x + dispHalfW / 2,
-      cy: displayRack.cy
+    const colGap = 3;
+    const col3W = (innerW - colGap * 2) / 3;
+    const displayBeefRack = { x: innerX, y: displayRack.y, w: col3W, h: dispH, cx: innerX + col3W / 2, cy: displayRack.cy };
+    const displayChickenRack = { x: innerX + col3W + colGap, y: displayRack.y, w: col3W, h: dispH, cx: innerX + col3W + colGap + col3W / 2, cy: displayRack.cy };
+    const displayLambRack = { x: innerX + (col3W + colGap) * 2, y: displayRack.y, w: col3W, h: dispH, cx: innerX + (col3W + colGap) * 2 + col3W / 2, cy: displayRack.cy };
+    const displayRacks = { beef: displayBeefRack, chicken: displayChickenRack, lamb: displayLambRack };
+
+    // ROW 2: 3 SEPARATE FRYING / CHOPPING PANS DIRECTLY BELOW THEIR MATCHING DISPLAYS!
+    const panTop = displayRack.y + dispH + 4;
+    const restH = plateY + plateH - panTop - 4;
+    const panH = Math.max(42, Math.round(restH * 0.42));
+    const meatZones = {
+      beef: { key: 'beef', x: innerX, y: panTop, w: col3W, h: panH, cx: innerX + col3W / 2, cy: panTop + panH * 0.56 },
+      chicken: { key: 'chicken', x: innerX + col3W + colGap, y: panTop, w: col3W, h: panH, cx: innerX + col3W + colGap + col3W / 2, cy: panTop + panH * 0.56 },
+      lamb: { key: 'lamb', x: innerX + (col3W + colGap) * 2, y: panTop, w: col3W, h: panH, cx: innerX + (col3W + colGap) * 2 + col3W / 2, cy: panTop + panH * 0.56 }
     };
-    const displayChickenRack = {
-      x: displayRack.x + dispHalfW + dispGap,
-      y: displayRack.y,
-      w: displayRack.w - dispHalfW - dispGap,
-      h: dispH,
-      cx: displayRack.x + dispHalfW + dispGap + (displayRack.w - dispHalfW - dispGap) / 2,
-      cy: displayRack.cy
-    };
+    // Backwards-compatible center reference
+    const meatZone = meatZones.beef;
 
-    const mainTop = plateY + dispH + 9;
-    const mainH = plateY + plateH - mainTop - 4;
+    // ROW 3: 3 ADD-MEAT BUTTONS DIRECTLY UNDER EACH PAN (+Sapi | +Ayam | +Kambing)
+    const btnRowY = panTop + panH + 3;
+    const btnH = Math.max(17, Math.min(22, Math.round(restH * 0.145)));
+    const addBeefBtn = { x: meatZones.beef.x, y: btnRowY, w: col3W, h: btnH };
+    const addChickenBtn = { x: meatZones.chicken.x, y: btnRowY, w: col3W, h: btnH };
+    const addLambBtn = { x: meatZones.lamb.x, y: btnRowY, w: col3W, h: btnH };
 
-    const meatZoneW = Math.round(plateW * 0.54);
-    const meatZoneH = Math.round(mainH * 0.47);
-    const meatZone = {
-      x: plateX + 5,
-      y: mainTop,
-      w: meatZoneW,
-      h: meatZoneH,
-      cx: plateX + 5 + meatZoneW / 2,
-      cy: mainTop + meatZoneH * 0.54
-    };
+    // ROW 4: BOTTOM WORK ROW (Col 1: Area Racik + Buang | Col 2: Roti | Col 3: 2x2 Extra Add-ins | Col 4: Bungkus)
+    const botTop = btnRowY + btnH + 4;
+    const botH = Math.max(38, plateY + plateH - botTop - 4);
+    const botGap = 3;
+    const usableBotW = innerW - botGap * 3;
+    const c1W = Math.round(usableBotW * 0.27);
+    const c2W = Math.round(usableBotW * 0.22);
+    const c3W = Math.round(usableBotW * 0.31);
+    const c4W = usableBotW - c1W - c2W - c3W;
 
-    // 3 compact tactile buttons under chopping area: "+Sapi", "+Ayam", "Buang"
-    const btnRowY = meatZone.y + meatZone.h + 4;
-    const btnH = Math.max(20, Math.min(24, Math.round(mainH * 0.11)));
-    const bGap = 3;
-    const beefW = Math.round(meatZoneW * 0.36);
-    const chickW = Math.round(meatZoneW * 0.36);
-    const trashW = meatZoneW - beefW - chickW - bGap * 2;
-    const addBeefBtn = { x: meatZone.x, y: btnRowY, w: beefW, h: btnH };
-    const addChickenBtn = { x: meatZone.x + beefW + bGap, y: btnRowY, w: chickW, h: btnH };
-    const trashBtn = { x: addChickenBtn.x + chickW + bGap, y: btnRowY, w: trashW, h: btnH };
-
-    const bunSpotW = meatZoneW;
-    const bunSpotY = btnRowY + btnH + 4;
-    const bunSpotH = Math.max(30, plateY + plateH - bunSpotY - 4);
+    const trashH = Math.max(13, Math.min(17, Math.round(botH * 0.25)));
+    const bunSpotH = Math.max(22, botH - trashH - 2);
     const bunSpot = {
-      x: meatZone.x,
-      y: bunSpotY,
-      w: bunSpotW,
+      x: innerX,
+      y: botTop,
+      w: c1W,
       h: bunSpotH,
-      cx: meatZone.x + bunSpotW / 2,
-      cy: bunSpotY + bunSpotH * 0.5
+      cx: innerX + c1W / 2,
+      cy: botTop + bunSpotH / 2
+    };
+    const trashBtn = {
+      x: innerX,
+      y: botTop + bunSpotH + 2,
+      w: c1W,
+      h: trashH
     };
 
-    const rightColX = meatZone.x + meatZone.w + 5;
-    const rightColW = plateX + plateW - rightColX - 5;
+    const c2X = innerX + c1W + botGap;
     const bunWarmZone = {
-      x: rightColX,
-      y: mainTop,
-      w: rightColW,
-      h: Math.round(mainH * 0.37),
-      cx: rightColX + rightColW / 2,
-      cy: mainTop + Math.round(mainH * 0.37) / 2
+      x: c2X,
+      y: botTop,
+      w: c2W,
+      h: botH,
+      cx: c2X + c2W / 2,
+      cy: botTop + botH / 2
     };
 
-    // 3 Real Add-in Trays: Telur, Cumi, Tahu!
-    const extraY = bunWarmZone.y + bunWarmZone.h + 4;
-    const extraH = Math.round(mainH * 0.27);
-    const extraSlotW = (rightColW - 4) / 3;
-    const extraSlots = EXTRA_ADDINS.map((ex, idx) => ({
-      ...ex,
-      x: rightColX + idx * (extraSlotW + 2),
-      y: extraY,
-      w: extraSlotW,
-      h: extraH,
-      cx: rightColX + idx * (extraSlotW + 2) + extraSlotW / 2,
-      cy: extraY + extraH / 2
-    }));
+    // 4 Real Add-In Trays in a crisp 2x2 grid: Telur, Cumi, Tahu, Keju!
+    const c3X = c2X + c2W + botGap;
+    const exGap = 2;
+    const exW = (c3W - exGap) / 2;
+    const exH = (botH - exGap) / 2;
+    const extraSlots = EXTRA_ADDINS.map((ex, idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const sx = c3X + col * (exW + exGap);
+      const sy = botTop + row * (exH + exGap);
+      return { ...ex, x: sx, y: sy, w: exW, h: exH, cx: sx + exW / 2, cy: sy + exH / 2 };
+    });
 
-    const wrapperY = extraY + extraH + 4;
-    const wrapperH = Math.max(32, plateY + plateH - wrapperY - 4);
+    const c4X = c3X + c3W + botGap;
     const wrapper = {
-      x: rightColX,
-      y: wrapperY,
-      w: rightColW,
-      h: wrapperH,
-      cx: rightColX + rightColW / 2,
-      cy: wrapperY + wrapperH / 2
+      x: c4X,
+      y: botTop,
+      w: c4W,
+      h: botH,
+      cx: c4X + c4W / 2,
+      cy: botTop + botH / 2
     };
 
     const stoveBayY = plateY + plateH + stoveGap;
@@ -278,7 +274,8 @@ export class GameRenderer {
     this.layout = {
       w, h, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
       trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
-      displayRack, displayBeefRack, displayChickenRack, meatZone, addBeefBtn, addChickenBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
+      displayRack, displayBeefRack, displayChickenRack, displayLambRack, displayRacks,
+      meatZone, meatZones, addBeefBtn, addChickenBtn, addLambBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
       stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone
     };
     return this.layout;
@@ -1025,9 +1022,9 @@ export class GameRenderer {
       this._drawFitText(ctx, customer.isQRIS ? 'DANA' : 'Tunai', bx + bw - 7, by + 5.5, 34, 8.2, 6.8, 800);
     }
 
-    const wantIcon = customer.wantedVariant === 'chicken' ? '🍗Ayam' : '🥩Sapi';
+    const wantIcon = customer.wantedVariant === 'lamb' ? '🐐Kambing' : customer.wantedVariant === 'chicken' ? '🍗Ayam' : '🥩Sapi';
     ctx.fillStyle = '#1e293b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `${wantIcon} • ${customer.qtyReceived}/${customer.qtyWanted}p`, bx + bw / 2, by + 27.5, bw - 10, 10.2, 7.6, 800);
+    this._drawFitText(ctx, `${wantIcon} • ${customer.qtyReceived}/${customer.qtyWanted}p`, bx + bw / 2, by + 27.5, bw - 10, 10.0, 7.2, 800);
     ctx.restore();
   }
 
@@ -1322,10 +1319,13 @@ export class GameRenderer {
     this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.7, tempPillW - 8, 8.4, 6.8, 800);
 
     this._drawRoujiamoDisplayRack(ctx, L, state);
-    this._drawBulkMeatBatch(ctx, meatZone, state, hands);
-    this._drawPlateBtn(ctx, addBeefBtn, `+Sapi ${state.save.stock.beef}`, state.batch.portions === 0 && state.save.stock.beef > 0);
-    this._drawPlateBtn(ctx, addChickenBtn, `+Ayam ${state.save.stock.chicken}`, state.batch.portions === 0 && state.save.stock.chicken > 0);
-    this._drawPlateBtn(ctx, trashBtn, 'Buang', false, true);
+    this._drawBulkMeatBatch(ctx, L.meatZones.beef, state, hands, 'beef');
+    this._drawBulkMeatBatch(ctx, L.meatZones.chicken, state, hands, 'chicken');
+    this._drawBulkMeatBatch(ctx, L.meatZones.lamb, state, hands, 'lamb');
+    this._drawPlateBtn(ctx, L.addBeefBtn, `+Sapi ${state.save.stock.beef || 0}`, state.batches.beef.portions === 0 && (state.save.stock.beef || 0) > 0);
+    this._drawPlateBtn(ctx, L.addChickenBtn, `+Ayam ${state.save.stock.chicken || 0}`, state.batches.chicken.portions === 0 && (state.save.stock.chicken || 0) > 0);
+    this._drawPlateBtn(ctx, L.addLambBtn, `+Kambing ${state.save.stock.lamb || 0}`, state.batches.lamb.portions === 0 && (state.save.stock.lamb || 0) > 0);
+    this._drawPlateBtn(ctx, trashBtn, '🗑️ Buang', false, true);
     this._drawWarmingBunsZone(ctx, bunWarmZone, state);
     this._drawExtraAddins(ctx, extraSlots, state);
     this._drawWrapperStack(ctx, wrapper, state);
@@ -1333,14 +1333,16 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // SPLIT 2-SECTION WARM DISPLAY RACK: LEFT = 🥩 SAPI, RIGHT = 🍗 AYAM!
+  // 3-SECTION WARM DISPLAY RACK: 🥩 SAPI | 🍗 AYAM | 🐐 KAMBING!
   _drawRoujiamoDisplayRack(ctx, L, state) {
     this._drawDisplayHalf(ctx, L.displayBeefRack, state, 'beef');
     this._drawDisplayHalf(ctx, L.displayChickenRack, state, 'chicken');
+    this._drawDisplayHalf(ctx, L.displayLambRack, state, 'lamb');
   }
 
   _drawDisplayHalf(ctx, rack, state, variant) {
     const isBeef = variant === 'beef';
+    const isLamb = variant === 'lamb';
     const items = state.getDisplayItems ? state.getDisplayItems(variant) : [];
     const count = items.length;
     const cap = state.getDisplaySlotCap ? state.getDisplaySlotCap() : 4;
@@ -1353,37 +1355,30 @@ export class GameRenderer {
     const pulse = (canPut || isWantedMatch) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
 
     ctx.save();
-    ctx.fillStyle = isBeef
-      ? (count > 0 ? 'rgba(56, 20, 14, 0.90)' : 'rgba(28, 14, 12, 0.78)')
-      : (count > 0 ? 'rgba(54, 34, 12, 0.90)' : 'rgba(26, 20, 12, 0.78)');
+    ctx.fillStyle = isLamb
+      ? (count > 0 ? 'rgba(54, 18, 42, 0.90)' : 'rgba(28, 12, 24, 0.78)')
+      : isBeef
+        ? (count > 0 ? 'rgba(56, 20, 14, 0.90)' : 'rgba(28, 14, 12, 0.78)')
+        : (count > 0 ? 'rgba(54, 34, 12, 0.90)' : 'rgba(26, 20, 12, 0.78)');
     ctx.strokeStyle = canPut
       ? `rgba(253, 224, 71, ${pulse})`
       : isWantedMatch
         ? `rgba(74, 222, 128, ${pulse})`
-        : isBeef ? 'rgba(248, 113, 113, 0.50)' : 'rgba(251, 191, 36, 0.50)';
-    ctx.lineWidth = (canPut || isWantedMatch) ? 2.1 : 1.2;
-    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 7); ctx.fill(); ctx.stroke();
+        : isLamb ? 'rgba(232, 121, 249, 0.55)' : isBeef ? 'rgba(248, 113, 113, 0.50)' : 'rgba(251, 191, 36, 0.50)';
+    ctx.lineWidth = (canPut || isWantedMatch) ? 2.0 : 1.15;
+    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 6.5); ctx.fill(); ctx.stroke();
 
-    // Wire grille lines
-    ctx.strokeStyle = 'rgba(203, 213, 225, 0.16)';
-    ctx.lineWidth = 1;
-    for (let x = rack.x + 12; x < rack.x + rack.w - 8; x += 12) {
-      ctx.beginPath(); ctx.moveTo(x, rack.y + 3); ctx.lineTo(x, rack.y + rack.h - 3); ctx.stroke();
-    }
+    const pillW = Math.min(Math.round(rack.w * 0.66), 62);
+    const pillX = rack.x + rack.w - pillW - 2.5;
+    const pillY = rack.y + 3;
+    const pillH = rack.h - 6;
 
-    const pillW = Math.min(Math.round(rack.w * 0.58), 72);
-    const pillX = rack.x + rack.w - pillW - 3;
-    const pillY = rack.y + 3.5;
-    const pillH = rack.h - 7;
-
-    // Packed Roujiamo photos neatly inside left portion of this section!
     const packedImg = sprites.get('packedRoujiamo');
-    const leftAreaW = Math.max(16, pillX - rack.x - 6);
-    const itemSize = Math.min(rack.h - 5, 25);
-    const stepX = Math.max(11, Math.min(16, itemSize * 0.65));
+    const itemSize = Math.min(rack.h - 4, 22);
+    const stepX = Math.max(8, Math.min(13, itemSize * 0.55));
     for (let i = 0; i < count; i++) {
-      const ix = rack.x + 5 + itemSize * 0.45 + i * stepX;
-      if (ix + itemSize * 0.4 > pillX - 2) break;
+      const ix = rack.x + 4 + itemSize * 0.42 + i * stepX;
+      if (ix + itemSize * 0.35 > pillX - 1) break;
       if (packedImg) this._drawFit(ctx, packedImg, ix, rack.cy, itemSize, itemSize);
     }
 
@@ -1391,25 +1386,19 @@ export class GameRenderer {
       ? 'rgba(180, 83, 9, 0.95)'
       : isWantedMatch
         ? 'rgba(21, 128, 61, 0.95)'
-        : isBeef ? 'rgba(127, 29, 29, 0.88)' : 'rgba(146, 64, 14, 0.88)';
-    ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 5); ctx.fill();
+        : isLamb ? 'rgba(112, 26, 117, 0.90)' : isBeef ? 'rgba(127, 29, 29, 0.88)' : 'rgba(146, 64, 14, 0.88)';
+    ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 4.5); ctx.fill();
 
     ctx.fillStyle = canPut ? '#fef08a' : isWantedMatch ? '#dcfce7' : '#fff7ed';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const icon = isBeef ? '🥩' : '🍗';
-    const shortName = isBeef ? 'Sapi' : 'Ayam';
+    const icon = isLamb ? '🐐' : isBeef ? '🥩' : '🍗';
+    const shortName = isLamb ? 'Kmb' : isBeef ? 'Sapi' : 'Ayam';
     const labelTxt = canPut
       ? `+${shortName} ${count}/${cap}`
       : isWantedMatch
         ? `⚡${shortName} ${count}`
         : `${icon}${shortName} ${count}/${cap}`;
-    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 6, 8.0, 6.0, 900);
-
-    if (count === 0 && !canPut) {
-      ctx.fillStyle = isBeef ? 'rgba(254, 202, 202, 0.55)' : 'rgba(254, 240, 138, 0.55)';
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, 'Kosong', rack.x + 6, rack.cy + 0.5, leftAreaW - 2, 7.6, 5.8, 700);
-    }
+    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 4, 7.8, 5.6, 900);
     ctx.restore();
   }
 
@@ -1425,83 +1414,113 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // REAL STUDIO PHOTOGRAPHY BEEF / CHICKEN / MIXED CHOPPED MEAT ON HOT ZINC PLATE!
-  _drawBulkMeatBatch(ctx, zone, state, hands) {
-    const b = state.batch;
+  // 3 SEPARATE FRYING/CHOPPING PANS ON HOT ZINC PLATE: Sapi (🥩), Ayam (🍗), Kambing (🐐)!
+  _drawBulkMeatBatch(ctx, zone, state, hands, panKey = 'beef') {
+    const b = (state.batches && state.batches[panKey]) || state.batch;
     const maxCap = state.getMaxBatchCapacity();
+    const isChicken = panKey === 'chicken';
+    const isLamb = panKey === 'lamb';
+    const isActive = state.activeMeat === panKey;
+    const isSlicedWaiting = state.assembly.stage === 'sliced' && b.portions > 0 && (b.cookProgress || 0) >= 85 && b.chopProgress >= 80;
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(40, 28, 18, 0.22)'; ctx.lineWidth = 1.4; ctx.setLineDash([5, 5]);
-    ctx.beginPath(); ctx.ellipse(zone.cx, zone.cy, zone.w * 0.46, zone.h * 0.44, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    // Recessed pan rim on the hot aluminum zinc table
+    ctx.fillStyle = isLamb
+      ? 'rgba(42, 16, 30, 0.24)'
+      : isChicken ? 'rgba(58, 40, 12, 0.22)' : 'rgba(52, 22, 14, 0.24)';
+    ctx.strokeStyle = isSlicedWaiting
+      ? '#4ade80'
+      : isActive
+        ? (isLamb ? '#e879f9' : isChicken ? '#fde047' : '#f87171')
+        : 'rgba(48, 34, 24, 0.42)';
+    ctx.lineWidth = (isSlicedWaiting || isActive) ? 1.8 : 1.1;
+    ctx.beginPath(); ctx.roundRect(zone.x, zone.y, zone.w, zone.h, 7); ctx.fill(); ctx.stroke();
 
     if (b.portions > 0) {
       const fillRatio = Math.min(1, b.portions / maxCap);
       const fineness = Math.min(1, b.chopProgress / 100);
-      const sc = 0.72 + fillRatio * 0.30;
-      const mw = zone.w * 0.96 * sc;
-      const mh = zone.h * 0.96 * sc;
+      const sc = 0.72 + fillRatio * 0.28;
+      const mw = zone.w * 0.94 * sc;
+      const mh = Math.max(24, (zone.h - 14) * 0.96 * sc);
 
-      // Savory sizzling oil ring beneath real cooked food mound
+      // Savory sizzling oil halo
       ctx.fillStyle = b.temp >= 65 ? 'rgba(110, 40, 10, 0.36)' : 'rgba(65, 30, 12, 0.22)';
-      ctx.beginPath(); ctx.ellipse(zone.cx, zone.cy + 5, mw * 0.46, mh * 0.40, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(zone.cx, zone.cy + 3, mw * 0.44, mh * 0.38, 0, 0, Math.PI * 2); ctx.fill();
 
-      const isChickenBatch = b.meatType === 'chicken' || (b.hasChicken && !b.hasBeef);
-      const rawKey = isChickenBatch ? 'chickenChunks' : 'beefChunks';
-      const rawImg = sprites.get(rawKey);
+      const rawImg = sprites.get(isChicken ? 'chickenChunks' : 'beefChunks');
       const minceImg = sprites.get('mixedMinced');
 
       if (rawImg && minceImg) {
         ctx.save();
-        if (isChickenBatch) {
-          // Keep chicken clearly golden-roasted even when finely chopped (distinct from dark beef!)
-          ctx.globalAlpha = 1 - fineness * 0.35;
-          this._drawFit(ctx, rawImg, zone.cx, zone.cy, mw, mh);
-          ctx.globalAlpha = fineness * 0.42;
-          this._drawFit(ctx, minceImg, zone.cx, zone.cy, mw * 0.98, mh * 0.98);
+        if (isChicken) {
+          ctx.globalAlpha = 1 - fineness * 0.32;
+          this._drawFit(ctx, rawImg, zone.cx, zone.cy + 2, mw, mh);
+          ctx.globalAlpha = fineness * 0.38;
+          this._drawFit(ctx, minceImg, zone.cx, zone.cy + 2, mw * 0.95, mh * 0.95);
+        } else if (isLamb) {
+          // Deep seared smoky spiced Lamb look with golden glaze & charred pepper accents!
+          ctx.globalAlpha = 1 - fineness * 0.65;
+          this._drawFit(ctx, rawImg, zone.cx, zone.cy + 2, mw * 0.98, mh * 0.98);
+          ctx.globalAlpha = Math.min(0.9, fineness * 0.95);
+          this._drawFit(ctx, minceImg, zone.cx, zone.cy + 2, mw, mh);
+          // Warm dark-spiced gulai/sate glaze tint so Lamb is visibly distinct from Beef!
+          ctx.globalAlpha = 0.26;
+          ctx.fillStyle = '#4c1d24';
+          ctx.beginPath(); ctx.ellipse(zone.cx, zone.cy + 2, mw * 0.36, mh * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = '#86efac';
+          for (let k = 0; k < 5; k++) {
+            const ang = k * 1.25 + 0.3;
+            ctx.beginPath(); ctx.arc(zone.cx + Math.cos(ang) * mw * 0.18, zone.cy + 2 + Math.sin(ang) * mh * 0.15, 1.8, 0, Math.PI * 2); ctx.fill();
+          }
         } else {
           ctx.globalAlpha = 1 - fineness * 0.85;
-          this._drawFit(ctx, rawImg, zone.cx, zone.cy, mw, mh);
+          this._drawFit(ctx, rawImg, zone.cx, zone.cy + 2, mw, mh);
           ctx.globalAlpha = Math.min(1, fineness * 1.15);
-          this._drawFit(ctx, minceImg, zone.cx, zone.cy, mw * 1.04, mh * 1.04);
+          this._drawFit(ctx, minceImg, zone.cx, zone.cy + 2, mw * 1.02, mh * 1.02);
         }
         ctx.restore();
       }
 
-      // Real photo accents for added Squid Rings / Scrambled Egg / Tofu right on top of sizzling pile!
       if (b.seasonings.includes('cumi_segar')) {
         const sq = sprites.get('tray_cumi');
-        if (sq) { ctx.save(); ctx.globalAlpha = 0.92; this._drawFit(ctx, sq, zone.cx + mw * 0.18, zone.cy + mh * 0.06, mw * 0.42, mh * 0.42); ctx.restore(); }
+        if (sq) { ctx.save(); ctx.globalAlpha = 0.92; this._drawFit(ctx, sq, zone.cx + mw * 0.16, zone.cy + 4, mw * 0.40, mh * 0.40); ctx.restore(); }
       }
       if (b.seasonings.includes('tahu_potong')) {
         const tf = sprites.get('tray_tahu');
-        if (tf) { ctx.save(); ctx.globalAlpha = 0.90; this._drawFit(ctx, tf, zone.cx - mw * 0.18, zone.cy + mh * 0.08, mw * 0.36, mh * 0.36); ctx.restore(); }
+        if (tf) { ctx.save(); ctx.globalAlpha = 0.90; this._drawFit(ctx, tf, zone.cx - mw * 0.16, zone.cy + 4, mw * 0.36, mh * 0.36); ctx.restore(); }
       }
 
-      this._drawMixedIngredientsOverlay(ctx, zone.cx, zone.cy, mw * 0.34, mh * 0.30, b.seasonings);
+      this._drawMixedIngredientsOverlay(ctx, zone.cx, zone.cy + 2, mw * 0.32, mh * 0.28, b.seasonings);
 
       const isCooked = (b.cookProgress || 0) >= 85;
       const isChopped = b.chopProgress >= 85;
       const isReady = isCooked && isChopped;
-      const vPrefix = isChickenBatch ? '🍗Ayam' : '🥩Sapi';
+      const vIcon = isLamb ? '🐐' : isChicken ? '🍗' : '🥩';
       const statusTxt = isReady
-        ? `✓ ${vPrefix} Siap: ${b.portions}p`
-        : `${vPrefix} 🔥${Math.round(b.cookProgress || 0)}% 🔪${Math.round(b.chopProgress)}% (${b.portions}p)`;
-      ctx.font = '800 8.0px -apple-system, sans-serif';
-      const badgeW = Math.min(zone.w - 4, Math.max(88, ctx.measureText(statusTxt).width + 12));
-      const badgeY = zone.y + 2; // Strictly INSIDE meatZone so it NEVER overlaps displayRack above!
+        ? `✓${vIcon} ${b.portions}p`
+        : `${vIcon}🔥${Math.round(b.cookProgress || 0)}% 🔪${Math.round(b.chopProgress)}%`;
+      const badgeW = zone.w - 4;
+      const badgeY = zone.y + 1.5;
       ctx.fillStyle = isReady
-        ? 'rgba(20, 96, 40, 0.94)'
-        : isChickenBatch ? 'rgba(66, 38, 8, 0.92)' : 'rgba(56, 16, 12, 0.92)';
-      ctx.strokeStyle = isReady ? '#86efac' : (isChickenBatch ? '#fbbf24' : '#f87171'); ctx.lineWidth = 1.25;
-      ctx.beginPath(); ctx.roundRect(zone.cx - badgeW / 2, badgeY, badgeW, 15, 7.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = isReady ? '#dcfce7' : (isChickenBatch ? '#fef08a' : '#fecaca');
+        ? 'rgba(20, 96, 40, 0.95)'
+        : isLamb ? 'rgba(74, 18, 62, 0.92)' : isChicken ? 'rgba(66, 38, 8, 0.92)' : 'rgba(56, 16, 12, 0.92)';
+      ctx.strokeStyle = isReady ? '#86efac' : (isLamb ? '#e879f9' : isChicken ? '#fbbf24' : '#f87171'); ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.roundRect(zone.x + 2, badgeY, badgeW, 13.5, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isReady ? '#dcfce7' : (isLamb ? '#f5d0fe' : isChicken ? '#fef08a' : '#fecaca');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, statusTxt, zone.cx, badgeY + 7.8, badgeW - 8, 8.0, 6.0, 800);
+      this._drawFitText(ctx, statusTxt, zone.cx, badgeY + 7, badgeW - 6, 7.6, 5.4, 800);
+    } else {
+      // Clean empty pan indicator showing which meat belongs to this frying pan!
+      ctx.fillStyle = isLamb ? 'rgba(245, 208, 254, 0.58)' : isChicken ? 'rgba(254, 240, 138, 0.58)' : 'rgba(254, 202, 202, 0.58)';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const emptyTxt = isLamb ? '🐐 Wajan Kambing' : isChicken ? '🍗 Wajan Ayam' : '🥩 Wajan Sapi';
+      this._drawFitText(ctx, emptyTxt, zone.cx, zone.y + zone.h * 0.5, zone.w - 8, 8.2, 5.8, 700);
     }
 
-    if (hands.action !== 'dualChop' && hands.action !== 'stuffBun') {
-      this._drawRestingMiniCleaver(ctx, zone.x + 16, zone.y + zone.h - 12, -0.45);
-      this._drawRestingMiniCleaver(ctx, zone.x + zone.w - 16, zone.y + zone.h - 12, 0.45, true);
+    if (isActive && hands.action !== 'dualChop' && hands.action !== 'stuffBun') {
+      this._drawRestingMiniCleaver(ctx, zone.x + 12, zone.y + zone.h - 8, -0.45);
+      this._drawRestingMiniCleaver(ctx, zone.x + zone.w - 12, zone.y + zone.h - 8, 0.45, true);
     }
     ctx.restore();
   }
@@ -1526,11 +1545,14 @@ export class GameRenderer {
         ctx.fillStyle = id === 'sambal_cabai' ? 'rgba(235, 38, 18, 0.28)' : 'rgba(62, 22, 8, 0.30)';
         ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.92, ry * 0.85, 0, 0, Math.PI * 2); ctx.fill();
       } else if (id === 'telur_ayam') {
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < 6; i++) {
           const ang = i * 1.4 + 0.5;
           ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#fef3c7';
-          ctx.beginPath(); ctx.ellipse(cx + Math.cos(ang) * rx * 0.55, cy + Math.sin(ang) * ry * 0.55, 3.8, 2.6, ang, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(cx + Math.cos(ang) * rx * 0.55, cy + Math.sin(ang) * ry * 0.55, 3.2, 2.2, ang, 0, Math.PI * 2); ctx.fill();
         }
+      } else if (id === 'keju_leleh') {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+        ctx.beginPath(); ctx.ellipse(cx, cy - 1, rx * 0.72, ry * 0.45, 0.2, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
@@ -1539,8 +1561,8 @@ export class GameRenderer {
   _drawWarmingBunsZone(ctx, z, state) {
     ctx.save();
     ctx.fillStyle = 'rgba(35, 24, 18, 0.25)';
-    ctx.strokeStyle = state.assembly.stage === 'none' && state.batch.portions > 0 ? '#fde047' : 'rgba(70, 50, 35, 0.38)';
-    ctx.lineWidth = state.assembly.stage === 'none' && state.batch.portions > 0 ? 2 : 1.1;
+    ctx.strokeStyle = state.assembly.stage === 'none' && state.hasAnyMeatOnGriddle() ? '#fde047' : 'rgba(70, 50, 35, 0.38)';
+    ctx.lineWidth = state.assembly.stage === 'none' && state.hasAnyMeatOnGriddle() ? 2 : 1.1;
     ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 8); ctx.fill(); ctx.stroke();
 
     const bunImg = sprites.get('bunWhole');
@@ -1583,11 +1605,18 @@ export class GameRenderer {
       ctx.save();
       ctx.beginPath(); ctx.roundRect(ix, iy, iw, ih, 4); ctx.clip();
       ctx.fillStyle = '#24201c'; ctx.fillRect(ix, iy, iw, ih);
-      const img = sprites.get(slot.traySprite);
+      const img = slot.traySprite ? sprites.get(slot.traySprite) : null;
       if (img && stockCount > 0) {
         const sc = Math.max(iw / img.width, ih / img.height) * 1.05;
         const dw = img.width * sc, dh = img.height * sc;
         ctx.drawImage(img, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+      } else if (slot.id === 'keju_leleh' && stockCount > 0) {
+        // Glossy melted Cheddar cheese tray illustration!
+        const cg = ctx.createLinearGradient(ix, iy, ix, iy + ih);
+        cg.addColorStop(0, '#fef08a'); cg.addColorStop(0.5, '#facc15'); cg.addColorStop(1, '#ca8a04');
+        ctx.fillStyle = cg; ctx.fillRect(ix, iy, iw, ih);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.beginPath(); ctx.ellipse(ix + iw * 0.35, iy + ih * 0.35, iw * 0.25, ih * 0.18, -0.2, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
 
@@ -1656,20 +1685,22 @@ export class GameRenderer {
     } else if (a.stage === 'stuffed') {
       // REAL STUDIO PHOTO OF OVERFLOWING STUFFED ROUJIAMO!
       this._drawFit(ctx, sprites.get('bunStuffed'), spot.cx, spot.cy, maxW * 1.04, maxH * 1.04);
-      const isCh = a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef);
-      ctx.fillStyle = isCh ? 'rgba(146, 64, 14, 0.92)' : 'rgba(127, 29, 29, 0.92)';
-      ctx.beginPath(); ctx.roundRect(spot.x + 4, spot.y + 3, 46, 13, 5); ctx.fill();
+      const mType = a.meatType || (a.hasChicken && !a.hasBeef ? 'chicken' : 'beef');
+      ctx.fillStyle = mType === 'lamb' ? 'rgba(112, 26, 117, 0.94)' : mType === 'chicken' ? 'rgba(146, 64, 14, 0.92)' : 'rgba(127, 29, 29, 0.92)';
+      ctx.beginPath(); ctx.roundRect(spot.x + 3, spot.y + 2, Math.min(spot.w - 6, 48), 12.5, 4.5); ctx.fill();
       ctx.fillStyle = '#fff7ed'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, isCh ? '🍗Ayam' : '🥩Sapi', spot.x + 27, spot.y + 9.8, 42, 7.6, 6.0, 800);
+      const lbl = mType === 'lamb' ? '🐐Kmb' : mType === 'chicken' ? '🍗Ayam' : '🥩Sapi';
+      this._drawFitText(ctx, lbl, spot.x + 3 + Math.min(spot.w - 6, 48) / 2, spot.y + 8.5, Math.min(spot.w - 10, 44), 7.4, 5.6, 800);
     } else if (a.stage === 'wrapped') {
       // REAL STUDIO PHOTO OF PACKED KRAFT-PAPER ROUJIAMO!
       const pulse = Math.sin(this.time * 6) * 2.5;
       this._drawFit(ctx, sprites.get('packedRoujiamo'), spot.cx, spot.cy + pulse, maxW * 1.02, maxH * 1.06);
-      const isCh = a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef);
-      ctx.fillStyle = isCh ? 'rgba(180, 83, 9, 0.94)' : 'rgba(153, 27, 27, 0.94)';
-      ctx.beginPath(); ctx.roundRect(spot.x + 4, spot.y + 3, 48, 13, 5); ctx.fill();
+      const mType = a.meatType || (a.hasChicken && !a.hasBeef ? 'chicken' : 'beef');
+      ctx.fillStyle = mType === 'lamb' ? 'rgba(134, 25, 143, 0.94)' : mType === 'chicken' ? 'rgba(180, 83, 9, 0.94)' : 'rgba(153, 27, 27, 0.94)';
+      ctx.beginPath(); ctx.roundRect(spot.x + 3, spot.y + 2, Math.min(spot.w - 6, 48), 12.5, 4.5); ctx.fill();
       ctx.fillStyle = '#fef08a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, isCh ? '🍗Ayam' : '🥩Sapi', spot.x + 28, spot.y + 9.8, 44, 7.6, 6.0, 800);
+      const lbl = mType === 'lamb' ? '🐐Kmb' : mType === 'chicken' ? '🍗Ayam' : '🥩Sapi';
+      this._drawFitText(ctx, lbl, spot.x + 3 + Math.min(spot.w - 6, 48) / 2, spot.y + 8.5, Math.min(spot.w - 10, 44), 7.4, 5.6, 800);
     }
     ctx.restore();
   }

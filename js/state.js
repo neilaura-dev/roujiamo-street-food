@@ -27,6 +27,7 @@ import {
   PROMO_CAMPAIGNS,
   SECRET_RECIPES,
   PACKAGING_TIERS,
+  DAILY_MISSIONS,
   KUR_LOANS,
   KAMPUNG_GIFTS,
   GOLD_BASE_PRICE,
@@ -78,23 +79,27 @@ export function createInitialSave() {
       buns: 24,
       beef: 18,
       chicken: 18,
+      lamb: 12,
       eggs: 16,
       squid: 10,
       tofu: 16,
+      cheese: 14,
       veggies: 32,
       spices: 38,
       wrappers: 32,
       lpg: 2
     },
-    // Ready-to-serve packed Roujiamo showcased on the 2-section hot warming rack (Sapi vs Ayam!)
-    displayRoujiamo: [], // Array of { variant: 'beef'|'chicken', price, temp, chopQuality, label }
-    // Player-customizable selling prices for Roujiamo Sapi & Ayam separately!
+    // Ready-to-serve packed Roujiamo showcased on the 3-section hot warming rack (Sapi | Ayam | Kambing!)
+    displayRoujiamo: [], // Array of { variant: 'beef'|'chicken'|'lamb', price, temp, chopQuality, label }
+    // Player-customizable selling prices for Sapi, Ayam & Kambing separately!
     prices: {
       beef: 22000,
       chicken: 18000,
+      lamb: 26000,
       roujiamo: 20000
     },
     regularCustomers: {}, // name -> happy visit count (>=2 becomes ❤️ Langganan Tetap!)
+    claimedMissions: [], // mission IDs claimed in current cycleDay
     lpgPercent: 100,
     hunger: 90,
     health: 100,
@@ -153,6 +158,8 @@ export function createInitialSave() {
       ojolServed: 0,
       portionsSold: 0,
       displaySold: 0,
+      lambSold: 0,
+      matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
       ojolCommission: 0,
@@ -215,18 +222,13 @@ export class GameState {
     this.spoilageNotice = null;
 
     this.griddle = { flameLevel: 2, temp: 88, bunTemp: 82 };
-    this.batch = {
-      meatType: null, // 'beef' | 'chicken' | null (strictly separated — never mixed!)
-      hasBeef: false,
-      hasChicken: false,
-      portions: 0,
-      cookProgress: 0, // 0..100% realistic cooking time on hot zinc griddle!
-      chopProgress: 0, // 0..100% realistic dual-cleaver chopping!
-      chopCount: 0,
-      temp: 82,
-      seasonings: []
+    this.activeMeat = 'beef'; // Selected pan for seasoning pour ('beef' | 'chicken' | 'lamb')
+    this.batches = {
+      beef: this._emptyMeatPan('beef'),
+      chicken: this._emptyMeatPan('chicken'),
+      lamb: this._emptyMeatPan('lamb')
     };
-    this.grill = { readyBuns: 4, maxBuns: 5, bakeTimer: 0 };
+    this.grill = { readyBuns: 4, maxBuns: 5, bakeTimer: 0, bakeProgress: 0 };
     this.assembly = this._emptyAssembly();
     this.glass = { userTarget: 1.0, target: 1.0, pos: 1.0, autoReturn: false };
 
@@ -247,12 +249,45 @@ export class GameState {
     }
   }
 
+  _emptyMeatPan(meatType) {
+    return {
+      meatType,
+      hasBeef: meatType === 'beef',
+      hasChicken: meatType === 'chicken',
+      hasLamb: meatType === 'lamb',
+      portions: 0,
+      cookProgress: 0,
+      chopProgress: 0,
+      chopCount: 0,
+      temp: this.griddle ? this.griddle.temp : 82,
+      seasonings: []
+    };
+  }
+
+  // Compatibility getter/setter so any code reading state.batch gets the currently active pan!
+  get batch() {
+    return this.batches[this.activeMeat] || this.batches.beef;
+  }
+
+  set batch(val) {
+    if (!val) return;
+    const key = val.meatType || (val.hasLamb ? 'lamb' : (val.hasChicken && !val.hasBeef ? 'chicken' : 'beef'));
+    this.activeMeat = key;
+    this.batches[key] = { ...this._emptyMeatPan(key), ...val, meatType: key };
+  }
+
+  hasAnyMeatOnGriddle() {
+    return (this.batches.beef.portions + this.batches.chicken.portions + this.batches.lamb.portions) > 0;
+  }
+
   _emptyDailyStats() {
     return {
       served: 0,
       ojolServed: 0,
       portionsSold: 0,
       displaySold: 0,
+      lambSold: 0,
+      matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
       ojolCommission: 0,
@@ -374,15 +409,17 @@ export class GameState {
           displayRoujiamo: Array.isArray(parsed.displayRoujiamo)
             ? parsed.displayRoujiamo.map((d) => ({
                 ...d,
-                variant: d.variant || ((d.label || '').toLowerCase().includes('ayam') ? 'chicken' : 'beef')
+                variant: d.variant || ((d.label || '').toLowerCase().includes('kambing') ? 'lamb' : (d.label || '').toLowerCase().includes('ayam') ? 'chicken' : 'beef')
               }))
             : [],
           prices: {
             beef: parsed.prices?.beef || Math.max(15000, (parsed.prices?.roujiamo || 20000) + 2000),
             chicken: parsed.prices?.chicken || Math.max(12000, (parsed.prices?.roujiamo || 20000) - 2000),
+            lamb: parsed.prices?.lamb || 26000,
             roujiamo: parsed.prices?.roujiamo || 20000
           },
           regularCustomers: parsed.regularCustomers && typeof parsed.regularCustomers === 'object' ? parsed.regularCustomers : {},
+          claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
           lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
           employee: { ...base.employee, ...(parsed.employee || {}) },
           finance: { ...base.finance, ...(parsed.finance || {}) },
@@ -631,15 +668,30 @@ export class GameState {
 
   getDisplaySlotCap() {
     const extra = Math.floor(((this.save.upgrades.burner - 1) + (this.save.upgrades.pernak_pernik - 1)) / 3);
-    return 4 + extra; // 4 Sapi + 4 Ayam at Lv1 -> up to 10 Sapi + 10 Ayam at Lv10!
+    return 4 + extra; // 4 Sapi + 4 Ayam + 4 Kambing at Lv1 -> up to 10 each (30 total) at Lv10!
   }
 
   getDisplayCapacity() {
-    return this.getDisplaySlotCap() * 2;
+    return this.getDisplaySlotCap() * 3;
   }
 
   getDisplayItems(variant) {
     return (this.save.displayRoujiamo || []).filter((it) => (it.variant || 'beef') === variant);
+  }
+
+  claimDailyMission(missionId) {
+    const m = DAILY_MISSIONS.find((x) => x.id === missionId);
+    if (!m) return { ok: false, reason: 'Misi tidak ada' };
+    if ((this.save.claimedMissions || []).includes(missionId)) return { ok: false, reason: 'Sudah diklaim!' };
+    const curVal = this.save.dailyStats[m.statKey] || 0;
+    if (curVal < m.target) return { ok: false, reason: `Progres baru ${curVal}/${m.target}` };
+    if (!this.save.claimedMissions) this.save.claimedMissions = [];
+    this.save.claimedMissions.push(missionId);
+    this.save.cash += m.rewardCash;
+    this.save.rating = Math.min(5.0, Number((this.save.rating + m.rewardRating).toFixed(2)));
+    this.addTransaction('Tunai', m.rewardCash, `Bonus Misi: ${m.title}`);
+    this.persist();
+    return { ok: true, rewardCash: m.rewardCash, title: m.title };
   }
 
   // Check if calendar date changed since last session -> settle daily bills, spoilage & accumulate employee salary!
@@ -762,6 +814,7 @@ export class GameState {
     if (this.save.lapakContract.daysLeft > 0) {
       this.save.lapakContract.daysLeft = Math.max(0, this.save.lapakContract.daysLeft - 1);
     }
+    this.save.claimedMissions = [];
     this.persist();
   }
 
@@ -990,7 +1043,12 @@ export class GameState {
     this.griddle.flameLevel = this.save.lpgPercent > 0 ? 2 : 0;
     this.griddle.temp = this.griddle.flameLevel > 0 ? 86 : 32;
     this.griddle.bunTemp = this.griddle.temp - 4;
-    this.batch = { meatType: null, hasBeef: false, hasChicken: false, portions: 0, cookProgress: 0, chopProgress: 0, chopCount: 0, temp: this.griddle.temp, seasonings: [] };
+    this.activeMeat = 'beef';
+    this.batches = {
+      beef: this._emptyMeatPan('beef'),
+      chicken: this._emptyMeatPan('chicken'),
+      lamb: this._emptyMeatPan('lamb')
+    };
     this.shiftOpenClock = this.rt.clockText;
     this.shiftCloseClock = null;
 
@@ -1027,11 +1085,11 @@ export class GameState {
     return s.buns <= 5 || (s.beef + s.chicken) <= 6 || s.wrappers <= 5 || (this.save.lpgPercent <= 20 && s.lpg === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
-  // Player-adjustable selling prices for Roujiamo Sapi & Roujiamo Ayam separately!
+  // Player-adjustable selling prices for Sapi, Ayam & Kambing separately!
   setMenuPrice(menuId, delta) {
     if (menuId === 'beef') {
       const cur = this.save.prices.beef || 22000;
-      this.save.prices.beef = Math.max(14000, Math.min(60000, cur + delta));
+      this.save.prices.beef = Math.max(14000, Math.min(65000, cur + delta));
       this.persist();
       return this.save.prices.beef;
     }
@@ -1040,6 +1098,12 @@ export class GameState {
       this.save.prices.chicken = Math.max(12000, Math.min(55000, cur + delta));
       this.persist();
       return this.save.prices.chicken;
+    }
+    if (menuId === 'lamb') {
+      const cur = this.save.prices.lamb || 26000;
+      this.save.prices.lamb = Math.max(18000, Math.min(75000, cur + delta));
+      this.persist();
+      return this.save.prices.lamb;
     }
     const cur = this.save.prices.roujiamo || 20000;
     this.save.prices.roujiamo = Math.max(12000, Math.min(55000, cur + delta));
@@ -1058,7 +1122,7 @@ export class GameState {
     const locObj = this.getActiveLocationObj();
     const locBonus = locObj.id === 'foodcourt' || locObj.id === 'ruko_milik' ? 2000 : 0;
     const power = this.save.geo?.pricePower || 1.0;
-    const baseVariant = variant === 'chicken' ? 18000 : 22000;
+    const baseVariant = variant === 'lamb' ? 26000 : variant === 'chicken' ? 18000 : 22000;
     return Math.round((baseVariant + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus) * power);
   }
 
@@ -1066,7 +1130,7 @@ export class GameState {
     const power = this.save.geo?.pricePower || 1.0;
     const score = (v) => {
       const fair = this.getFairRoujiamoPrice(v);
-      const cur = (v === 'chicken' ? (this.save.prices.chicken || 18000) : (this.save.prices.beef || 22000)) * power;
+      const cur = (v === 'lamb' ? (this.save.prices.lamb || 26000) : v === 'chicken' ? (this.save.prices.chicken || 18000) : (this.save.prices.beef || 22000)) * power;
       const ratio = cur / Math.max(12000, fair);
       if (ratio <= 0.85) return 1.28;
       if (ratio <= 1.05) return 1.06;
@@ -1075,13 +1139,20 @@ export class GameState {
       return 0.34;
     };
     if (variant) return score(variant);
-    return (score('beef') + score('chicken')) / 2;
+    return (score('beef') + score('chicken') + score('lamb')) / 3;
   }
 
-  estimateCurrentPortionPrice(hasBeef, hasChicken, seasonings = [], extras = []) {
+  estimateCurrentPortionPrice(meatOrHasBeef, hasChicken = false, seasonings = [], extras = []) {
     const power = this.save.geo?.pricePower || 1.0;
-    let base = hasBeef ? (this.save.prices.beef || 22000) : (this.save.prices.chicken || 18000);
-    if (hasBeef && hasChicken) base += 3000;
+    let variant = 'beef';
+    if (typeof meatOrHasBeef === 'string') variant = meatOrHasBeef;
+    else variant = meatOrHasBeef ? 'beef' : 'chicken';
+
+    let base = variant === 'lamb'
+      ? (this.save.prices.lamb || 26000)
+      : variant === 'chicken'
+        ? (this.save.prices.chicken || 18000)
+        : (this.save.prices.beef || 22000);
 
     let spiceBonus = 0;
     const counted = new Set();
@@ -1093,63 +1164,57 @@ export class GameState {
       if (ing.flavorValue) spiceBonus += ing.flavorValue;
       if (ing.priceBonus) base += ing.priceBonus;
     }
-    base += Math.min(5000, spiceBonus);
+    base += Math.min(6000, spiceBonus);
     if (this.isPrepAllDone()) base += 1000;
     return Math.round((base * power) / 500) * 500;
   }
 
-  // Place a freshly wrapped Roujiamo onto its matching Sapi or Ayam section of the Warm Display Rack!
+  // Place a freshly wrapped Roujiamo onto its matching Sapi / Ayam / Kambing section of the Warm Display Rack!
   putWrappedIntoDisplay() {
     if (this.assembly.stage !== 'wrapped') return { ok: false, reason: 'Bungkus Roujiamo dulu!' };
     const a = this.assembly;
-    const variant = a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef) ? 'chicken' : 'beef';
+    const variant = a.meatType || (a.hasChicken && !a.hasBeef ? 'chicken' : 'beef');
     const slotCap = this.getDisplaySlotCap();
     const curSlot = this.getDisplayItems(variant).length;
+    const vName = variant === 'lamb' ? 'Kambing' : variant === 'chicken' ? 'Ayam' : 'Sapi';
     if (curSlot >= slotCap) {
-      return { ok: false, reason: `Etalase ${variant === 'beef' ? 'Sapi' : 'Ayam'} penuh (${slotCap}/${slotCap})` };
+      return { ok: false, reason: `Etalase ${vName} penuh (${slotCap}/${slotCap})` };
     }
-    const isBeef = variant === 'beef';
-    const price = this.estimateCurrentPortionPrice(isBeef, !isBeef, a.seasonings, a.extras);
-    const label = isBeef ? 'Sapi' : 'Ayam';
+    const price = this.estimateCurrentPortionPrice(variant, false, a.seasonings, a.extras);
     this.save.displayRoujiamo.push({
       variant,
       price,
       temp: Math.max(68, a.serveTemp || Math.round(this.griddle.temp)),
       chopQuality: Math.max(70, a.chopQuality || 85),
-      label
+      label: vName
     });
     this.assembly = this._emptyAssembly();
     this.persist();
-    return { ok: true, variant, count: curSlot + 1, price, label };
+    return { ok: true, variant, count: curSlot + 1, price, label: vName };
   }
 
-  // Smart Employee fries meat on SIDE STOVE -> prioritizes whichever Sapi/Ayam display section is lower or requested!
+  // Smart Employee fries meat on SIDE STOVE -> prioritizes whichever of Sapi / Ayam / Kambing display is lowest or requested!
   employeeFryRoujiamoToDisplay() {
     const slotCap = this.getDisplaySlotCap();
-    const beefCount = this.getDisplayItems('beef').length;
-    const chickCount = this.getDisplayItems('chicken').length;
-    const canBeef = beefCount < slotCap && this.save.stock.beef > 0;
-    const canChick = chickCount < slotCap && this.save.stock.chicken > 0;
-    if (!canBeef && !canChick) return { ok: false, reason: 'Etalase penuh / stok daging habis' };
+    const candidates = ['beef', 'chicken', 'lamb']
+      .map((v) => ({ v, count: this.getDisplayItems(v).length, stock: this.save.stock[v] || 0 }))
+      .filter((x) => x.count < slotCap && x.stock > 0);
+    if (!candidates.length) return { ok: false, reason: 'Etalase penuh / stok daging habis' };
     if (this.save.lpgPercent <= 1) return { ok: false, reason: 'Gas LPG habis' };
     if (this.save.stock.buns <= 0 || this.save.stock.wrappers <= 0) {
       return { ok: false, reason: 'Stok roti/bungkus kurang' };
     }
 
     const front = this.getFrontCustomer();
-    let pickBeef = false;
-    if (canBeef && canChick) {
-      if (front && front.wantedVariant === 'beef' && beefCount === 0) pickBeef = true;
-      else if (front && front.wantedVariant === 'chicken' && chickCount === 0) pickBeef = false;
-      else pickBeef = beefCount <= chickCount;
-    } else {
-      pickBeef = canBeef;
+    let chosen = candidates.find((x) => front && x.v === front.wantedVariant && x.count === 0);
+    if (!chosen) {
+      candidates.sort((a, b) => a.count - b.count);
+      chosen = candidates[0];
     }
 
     this.save.stock.buns--;
     this.save.stock.wrappers--;
-    if (pickBeef) this.save.stock.beef--;
-    else this.save.stock.chicken--;
+    this.save.stock[chosen.v]--;
 
     const usedSeasonings = [];
     if (this.save.stock.veggies > 0) { this.save.stock.veggies--; usedSeasonings.push('cabai_rawit', 'daun_bawang'); }
@@ -1158,15 +1223,15 @@ export class GameState {
     const lpgSave = Math.max(0.4, 1 - (this.save.upgrades.lpg_tank - 1) * 0.06);
     this.save.lpgPercent = Math.max(0, this.save.lpgPercent - 0.55 * lpgSave);
 
-    const variant = pickBeef ? 'beef' : 'chicken';
-    const price = this.estimateCurrentPortionPrice(pickBeef, !pickBeef, usedSeasonings, []);
-    const label = pickBeef ? 'Sapi' : 'Ayam';
+    const variant = chosen.v;
+    const price = this.estimateCurrentPortionPrice(variant, false, usedSeasonings, []);
+    const label = variant === 'lamb' ? 'Kambing' : variant === 'chicken' ? 'Ayam' : 'Sapi';
     this.save.displayRoujiamo.push({ variant, price, temp: 92, chopQuality: 92, label });
     this.persist();
     return { ok: true, variant, label, price, count: this.save.displayRoujiamo.length };
   }
 
-  // Hand 1 ready Roujiamo straight from either Sapi or Ayam Display section into the front customer's bag!
+  // Hand 1 ready Roujiamo straight from Sapi / Ayam / Kambing Display section into the front customer's bag!
   serveDisplayRoujiamo(callbacks = {}, byEmployee = false, preferredVariant = null) {
     const front = this.getFrontCustomer();
     if (!front) return { ok: false, reason: 'Belum ada pembeli' };
@@ -1177,9 +1242,10 @@ export class GameState {
     let idx = this.save.displayRoujiamo.findIndex((it) => (it.variant || 'beef') === targetVar);
     if (idx < 0) {
       if (preferredVariant && !byEmployee) {
-        return { ok: false, reason: `Etalase ${preferredVariant === 'beef' ? 'Sapi' : 'Ayam'} kosong!` };
+        const vName = preferredVariant === 'lamb' ? 'Kambing' : preferredVariant === 'chicken' ? 'Ayam' : 'Sapi';
+        return { ok: false, reason: `Etalase ${vName} kosong!` };
       }
-      idx = 0; // Fallback to available variant so service never stalls
+      idx = 0;
     }
 
     const [pack] = this.save.displayRoujiamo.splice(idx, 1);
@@ -1192,7 +1258,13 @@ export class GameState {
     front.qtyReceived++;
     front.pendingTotal += portionPrice;
     front.bagBounce = 1.0;
-    if (matchedVariant) front.matchedCount = (front.matchedCount || 0) + 1;
+    if (matchedVariant) {
+      front.matchedCount = (front.matchedCount || 0) + 1;
+      this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
+    }
+    if (pack.variant === 'lamb') {
+      this.save.dailyStats.lambSold = (this.save.dailyStats.lambSold || 0) + 1;
+    }
     this.save.dailyStats.portionsSold++;
     this.save.dailyStats.displaySold++;
     this.save.totalPortionsSold++;
@@ -1233,11 +1305,14 @@ export class GameState {
       : 0;
     const isOjol = Math.random() < ojolChance;
 
-    // Preferred variant (Sapi vs Ayam — weighted slightly by which is priced better!)
+    // Preferred variant across all 3 meats: Sapi, Ayam, & Kambing!
     const beefDem = this.getPriceDemandFactor('beef');
     const chickDem = this.getPriceDemandFactor('chicken');
-    const beefShare = beefDem / Math.max(0.2, beefDem + chickDem);
-    const wantedVariant = Math.random() < beefShare ? 'beef' : 'chicken';
+    const isEve = this.getCurrentHour() >= 17 || this.getCurrentHour() < 3;
+    const lambDem = this.getPriceDemandFactor('lamb') * (isEve ? 1.15 : 0.85);
+    const totalDem = Math.max(0.3, beefDem + chickDem + lambDem);
+    const rVar = Math.random() * totalDem;
+    const wantedVariant = rVar < beefDem ? 'beef' : rVar < beefDem + chickDem ? 'chicken' : 'lamb';
 
     if (isOjol) {
       const qtyWanted = Math.random() < 0.58 ? 1 : (Math.random() < 0.85 ? 2 : 3);
@@ -1625,15 +1700,18 @@ export class GameState {
     }
 
     const foodFollow = dt * 0.42;
-    this.batch.temp += (this.griddle.temp - this.batch.temp) * Math.min(1, foodFollow);
     this.griddle.bunTemp += (this.griddle.temp - 4 - this.griddle.bunTemp) * Math.min(1, foodFollow * 0.9);
 
-    // REALISTIC MEAT COOKING TIME ON HOT ZINC GRIDDLE (~18s on high flame, ~30s on medium flame!)
-    if (this.batch.portions > 0 && this.batch.cookProgress < 100 && this.griddle.temp >= 62) {
-      const heatRate = this.griddle.temp >= 120 ? 5.4 : (this.griddle.temp >= 92 ? 3.2 : 1.7);
-      const sizePenalty = Math.max(0.65, 1.12 - this.batch.portions * 0.032);
-      const burnerBoost = 1 + (burnerLvl - 1) * 0.04;
-      this.batch.cookProgress = Math.min(100, this.batch.cookProgress + heatRate * sizePenalty * burnerBoost * dt);
+    // REALISTIC MEAT COOKING ACROSS ALL 3 SEPARATE FRYING PANS (Sapi, Ayam, Kambing simultaneously!)
+    for (const panKey of ['beef', 'chicken', 'lamb']) {
+      const pan = this.batches[panKey];
+      pan.temp += (this.griddle.temp - pan.temp) * Math.min(1, foodFollow);
+      if (pan.portions > 0 && pan.cookProgress < 100 && this.griddle.temp >= 62) {
+        const heatRate = this.griddle.temp >= 120 ? 5.4 : (this.griddle.temp >= 92 ? 3.2 : 1.7);
+        const sizePenalty = Math.max(0.65, 1.12 - pan.portions * 0.032);
+        const burnerBoost = 1 + (burnerLvl - 1) * 0.04;
+        pan.cookProgress = Math.min(100, pan.cookProgress + heatRate * sizePenalty * burnerBoost * dt);
+      }
     }
 
     // FLATBREAD TOASTING TIME — 2x faster & scales directly with Flame Level (bigger flame = much faster buns!)
@@ -1689,11 +1767,10 @@ export class GameState {
         this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.45);
       }
 
-      // 2. REALISTIC SIDE-STOVE FRYING LOOP (~14.5s per fresh Roujiamo cooked into Sapi or Ayam Display slot!)
+      // 2. REALISTIC SIDE-STOVE FRYING LOOP (~14.5s per fresh Roujiamo cooked into Sapi / Ayam / Kambing Display!)
       const slotCap = this.getDisplaySlotCap();
-      const needBeefSlot = this.getDisplayItems('beef').length < slotCap && this.save.stock.beef > 0;
-      const needChickSlot = this.getDisplayItems('chicken').length < slotCap && this.save.stock.chicken > 0;
-      const canCook = (needBeefSlot || needChickSlot) && this.save.lpgPercent > 1 && this.save.stock.buns > 0 && this.save.stock.wrappers > 0;
+      const canCookAny = ['beef', 'chicken', 'lamb'].some((v) => this.getDisplayItems(v).length < slotCap && (this.save.stock[v] || 0) > 0);
+      const canCook = canCookAny && this.save.lpgPercent > 1 && this.save.stock.buns > 0 && this.save.stock.wrappers > 0;
       if (canCook) {
         this.employeeCookTimer -= dt * speedMult;
         const pct = Math.max(0, Math.min(100, Math.round((1 - this.employeeCookTimer / this.employeeCookDuration) * 100)));
@@ -1823,18 +1900,24 @@ export class GameState {
     }
 
     const a = this.assembly;
-    const basePrice = this.estimateCurrentPortionPrice(a.hasBeef, a.hasChicken, a.seasonings, a.extras);
+    const servedVar = a.meatType || (a.hasChicken && !a.hasBeef ? 'chicken' : 'beef');
+    const basePrice = this.estimateCurrentPortionPrice(servedVar, false, a.seasonings, a.extras);
     const isPipingHot = a.serveTemp >= 68;
     const isWarm = a.serveTemp >= 46;
     const isWellChopped = a.chopQuality >= 68;
-    const servedVar = (a.meatType === 'chicken' || (a.hasChicken && !a.hasBeef)) ? 'chicken' : 'beef';
     const matchedVariant = !customer.wantedVariant || servedVar === customer.wantedVariant;
     const portionPrice = isWarm ? basePrice : Math.round(basePrice * 0.85);
 
     customer.qtyReceived++;
     customer.pendingTotal += portionPrice;
     customer.bagBounce = 1.0;
-    if (matchedVariant) customer.matchedCount = (customer.matchedCount || 0) + 1;
+    if (matchedVariant) {
+      customer.matchedCount = (customer.matchedCount || 0) + 1;
+      this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
+    }
+    if (servedVar === 'lamb') {
+      this.save.dailyStats.lambSold = (this.save.dailyStats.lambSold || 0) + 1;
+    }
     this.save.dailyStats.portionsSold++;
     this.save.totalPortionsSold++;
 
