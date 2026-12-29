@@ -1790,6 +1790,15 @@ requestAnimationFrame(loop);
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!reloaded) {
+        reloaded = true;
+        window.location.reload();
+      }
+    });
+    navigator.serviceWorker.register('./sw.js?v=12').then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
   });
 }

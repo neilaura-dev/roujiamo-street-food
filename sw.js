@@ -1,9 +1,5 @@
-const CACHE_NAME = 'roujiamo-sim-v11';
-const ASSETS = [
-  './',
-  './index.html',
-  './styles.css',
-  './manifest.webmanifest',
+const CACHE_NAME = 'roujiamo-sim-v12';
+const STATIC_IMAGES = [
   './icon.svg',
   './img/kendaraan/rxking.webp',
   './img/lingkungan/ruko_indo.png',
@@ -23,24 +19,12 @@ const ASSETS = [
   './img/sprites/basin_bawang_goreng.png',
   './img/sprites/basin_acar_timun.png',
   './img/sprites/basin_sambal_cabai.png',
-  './img/sprites/basin_kecap_kaldu.png',
-  './js/realtime.js',
-  './js/world_biomes.js',
-  './js/world_catalog.js',
-  './js/world_map.js',
-  './js/config.js',
-  './js/audio.js',
-  './js/sprites.js',
-  './js/particles.js',
-  './js/hands.js',
-  './js/state.js',
-  './js/renderer.js',
-  './js/game.js'
+  './img/sprites/basin_kecap_kaldu.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_IMAGES)).then(() => self.skipWaiting())
   );
 });
 
@@ -55,9 +39,38 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // Never cache live Open-Meteo weather API requests!
   if (url.hostname.includes('open-meteo.com')) return;
+
+  const isCodeOrPage = event.request.mode === 'navigate'
+    || url.pathname.endsWith('.html')
+    || url.pathname.endsWith('.css')
+    || url.pathname.endsWith('.js')
+    || url.pathname.endsWith('/');
+
+  // NETWORK-FIRST for HTML/CSS/JS so updates ALWAYS appear immediately on mobile without stale cache!
+  if (isCodeOrPage) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Cache-first for heavy static food/scenery images
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).catch(() => caches.match('./index.html')))
+    caches.match(event.request).then((cached) => cached || fetch(event.request).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+      }
+      return res;
+    }).catch(() => cached))
   );
 });
