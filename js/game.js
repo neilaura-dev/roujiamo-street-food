@@ -3033,7 +3033,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=45').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=46').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

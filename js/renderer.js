@@ -495,12 +495,13 @@ export class GameRenderer {
       for (let tx = 0; tx < w; tx += 36) {
         ctx.beginPath(); ctx.moveTo(tx, groundY); ctx.lineTo(tx - 12, streetH); ctx.stroke();
       }
-      // Subtle mall badge
+      // Subtle mall badge positioned cleanly to the right of the Light Switch (x=38, ZERO overlap!)
+      const badgeX = (L.lightSwitch ? L.lightSwitch.x + L.lightSwitch.w + 5 : 38);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.beginPath(); ctx.roundRect(14, eaveY + 6, 98, 15, 4); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(badgeX, eaveY + 6, 98, 15, 4); ctx.fill();
       ctx.fillStyle = '#7dd3fc';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, '❄️ FOODCOURT AC', 63, eaveY + 13.5, 90, 7.6, 5.8, 800);
+      this._drawFitText(ctx, '❄️ FOODCOURT AC', badgeX + 49, eaveY + 13.5, 90, 7.6, 5.8, 800);
     } else {
     // 1. Distant Iconic Mountain / Horizon Layer (Fuji, Alps, Table Mountain, Tropical Mountain)
     if (biome.mountain) {
@@ -564,15 +565,16 @@ export class GameRenderer {
       }
       ctx.restore();
     } else if (isRukoVenue) {
-      // Permanent Kios/Ruko sheltered glass-pillar frame & badge!
+      // Permanent Kios/Ruko sheltered glass-pillar frame & badge positioned cleanly right of Light Switch (ZERO overlap!)
+      const badgeX = (L.lightSwitch ? L.lightSwitch.x + L.lightSwitch.w + 5 : 38);
       ctx.save();
       ctx.fillStyle = activeLoc.id === 'ruko_milik' ? 'rgba(120, 53, 15, 0.85)' : 'rgba(15, 23, 42, 0.80)';
       ctx.strokeStyle = activeLoc.id === 'ruko_milik' ? '#fbbf24' : '#94a3b8';
       ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.roundRect(14, eaveY + 6, 102, 15, 4); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(badgeX, eaveY + 6, 102, 15, 4); ctx.fill(); ctx.stroke();
       ctx.fillStyle = activeLoc.id === 'ruko_milik' ? '#fef08a' : '#e2e8f0';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, activeLoc.id === 'ruko_milik' ? '👑 RUKO SHM' : '🏢 KIOS RUKO', 65, eaveY + 13.5, 94, 7.6, 5.8, 800);
+      this._drawFitText(ctx, activeLoc.id === 'ruko_milik' ? '👑 RUKO SHM' : '🏢 KIOS RUKO', badgeX + 51, eaveY + 13.5, 94, 7.6, 5.8, 800);
       ctx.restore();
     }
 
