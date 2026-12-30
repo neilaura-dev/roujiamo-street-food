@@ -527,7 +527,7 @@ class SoundEngine {
 
   // ASMR: Dual Cleavers alternating on hot aluminum/zinc griddle ("TAK-TAK-TAK!")
   playDualCleaverChop(handSide = 0, comboStep = 0) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     // Slight tonal difference between left cleaver and right cleaver!
     const sideTone = handSide === 0 ? 0.96 : 1.07;
@@ -593,7 +593,7 @@ class SoundEngine {
     clickOsc.stop(now + 0.035);
 
     // Gas ignition WHOOSH when turning flame up
-    if (newLevel > 0) {
+    if (newLevel > 0 && this.noiseBuffer) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
@@ -614,7 +614,7 @@ class SoundEngine {
 
   // ASMR: Sliding glass window on aluminum track ("SSSHHH-KLAK!")
   playGlassSlide(opening = true) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
 
     const src = this.ctx.createBufferSource();
@@ -650,7 +650,7 @@ class SoundEngine {
   }
 
   playBreadSlice() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     [0, 0.09].forEach((offset, idx) => {
       const src = this.ctx.createBufferSource();
@@ -672,7 +672,7 @@ class SoundEngine {
   }
 
   playSizzleBoost(intensity = 1) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const dur = 0.28 + intensity * 0.16;
     const src = this.ctx.createBufferSource();
@@ -696,7 +696,7 @@ class SoundEngine {
   }
 
   playLiquidPour() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -717,7 +717,7 @@ class SoundEngine {
   }
 
   playSpiceSprinkle() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     [0, 0.06].forEach((offset) => {
       const src = this.ctx.createBufferSource();
@@ -737,7 +737,7 @@ class SoundEngine {
   }
 
   playVeggieGrab() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -772,7 +772,7 @@ class SoundEngine {
   }
 
   playPaperWrap() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     [0, 0.08, 0.15].forEach((offset, i) => {
       const src = this.ctx.createBufferSource();
@@ -793,7 +793,7 @@ class SoundEngine {
   }
 
   playPlasticBag() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     [0, 0.06, 0.13, 0.21].forEach((offset, i) => {
       const src = this.ctx.createBufferSource();
@@ -938,7 +938,7 @@ class SoundEngine {
 
   // Quick meal / drink refreshment sound
   playEatMeal() {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     [0, 0.14, 0.28].forEach((offset) => {
       const src = this.ctx.createBufferSource();

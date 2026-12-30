@@ -123,6 +123,7 @@ export class ParticleSystem {
   }
 
   spawnPopup(x, y, text, color = '#ffe082', size = 15) {
+    if (this.popups.length >= 22) this.popups.shift();
     this.popups.push({
       x,
       y,
@@ -511,23 +512,20 @@ export class ParticleSystem {
     for (const d of this.eaveDrips) {
       const r = d.maxR * Math.min(1, d.swell);
       if (!d.falling) {
-        // Swelling water drop clinging under the sloped zinc roof lip, stretching down right before detachment!
+        // Swelling water drop clinging under the sloped zinc roof lip (gradient-free fast mobile GPU!)
         const stretch = 1 + Math.pow(d.swell, 2.2) * 0.95;
         const dy = d.y + r * stretch * 0.8;
 
-        const g = ctx.createRadialGradient(d.x - r * 0.2, dy + r * 0.2, 0.4, d.x, dy, r * stretch * 1.2);
-        g.addColorStop(0, 'rgba(255, 246, 228, 0.85)');
-        g.addColorStop(0.55, 'rgba(198, 228, 252, 0.62)');
-        g.addColorStop(1, 'rgba(65, 95, 128, 0.45)');
-
-        ctx.fillStyle = g;
+        ctx.fillStyle = 'rgba(198, 228, 252, 0.68)';
+        ctx.strokeStyle = 'rgba(65, 95, 128, 0.42)';
+        ctx.lineWidth = 0.7;
         ctx.beginPath();
         // Realistic meniscus neck attached to roof edge
         ctx.moveTo(d.x - r * 0.85, d.y);
         ctx.quadraticCurveTo(d.x - r * 0.55, dy, d.x, dy + r * stretch * 0.9);
         ctx.quadraticCurveTo(d.x + r * 0.55, dy, d.x + r * 0.85, d.y);
         ctx.closePath();
-        ctx.fill();
+        ctx.fill(); ctx.stroke();
 
         // Crisp specular light catch
         ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
@@ -535,14 +533,9 @@ export class ParticleSystem {
         ctx.arc(d.x - r * 0.22, dy + r * 0.15, Math.max(0.7, r * 0.32), 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // Realistic falling glossy water teardrop
+        // Realistic falling glossy water teardrop (gradient-free fast mobile GPU!)
         const tail = Math.min(14, 4.5 + d.vy * 0.016);
-        const g = ctx.createLinearGradient(d.x, d.y - tail, d.x, d.y + r);
-        g.addColorStop(0, 'rgba(215, 238, 255, 0.18)');
-        g.addColorStop(0.55, 'rgba(220, 240, 255, 0.72)');
-        g.addColorStop(1, 'rgba(255, 248, 235, 0.92)');
-
-        ctx.fillStyle = g;
+        ctx.fillStyle = 'rgba(220, 240, 255, 0.72)';
         ctx.beginPath();
         ctx.moveTo(d.x, d.y - tail);
         ctx.quadraticCurveTo(d.x + r * 1.08, d.y, d.x, d.y + r * 1.15);

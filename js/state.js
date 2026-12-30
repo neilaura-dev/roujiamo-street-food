@@ -71,6 +71,8 @@ export function createInitialSave() {
     lastDateKey: rt.dateKey,
     lastSettledAtMs: now,
     lastLapakPaidCycle: 0,
+    lastCommutePaidCycle: 0,
+    lastLapakPaidKey: '',
     // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown; new day always starts at 14:00!)
     gameMinutes: 14 * 60,
     gameDow: rt.dow, // 0=Minggu, 1=Senin, 2=Selasa, 3=Rabu, 4=Kamis, 5=Jumat, 6=Sabtu
@@ -717,6 +719,8 @@ export class GameState {
     merged.gameDow = Math.floor(clampNum(merged.gameDow, 0, 6, base.gameDow));
     merged.cycleDay = Math.max(1, Math.floor(clampNum(merged.cycleDay, 1, 1e7, 1)));
     merged.lastLapakPaidCycle = Math.floor(clampNum(merged.lastLapakPaidCycle, 0, 1e7, 0));
+    merged.lastCommutePaidCycle = Math.floor(clampNum(merged.lastCommutePaidCycle, 0, 1e7, merged.lastLapakPaidCycle));
+    merged.lastLapakPaidKey = typeof merged.lastLapakPaidKey === 'string' ? merged.lastLapakPaidKey.slice(0, 64) : '';
     merged.lastSettledAtMs = Math.floor(clampNum(merged.lastSettledAtMs, 0, 1e15, 0));
     if (typeof merged.onlineSellingEnabled !== 'boolean') merged.onlineSellingEnabled = false;
     if (!['auto', 'employee', 'ojol'].includes(merged.onlineDeliveryMode)) merged.onlineDeliveryMode = 'auto';
@@ -860,7 +864,16 @@ export class GameState {
       this._resyncStagedBoxesToFront();
       return { ok: true, mode: 'playing' };
     }
+    if (snap.mode === 'eod') {
+      this.shiftCrossedMidnight = !!snap.shiftCrossedMidnight;
+      this.enterHomePhase(true);
+      return { ok: true, mode: 'home' };
+    }
     this.mode = 'home';
+    if (typeof this.save.gameMinutes === 'number') {
+      this.save.gameMinutes = Math.floor((((this.save.gameMinutes % 1440) + 1440) % 1440) / 60) * 60;
+      this.refreshRealTime();
+    }
     this.stagedBoxes = [];
     this.deliverBundle = null;
     this.customers = [];
@@ -1885,10 +1898,14 @@ export class GameState {
 
   closeNow(callbacks = {}) {
     if (this.mode !== 'playing' && this.mode !== 'paused') return;
-    // Settle any in-progress employee courier delivery cleanly before closing so payout is never lost!
+    // Settle any in-progress handover bundle & courier delivery cleanly before closing so ZERO payment is ever lost!
+    if (this.deliverBundle) {
+      this._finishBundleHandover(callbacks);
+    }
     if (this.employeeDelivery) {
       this._finishEmployeeDelivery(callbacks);
     }
+    this.closingQueueMode = false;
     this.shiftCloseClock = this.rt.clockText;
     // Charge ONLY this session's unpaid cart electricity once (never double-charge across shifts!)
     const elecBill = Math.round(this.sessionElectricCost || 0);

@@ -1949,8 +1949,9 @@ export class GameRenderer {
     } else if (items.length === 1) {
       const it = items[0];
       const curEggs = (cup.chickenEggs || 0) + (cup.duckEggs || 0);
-      chips.push({ label: `🥚${it.eggCount}T ${it.tierName || 'Reguler'}`, done: curEggs >= (it.eggCount || 2) || wokBusy });
-      chips.push({ label: '🥩 Sapi Original', done: cup.meatType === 'beef' || wokBusy });
+      const cookedOnBoard = cb.stage === 'cooked';
+      chips.push({ label: `🥚${it.eggCount}T ${it.tierName || 'Reguler'}`, done: curEggs >= (it.eggCount || 2) || wokBusy || cookedOnBoard });
+      chips.push({ label: '🥩 Sapi Original', done: cup.meatType === 'beef' || wokBusy || cookedOnBoard });
     } else {
       items.forEach((it, idx) => {
         chips.push({

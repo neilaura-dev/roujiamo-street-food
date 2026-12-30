@@ -220,8 +220,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     requestScreenWakeLock();
     sound.pauseBgm(false);
-    if (state.mode === 'playing' || state.mode === 'home') {
+    if (state.mode === 'playing' || state.mode === 'paused' || state.mode === 'home') {
       const rep = state.processOfflineEmployeeShift();
+      if (state.mode === 'home') renderPrepModal();
+      else updateHud(true);
       if (rep) showOfflineReportModal(rep);
     }
   } else {
@@ -3022,7 +3024,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=43').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=44').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
