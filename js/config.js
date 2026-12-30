@@ -151,17 +151,17 @@ export const WAITING_CHAIRS = [
   { id: 'kursi_kafe', name: 'Set Kursi Kafe + Payung Tenda (4 Kursi)', icon: '⛱️', price: 2400000, seats: 4, crowdBonus: 0.24, ratingBonus: 0.20, desc: 'Area duduk bermeja & payung tenda premium untuk seluruh antrean (+24% minat & +rating tinggi!)' }
 ];
 
-// Bahan Belanja Pasar Martabak Telor Sapi
+// Bahan Belanja Pasar Martabak Telor Sapi (HPP Realistis Kaki Lima: ~Rp 11.400/porsi Reguler 2T -> Margin Sehat ~55-62%!)
 // - warungAvailable: true -> HANYA Telur Ayam & Gas LPG yang bisa beli darurat di warung saat jualan!
 // - warungAvailable: false -> Hanya bisa dibeli di Pasar saat di Rumah / lapak tutup!
 export const STOCK_ITEMS = [
-  { id: 'buns', name: 'Adonan Bola Kulit (Terigu+Minyak)', icon: '⚪', packQty: 16, packCost: 30000, baseMax: 65, perishable: true, warungAvailable: false, desc: 'Bola adonan kulit martabak rendaman minyak (Belanja Pasar saat di Rumah)' },
-  { id: 'eggs', name: 'Telur Ayam Segar (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 48000, baseMax: 160, perishable: true, warungAvailable: true, desc: 'Telur ayam segar — bisa beli di Pasar atau darurat di Warung sebelah saat jualan!' },
-  { id: 'beef', name: 'Daging Sapi Cincang Gurih', icon: '🥩', packQty: 18, packCost: 105000, baseMax: 75, perishable: true, warungAvailable: false, desc: 'Isian utama 100% daging sapi cincang (Belanja Pasar saat di Rumah)' },
-  { id: 'veggies', name: 'Daun Bawang, Bwg Goreng, Rawit & Acar', icon: '🥬', packQty: 32, packCost: 24000, baseMax: 115, perishable: true, warungAvailable: false, desc: 'Daun bawang, bawang goreng renyah, cabai rawit & acar timun (Belanja Pasar)' },
-  { id: 'spices', name: 'Kecap Manis, Sambal & Minyak Goreng', icon: '🍯', packQty: 32, packCost: 24000, baseMax: 120, perishable: false, warungAvailable: false, desc: 'Kecap manis, saus sambal, garam merica & minyak goreng (Belanja Pasar)' },
-  { id: 'wrappers', name: 'Dus Batik Martabak & Kertas Minyak', icon: '📦', packQty: 25, packCost: 22000, baseMax: 115, perishable: false, warungAvailable: false, desc: 'Kotak dus martabak, kertas minyak & plastik pelengkap (Belanja Pasar)' },
-  { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 25000, baseMax: 6, perishable: false, warungAvailable: true, desc: 'Tabung LPG cadangan — bisa beli di Pasar atau darurat di Warung saat jualan!' }
+  { id: 'buns', name: 'Adonan Bola Kulit (Terigu+Minyak)', icon: '⚪', packQty: 20, packCost: 20000, baseMax: 80, perishable: true, warungAvailable: false, desc: '20 bola adonan kulit (Rp 1.000/kulit • Belanja Pasar saat di Rumah)' },
+  { id: 'eggs', name: 'Telur Ayam Segar (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 45000, baseMax: 180, perishable: true, warungAvailable: true, desc: '30 butir telur ayam (Rp 1.500/butir • Pasar atau darurat Warung)' },
+  { id: 'beef', name: 'Daging Sapi Cincang Gurih', icon: '🥩', packQty: 20, packCost: 80000, baseMax: 85, perishable: true, warungAvailable: false, desc: '20 porsi daging sapi cincang (Rp 4.000/porsi • Belanja Pasar)' },
+  { id: 'veggies', name: 'Daun Bawang, Bwg Goreng, Rawit & Acar', icon: '🥬', packQty: 50, packCost: 20000, baseMax: 160, perishable: true, warungAvailable: false, desc: '50 takaran daun bawang, bawang goreng, rawit & acar (Rp 400/takaran)' },
+  { id: 'spices', name: 'Kecap Manis, Sambal & Minyak Goreng', icon: '🍯', packQty: 45, packCost: 18000, baseMax: 150, perishable: false, warungAvailable: false, desc: '45 takaran kecap manis, saus sambal & minyak goreng (Rp 400/takaran)' },
+  { id: 'wrappers', name: 'Dus Batik Martabak & Kertas Minyak', icon: '📦', packQty: 30, packCost: 18000, baseMax: 130, perishable: false, warungAvailable: false, desc: '30 kotak dus martabak & kertas minyak (Rp 600/dus)' },
+  { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 22000, baseMax: 6, perishable: false, warungAvailable: true, desc: '1 tabung LPG 3kg (cukup ~35–45 porsi • Pasar atau darurat Warung)' }
 ];
 
 // Target / Misi Harian (Sistem Masak Dadakan sesuai Pesanan Pelanggan!)
@@ -253,8 +253,8 @@ export const PACKAGING_TIERS = [
 ];
 
 export const HOMES = [
-  { id: 'kos_petak', name: 'Kos Petakan', price: 0, dailyRent: 35000, startHunger: 82, stockBonus: 0, desc: 'Sewa harian hemat' },
-  { id: 'kontrakan', name: 'Kontrakan 2 Petak', price: 1800000, dailyRent: 50000, startHunger: 92, stockBonus: 0.15, desc: 'DP + isi perabot • Lebih lega (+15% stok)' },
+  { id: 'kos_petak', name: 'Kos Petakan', price: 0, dailyRent: 20000, startHunger: 84, stockBonus: 0, desc: 'Sewa harian hemat' },
+  { id: 'kontrakan', name: 'Kontrakan 2 Petak', price: 1800000, dailyRent: 35000, startHunger: 92, stockBonus: 0.15, desc: 'DP + isi perabot • Lebih lega (+15% stok)' },
   { id: 'rumah_subsidi', name: 'Beli Rumah Sendiri', price: 165000000, dailyRent: 0, startHunger: 100, stockBonus: 0.40, desc: 'Milik sendiri! BEBAS sewa harian selamanya (+40% stok)' },
   { id: 'rumah_2lantai', name: 'Beli Rumah 2 Lantai', price: 480000000, dailyRent: 0, startHunger: 100, stockBonus: 0.75, desc: 'Rumah impian juragan Martabak dunia! Bebas sewa' }
 ];
@@ -273,7 +273,7 @@ export const HOUSEHOLD_ITEMS = [
 ];
 
 export const VEHICLES = [
-  { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 18000, stockBonus: 0, branchRestockDisc: 0, spriteKey: null, desc: 'Ongkos angkot belanja pasar' },
+  { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 10000, stockBonus: 0, branchRestockDisc: 0, spriteKey: null, desc: 'Ongkos angkot belanja pasar (Rp 10rb)' },
   { id: 'rxking', name: 'Yamaha RX-King 135', price: 18500000, marketDiscount: 0.16, marketTransportFee: 0, stockBonus: 0.10, branchRestockDisc: 0.15, spriteKey: 'rxking', desc: 'Diskon Pasar Induk 16%, gratis angkot, buka Alun-Alun & parkir di samping gerobak!' },
   { id: 'pickup', name: 'Mobil Pick-Up Operasional', price: 145000000, marketDiscount: 0.24, marketTransportFee: 0, stockBonus: 0.35, branchRestockDisc: 0.50, spriteKey: null, desc: 'Diskon pasar 24%, +35% angkut stok, kirim stok cabang 50% lebih murah & anti hujan!' }
 ];
@@ -374,7 +374,7 @@ export const OJOL_PLATFORMS = [
 
 export const FLAME_LEVELS = [
   { level: 0, label: 'MATI', short: 'Mati', targetTemp: 32, heatRate: 0, gasPerSec: 0, color: '#6b7280' },
-  { level: 1, label: 'KECIL', short: 'Kecil', targetTemp: 118, heatRate: 12, gasPerSec: 0.22, color: '#38bdf8' },
-  { level: 2, label: 'SEDANG', short: 'Sedang', targetTemp: 158, heatRate: 24, gasPerSec: 0.48, color: '#fb923c' },
-  { level: 3, label: 'BESAR', short: 'Besar', targetTemp: 196, heatRate: 38, gasPerSec: 0.84, color: '#ef4444' }
+  { level: 1, label: 'KECIL', short: 'Kecil', targetTemp: 118, heatRate: 12, gasPerSec: 0.04, color: '#38bdf8' },
+  { level: 2, label: 'SEDANG', short: 'Sedang', targetTemp: 158, heatRate: 24, gasPerSec: 0.09, color: '#fb923c' },
+  { level: 3, label: 'BESAR', short: 'Besar', targetTemp: 196, heatRate: 38, gasPerSec: 0.15, color: '#ef4444' }
 ];

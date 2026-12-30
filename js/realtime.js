@@ -109,18 +109,18 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
       fireworksActive = hourFloat >= 18.5 || hourFloat < 2.0;
       crowdMult *= isCountdownPeak ? 2.45 : 1.65;
       displayBonusMult *= 1.9;
-      marketPriceMult *= 1.18;
+      marketPriceMult *= 1.06;
       list.push({
         id: 'nye_peak',
         icon: '🎆',
         title: `Malam Tahun Baru ${nextYear}!`,
-        desc: 'Kembang api & puncak keramaian! Roujiamo & Rak Display laris 2.5x!'
+        desc: 'Kembang api & puncak keramaian! Martabak Telor laris 2.5x!'
       });
     } else if (month === 1 && day === 1) {
       fireworksActive = hourFloat < 2.5 || (hourFloat >= 19.0 && hourFloat <= 23.0);
       crowdMult *= 1.80;
       displayBonusMult *= 1.45;
-      marketPriceMult *= 1.12;
+      marketPriceMult *= 1.05;
       list.push({
         id: 'new_year_day',
         icon: '🎉',
@@ -131,7 +131,7 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
       fireworksActive = hourFloat >= 19.0 && hourFloat <= 23.0;
       crowdMult *= 1.42;
       displayBonusMult *= 1.30;
-      marketPriceMult *= 1.08;
+      marketPriceMult *= 1.04;
       list.push({
         id: 'year_end_eve',
         icon: '🎇',
@@ -276,9 +276,9 @@ export function getDailyMarketMultiplier(dateKey, itemId, eventPriceMult = 1.0) 
     h = Math.imul(h, 16777619);
   }
   const u = ((h >>> 0) % 1000) / 1000; // 0..1
-  // Range 0.86 to 1.24 + seasonal event multiplier
-  const raw = (0.86 + u * 0.38) * eventPriceMult;
-  return Number(Math.max(0.80, Math.min(1.55, raw)).toFixed(2));
+  // Realistic market fluctuation: 0.90x to 1.12x (capped at 1.20x even during peak holiday events!)
+  const raw = (0.90 + u * 0.22) * eventPriceMult;
+  return Number(Math.max(0.85, Math.min(1.20, raw)).toFixed(2));
 }
 
 // Dynamic weather generator driven by city latitude/climate, real season, and in-game hour (transitions naturally!)

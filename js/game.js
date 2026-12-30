@@ -2532,31 +2532,33 @@ btnSound.addEventListener('click', () => {
 });
 
 function showEndOfDayModal() {
-  const s = state.save.dailyStats;
-  const totalSales = s.cashSales + s.danaSales;
-  const shopAndSalary = s.shopExpenses + s.salaryPaid;
-  const livingAndElec = s.livingCost + s.homeRentCost + s.foodExpenses + Math.round(s.cartElectricCost) + s.transportLapakCost;
-  const profit = totalSales - (shopAndSalary + livingAndElec);
+  const s = state.shiftStats || state.save.dailyStats;
+  const totalSales = (s.cashSales || 0) + (s.danaSales || 0);
+  const hppUsed = Math.round(s.estimatedHpp || 0);
+  const operExp = Math.round((s.foodExpenses || 0) + (s.cartElectricCost || 0) + (s.transportLapakCost || 0) + (s.salaryPaid || 0));
+  const profit = totalSales - (hppUsed + operExp);
   const avgStar = s.ratingCount > 0 ? (s.ratingSum / s.ratingCount).toFixed(1) : state.save.rating.toFixed(1);
 
   const openStr = state.shiftOpenClock || state.getClockText();
   const closeStr = state.shiftCloseClock || state.getClockText();
   document.getElementById('eod-subtitle').textContent = `JAM USAHA (${state.rt.dayName}): ${openStr} – ${closeStr} ${state.rt.tzLabel}`;
-  document.getElementById('eod-date-title').textContent = `Rekap Lapak • ${state.save.geo.district || state.save.geo.city || 'Jakarta'}`;
-  document.getElementById('eod-served').textContent = `${s.served} orang`;
-  document.getElementById('eod-ojol').textContent = s.ojolServed;
-  document.getElementById('eod-portions').textContent = `${s.portionsSold}p`;
+  document.getElementById('eod-date-title').textContent = `Rekap Sesi • ${state.save.geo.district || state.save.geo.city || 'Jakarta'}`;
+  document.getElementById('eod-served').textContent = `${s.served || 0} orang`;
+  document.getElementById('eod-ojol').textContent = s.ojolServed || 0;
+  document.getElementById('eod-portions').textContent = `${s.portionsSold || 0}p`;
   document.getElementById('eod-display').textContent = `${s.matchedServed || 0}p`;
   document.getElementById('eod-rating').textContent = `★ ${avgStar}`;
-  document.getElementById('eod-cash-sales').textContent = fmt(s.cashSales);
-  document.getElementById('eod-dana-sales').textContent = fmt(s.danaSales);
-  document.getElementById('eod-ojol-comm').textContent = fmt(s.ojolCommission);
-  document.getElementById('eod-shop-exp').textContent = fmt(shopAndSalary);
-  document.getElementById('eod-elec-exp').textContent = fmt(livingAndElec);
+  document.getElementById('eod-cash-sales').textContent = fmt(s.cashSales || 0);
+  document.getElementById('eod-dana-sales').textContent = fmt(s.danaSales || 0);
+  document.getElementById('eod-ojol-comm').textContent = fmt(s.ojolCommission || 0);
+  document.getElementById('eod-shop-exp').textContent = fmt(hppUsed);
+  document.getElementById('eod-elec-exp').textContent = fmt(operExp);
 
   const profitEl = document.getElementById('eod-profit');
   profitEl.textContent = `${profit >= 0 ? '+' : ''}${fmt(profit)}`;
   profitEl.className = profit >= 0 ? 'green-text' : 'red-text';
+  const sbEl = document.getElementById('eod-stock-buy');
+  if (sbEl) sbEl.textContent = fmt(s.shopExpenses || 0);
   document.getElementById('eod-cash-bal').textContent = fmt(state.save.cash);
   document.getElementById('eod-dana-bal').textContent = fmt(state.save.dana);
   eodModal.classList.remove('hidden');
@@ -2828,7 +2830,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=33').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=34').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

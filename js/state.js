@@ -243,7 +243,7 @@ export class GameState {
     this.employeeCleanTimer = 7.0;
     this.employeeBubble = null; // { text, timer }
     this.employeeStove = { frying: false, itemShort: '', progress: 0, timer: 0 };
-    this.worldEventTimer = 75 + Math.random() * 55;
+    this.worldEventTimer = 240 + Math.random() * 180;
     this.blackoutTimer = 0; // PLN blackout event (Genset protects!)
     this.vloggerBoostTimer = 0; // Viral Food Vlogger boost!
     this.activePromo = null; // { id, name, icon, timer, crowdMult, ojolMult }
@@ -427,6 +427,37 @@ export class GameState {
     const extra = obj ? (typeof obj.extraCost === 'number' ? obj.extraCost : this.getMartabakExtraCost(obj)) : 0;
     const minFloor = this.getScaledCost(12000, 'local');
     return Math.max(minFloor, base + extra);
+  }
+
+  _emptyShiftStats() {
+    return {
+      served: 0,
+      ojolServed: 0,
+      portionsSold: 0,
+      matchedServed: 0,
+      cashSales: 0,
+      danaSales: 0,
+      ojolCommission: 0,
+      estimatedHpp: 0,
+      shopExpenses: 0,
+      foodExpenses: 0,
+      cartElectricCost: 0,
+      transportLapakCost: 0,
+      salaryPaid: 0,
+      ratingSum: 0,
+      ratingCount: 0
+    };
+  }
+
+  estimateBoxHpp(box) {
+    const ci = this.getCostIndex();
+    const eggs = Math.max(1, (box?.chickenEggs || 2) + (box?.duckEggs || 0));
+    const beefUnits = Math.max(1, Math.floor(eggs / 2));
+    const vegUnits = (box?.hasScallion ? beefUnits : 0) + (box?.hasFriedOnion ? beefUnits : 0) + (box?.hasChili ? beefUnits : 0) + (box?.hasAcar ? 1 : 0);
+    const spiceUnits = (box?.hasKecap ? 1 : 0) + (box?.hasSambal ? 1 : 0);
+    // Realistic base HPP per sold box: Rp 1.000 kulit + Rp 1.500/telur + Rp 4.000/sapi + Rp 400/sayur + Rp 400/bumbu + Rp 600 dus + ~Rp 600 LPG!
+    const baseIdr = 1000 + eggs * 1500 + beefUnits * 4000 + vegUnits * 400 + spiceUnits * 400 + 600 + 600;
+    return Math.round(baseIdr * ci);
   }
 
   _emptyDailyStats() {
@@ -710,7 +741,9 @@ export class GameState {
       stagedBoxes: clone(this.stagedBoxes || []),
       customers: clone((this.customers || []).filter((c) => !c.leaving)),
       customerIdSeq: this.customerIdSeq,
-      spawnTimer: this.spawnTimer
+      spawnTimer: this.spawnTimer,
+      shiftStats: clone(this.shiftStats || this._emptyShiftStats()),
+      sessionElectricCost: Number(this.sessionElectricCost || 0)
     };
   }
 
@@ -728,6 +761,8 @@ export class GameState {
     if (snap.mode === 'playing') {
       this.mode = 'playing';
       this.shiftOpenClock = snap.shiftOpenClock || this.rt.clockText;
+      this.shiftStats = { ...this._emptyShiftStats(), ...(snap.shiftStats || {}) };
+      this.sessionElectricCost = Number(snap.sessionElectricCost || 0);
       this.storeOpen = snap.storeOpen !== false;
       this.closingQueueMode = !!snap.closingQueueMode;
       this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145, ...(snap.griddle || {}) };
@@ -926,8 +961,8 @@ export class GameState {
   getSafeColdCapacity(item) {
     if (!item.perishable) return 9999;
     const freezerLvl = this.save.upgrades.kulkas_freezer || 1;
-    // Lv 1 keeps ~35% safe; Lv 10 keeps 100% safe from overnight spoilage!
-    const ratio = Math.min(1.0, 0.32 + (freezerLvl - 1) * 0.08);
+    // Lv 1 safely stores 70% of max capacity (normal 1-2 Pasar packs NEVER spoil overnight!); Lv 4+ = 100% safe!
+    const ratio = Math.min(1.0, 0.70 + (freezerLvl - 1) * 0.10);
     return Math.round(this.getStockMax(item) * ratio);
   }
 
@@ -1114,7 +1149,7 @@ export class GameState {
       const home = this.getHomeObj();
       const loc = this.getActiveLocationObj();
       const dailyRent = this.getScaledCost(home.dailyRent, 'local');
-      const dailyLiving = this.getScaledCost(24000, 'local');
+      const dailyLiving = this.getScaledCost(12000, 'local');
       const dailyRetribusi = this.getScaledCost(loc.retribusi || 5000, 'local');
       const totalDayBills = (dailyRent + dailyLiving + dailyRetribusi) * Math.min(2, daysPassed);
       if (totalDayBills > 0 && this.save.cash > 0) {
@@ -1174,7 +1209,7 @@ export class GameState {
       const safeCap = this.getSafeColdCapacity(item);
       if (qty > safeCap) {
         const excess = qty - safeCap;
-        const lost = Math.max(1, Math.round(excess * 0.25));
+        const lost = Math.max(1, Math.round(excess * 0.12));
         this.save.stock[item.id] = Math.max(safeCap, qty - lost);
         spoiledItems.push(`${item.name} -${lost}`);
       }
@@ -1185,7 +1220,7 @@ export class GameState {
 
     const home = this.getHomeObj();
     const loc = this.getActiveLocationObj();
-    const cycleBills = this.getScaledCost(home.dailyRent + 18000 + (loc.retribusi || 5000), 'local');
+    const cycleBills = this.getScaledCost(home.dailyRent + 12000 + (loc.retribusi || 5000), 'local');
     if (cycleBills > 0 && this.save.cash > 0) {
       const paid = Math.min(this.save.cash, cycleBills);
       this.spendMoney(paid, false, 'Sewa, Retribusi & Hidup Siklus');
@@ -1414,6 +1449,8 @@ export class GameState {
     this.refreshRealTime();
     this.mode = 'playing';
     this.closingQueueMode = false;
+    this.shiftStats = this._emptyShiftStats();
+    this.sessionElectricCost = 0;
     this.customers = [];
     this.spawnTimer = 3.8;
     this.assembly = this._emptyAssembly();
@@ -1430,6 +1467,7 @@ export class GameState {
         const fare = this.getScaledCost(veh.marketTransportFee, 'local');
         if (this.spendMoney(fare, false, 'Ongkos Transport Pasar')) {
           this.save.dailyStats.transportLapakCost += fare;
+          this.shiftStats.transportLapakCost += fare;
         }
       } else {
         const oilPenalty = this.save.oilPct < 25 ? 1.35 : 1.0;
@@ -1451,6 +1489,7 @@ export class GameState {
       if (!hasContract && dailyFeeScaled > 0) {
         if (this.spendMoney(dailyFeeScaled, false, `Sewa ${finalLoc.name}`)) {
           this.save.dailyStats.transportLapakCost += dailyFeeScaled;
+          this.shiftStats.transportLapakCost += dailyFeeScaled;
         }
       }
     }
@@ -1511,13 +1550,15 @@ export class GameState {
   closeNow(callbacks = {}) {
     if (this.mode !== 'playing' && this.mode !== 'paused') return;
     this.shiftCloseClock = this.rt.clockText;
-    const elecBill = Math.round(this.save.dailyStats.cartElectricCost);
+    // Charge ONLY this session's unpaid cart electricity once (never double-charge across shifts!)
+    const elecBill = Math.round(this.sessionElectricCost || 0);
     if (elecBill > 0) {
       const paid = Math.min(this.save.cash, elecBill);
       if (paid > 0) this.spendMoney(paid, false, 'Listrik Gerobak Sesi Ini');
     }
+    this.sessionElectricCost = 0;
     this.mode = 'eod';
-    this.persist();
+    this.persist(true);
     callbacks.onDayEnd?.();
   }
 
@@ -1677,14 +1718,14 @@ export class GameState {
     return { ok: true, kind: 'chicken', totalEggs, chickenEggs: cup.chickenEggs, duckEggs: 0, tier };
   }
 
-  // Portion scale = max(active dough batchPortions, ceil(eggs / 2)) so 2P/3P batches ALWAYS consume >= 2x/3x beef & veggies!
+  // Portion scale = max(active dough batchPortions, floor(eggs / 2)) so 2P/3P batches ALWAYS consume >= 2x/3x beef & veggies while 3T Spesial stays high-margin!
   getCupPortionScale(cup = null, batchPortions = null) {
     const c = cup || this.mixingCup;
     const total = Math.max(1, (c?.chickenEggs || 0) + (c?.duckEggs || 0));
     const bp = batchPortions ?? (this.wokSlots?.[0]?.stage === 'skin'
       ? (this.wokSlots[0].batchPortions || 1)
       : (this.doughWork?.stage !== 'empty' ? (this.doughWork.batchPortions || 1) : (this.selectedBatchSize || 1)));
-    return Math.max(1, bp, Math.ceil(total / 2));
+    return Math.max(1, bp, Math.floor(total / 2));
   }
 
   addIngredientToCupOrBox(item) {
@@ -2522,6 +2563,7 @@ export class GameState {
         return { ok: false, reason: `Tunai kurang (butuh ${this.fmt(cost)})!` };
       }
       this.save.dailyStats.foodExpenses += cost;
+      if (this.shiftStats) this.shiftStats.foodExpenses += cost;
     }
     this.save.hunger = Math.min(100, this.save.hunger + meal.hungerGain);
     this.save.health = Math.min(100, this.save.health + (meal.healthGain || 5));
@@ -2536,6 +2578,7 @@ export class GameState {
     const cost = this.getScaledCost(med.cost, 'local');
     if (!this.spendMoney(cost, false, med.name)) return { ok: false, reason: `Tunai kurang (${this.fmt(cost)})!` };
     this.save.dailyStats.foodExpenses += cost;
+    if (this.shiftStats) this.shiftStats.foodExpenses += cost;
     this.save.health = Math.min(100, this.save.health + med.healthGain);
     if (med.curesSick) this.save.isSick = false;
     this.persist();
@@ -2613,6 +2656,7 @@ export class GameState {
     if (!this.spendMoney(payAmt, true, `Gaji ${emp.name}`)) return false;
     emp.unpaidSalary = Math.max(0, emp.unpaidSalary - payAmt);
     this.save.dailyStats.salaryPaid += payAmt;
+    if (this.shiftStats) this.shiftStats.salaryPaid += payAmt;
     emp.mood = Math.min(100, emp.mood + 12);
     this.persist();
     return true;
@@ -2726,11 +2770,14 @@ export class GameState {
       this.persist();
     }
 
-    // Cart electricity (Lampu LED Lv1-10 & Genset reduce cost!)
+    // Realistic Cart LED + Exhaust electricity (~Rp 800-Rp 1.200 per 6-hour night shift, NOT Rp 20.000!)
     if (this.cartLightOn) {
       const ledSave = Math.max(0.35, 1 - (this.save.upgrades.lampu_kipas - 1) * 0.065);
       const genSave = this.save.ownedHousehold.includes('genset') ? 0.75 : 1.0;
-      this.save.dailyStats.cartElectricCost += 56 * ledSave * genSave * dt;
+      const elecDelta = 2.2 * ledSave * genSave * dt;
+      this.save.dailyStats.cartElectricCost += elecDelta;
+      this.sessionElectricCost = (this.sessionElectricCost || 0) + elecDelta;
+      if (this.shiftStats) this.shiftStats.cartElectricCost += elecDelta;
     }
 
     // Hunger & Health / Masuk Angin
@@ -2945,7 +2992,7 @@ export class GameState {
     // Dynamic World Events: PLN Blackout, Satpol PP (only on illegal sidewalk 'gang'), Food Vlogger!
     this.worldEventTimer -= dt;
     if (this.worldEventTimer <= 0) {
-      this.worldEventTimer = 110 + Math.random() * 85;
+      this.worldEventTimer = 260 + Math.random() * 200;
       const roll = Math.random();
       if (roll < 0.34 && this.rt.sun.isDark) {
         this.blackoutTimer = 28;
@@ -2954,7 +3001,7 @@ export class GameState {
         } else {
           callbacks.onToast?.('⚡ Mati lampu PLN 28 detik! Beli Genset di Aset biar tetap terang', 3600);
         }
-      } else if (roll < 0.66 && loc.isTrotoarLiar) {
+      } else if (roll < 0.56 && loc.isTrotoarLiar) {
         const cashRiskLimit = this.getScaledCost(2000000, 'local');
         if (this.save.cash > cashRiskLimit && Math.random() < 0.55) {
           if (this.save.ownedHousehold.includes('cctv')) {
@@ -2962,14 +3009,20 @@ export class GameState {
           } else {
             const stolen = Math.min(this.save.cash, this.getScaledCost(75000 + Math.round(Math.random() * 110000), 'local'));
             this.spendMoney(stolen, false, 'Kehilangan Tunai (Laci Terlalu Penuh)');
+            this.save.dailyStats.transportLapakCost += stolen;
+            if (this.shiftStats) this.shiftStats.transportLapakCost += stolen;
             callbacks.onToast?.(`⚠️ Bawa terlalu banyak Tunai di pinggir jalan! Hilang ${this.fmt(stolen)} — setor ke Bank/Dompet atau pasang CCTV!`, 4000);
           }
         } else if (this.save.finance?.nib) {
           callbacks.onToast?.('📋 Petugas cek izin lapak — kamu punya NIB OSS resmi, aman lanjut jualan!', 3400);
         } else {
-          const fine = Math.min(this.save.cash, this.getScaledCost(35000, 'local'));
-          if (fine > 0) this.spendMoney(fine, false, 'Penertiban Petugas (Tanpa NIB/Trotoar)');
-          callbacks.onToast?.('🚨 Penertiban trotoar! Daftar NIB OSS di Bank atau sewa lapak resmi biar aman!', 3800);
+          const fine = Math.min(this.save.cash, this.getScaledCost(15000, 'local'));
+          if (fine > 0) {
+            this.spendMoney(fine, false, 'Penertiban Petugas (Tanpa NIB/Trotoar)');
+            this.save.dailyStats.transportLapakCost += fine;
+            if (this.shiftStats) this.shiftStats.transportLapakCost += fine;
+          }
+          callbacks.onToast?.('🚨 Teguran trotoar (-Rp 15rb)! Daftar NIB OSS di Bank atau sewa lapak resmi biar bebas penertiban!', 3800);
         }
       } else {
         this.vloggerBoostTimer = 75;
@@ -3147,6 +3200,7 @@ export class GameState {
       if (match.exactMatch) {
         customer.matchedCount = (customer.matchedCount || 0) + 1;
         this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
+        if (this.shiftStats) this.shiftStats.matchedServed++;
       } else {
         allExact = false;
         if (match.note) notes.push(match.note);
@@ -3157,6 +3211,10 @@ export class GameState {
       if (tier.isViral) callbacks.onToast?.(`📸 VIRAL! Martabak Sapi ${tier.total} Telur (${tier.tier}) direkam pembeli!`);
       this.save.dailyStats.portionsSold++;
       this.save.totalPortionsSold++;
+      if (this.shiftStats) {
+        this.shiftStats.portionsSold++;
+        this.shiftStats.estimatedHpp += this.estimateBoxHpp(box);
+      }
     }
 
     customer.bagBounce = 1.0;
@@ -3204,6 +3262,11 @@ export class GameState {
     }
     this.save.dailyStats.portionsSold++;
     this.save.totalPortionsSold++;
+    if (this.shiftStats) {
+      this.shiftStats.portionsSold++;
+      this.shiftStats.estimatedHpp += this.estimateBoxHpp(cb);
+      if (match.exactMatch) this.shiftStats.matchedServed++;
+    }
 
     this.cutBoard = this._emptyCutBoard();
     this._checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, false, match.exactMatch, tier, match.penalty);
@@ -3239,6 +3302,7 @@ export class GameState {
 
       this.save.dailyStats.ratingSum += stars;
       this.save.dailyStats.ratingCount++;
+      if (this.shiftStats) { this.shiftStats.ratingSum += stars; this.shiftStats.ratingCount++; }
       this.save.rating = Number(Math.max(2.0, Math.min(5.0, this.save.rating * 0.90 + stars * 0.10)).toFixed(2));
 
       // Grow Loyal Regular Customer relationship (❤️ Langganan Tetap after 2+ satisfied visits!)
@@ -3259,6 +3323,7 @@ export class GameState {
         this.save.dana += paidTotal;
         this.save.dailyStats.danaSales += paidTotal;
         this.save.dailyStats.ojolCommission += commissionCut;
+        if (this.shiftStats) { this.shiftStats.danaSales += paidTotal; this.shiftStats.ojolCommission += commissionCut; }
         this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.04).toFixed(2)));
         this.qrisFlashTimer = 1.0;
         const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
@@ -3268,6 +3333,7 @@ export class GameState {
         paidTotal = grossTotal;
         this.save.dana += paidTotal;
         this.save.dailyStats.danaSales += paidTotal;
+        if (this.shiftStats) this.shiftStats.danaSales += paidTotal;
         this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.01).toFixed(2)));
         this.qrisFlashTimer = 1.0;
         this.addTransaction(econ.ewalletName, paidTotal, `${econ.ewalletName} ${customer.style.name}`);
@@ -3275,6 +3341,7 @@ export class GameState {
         paidTotal = grossTotal;
         this.save.cash += paidTotal;
         this.save.dailyStats.cashSales += paidTotal;
+        if (this.shiftStats) this.shiftStats.cashSales += paidTotal;
         this.addTransaction('Tunai', paidTotal, `${customer.style.name}`);
         if (changeLowWarn) {
           callbacks.onToast?.(`💵 Uang kembalian di laci kurang! Tarik Tunai dari ${econ.ewalletName}/Bank`, 3000);
@@ -3287,6 +3354,10 @@ export class GameState {
       this.save.totalServed++;
       this.save.dailyStats.served++;
       if (customer.isOjol) this.save.dailyStats.ojolServed++;
+      if (this.shiftStats) {
+        this.shiftStats.served++;
+        if (customer.isOjol) this.shiftStats.ojolServed++;
+      }
 
       // Authentic Google Maps / GoFood / GrabFood Customer Reviews!
       if (Math.random() < 0.42) {
@@ -3325,6 +3396,7 @@ export class GameState {
     if (current >= maxCap || !this.spendMoney(cost, false, perm.isWarung ? `Beli Warung: ${item.name}` : `Belanja Pasar: ${item.name}`)) return false;
 
     this.save.dailyStats.shopExpenses += cost;
+    if (this.shiftStats) this.shiftStats.shopExpenses += cost;
     this.save.stock[stockId] = Math.min(maxCap, current + item.packQty);
     this.persist();
     return true;
@@ -3471,6 +3543,7 @@ export class GameState {
         return { ok: false, reason: `Butuh Tunai ${this.fmt(dailyFee)} untuk sewa harian` };
       }
       this.save.dailyStats.transportLapakCost += dailyFee;
+      if (this.shiftStats) this.shiftStats.transportLapakCost += dailyFee;
     }
     this.save.activeLocation = loc.id;
     this.persist();
