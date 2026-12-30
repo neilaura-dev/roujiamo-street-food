@@ -1,7 +1,6 @@
-// Martabak Telor Kaki Lima — Simulasi Kuliner Indonesia Go International (v26)
-// - 100% Authentic Indonesian Martabak Telor Street Food (Sapi Kari, Ayam, Kambing + Telur Ayam/Bebek + Keju Mozza!)
-// - Realistic Step-by-Step Cooking: Banting-Putar Kulit -> Kocok Gelas Stainless -> Bentang Wajan Datar -> Lipat 4 Sisi -> Siram Minyak & Balik -> Potong Kape -> Dus + Kuah Cuko & Acar!
-// - 3 Simultaneous Frying Slots on Huge Black Flat Martabak Wok + 3 Warm Display Racks (25+ boxes each)
+// Martabak Telor Sapi Kaki Lima — Simulasi Kuliner Indonesia Go International (v35)
+// - 100% Authentic Indonesian Martabak Telor Sapi Made-to-Order (Telur Ayam Bebas + Daging Sapi Cincang Gurih!)
+// - Realistic Step-by-Step Cooking: Pilih 1P/2P/3P -> Banting Kulit -> Kocok Gelas -> Bentang 1 Wajan Besi Datar -> Lipat 4 Sisi -> Goreng Panas Minyak & Balik -> Potong Kape -> Kemas Dus (+Acar, Kecap, Sambal)!
 // - Global Expansion: Introduce Indonesian Martabak Telor across 195 Countries with Adaptive Local Crowds, Currencies & Banking!
 
 export function formatRp(amount) {
@@ -131,7 +130,7 @@ export const CUP_INGREDIENTS = [
 // BARIS 2 DEPAN — 3 Wadah Pelengkap Khusus saat Packing ke Dus (Acar Timun, Kecap Manis, Saus Sambal)!
 export const BOX_CONDIMENTS = [
   { id: 'acar_timun', name: 'Acar Timun', short: '🥒Acar', row: 1, col: 0, kind: 'box_side', color: '#8ab846', accent: '#f59e0b', stockKey: 'veggies', basinSprite: 'basin_acar_timun' },
-  { id: 'kecap_manis', name: 'Kecap Manis', short: '🍯Kecap', row: 1, col: 1, kind: 'box_side', color: '#240f08', accent: '#92400e', stockKey: 'spices', basinSprite: 'realKecapBasin' },
+  { id: 'kecap_manis', name: 'Kecap Manis', short: '🍯Kecap', row: 1, col: 1, kind: 'box_side', color: '#240f08', accent: '#92400e', stockKey: 'spices', basinSprite: 'basin_kecap_kaldu' },
   { id: 'sambal_cabai', name: 'Saus Sambal', short: '🌶️Sambal', row: 1, col: 2, kind: 'box_side', color: '#bf1b10', accent: '#ff5222', stockKey: 'spices', basinSprite: 'basin_sambal_cabai' }
 ];
 
@@ -179,7 +178,7 @@ export const UPGRADES = [
     icon: '🔥',
     maxLevel: 10,
     costs: [220000, 480000, 950000, 1850000, 3400000, 6200000, 11000000, 19500000, 34000000],
-    desc: 'Wajan hitam datar panas merata, anti gosong lebih toleran & kapasitas etalase makin luas (Lv 1–10)'
+    desc: 'Wajan besi datar cepat panas merata, panas sisa minyak lebih awet & toleransi anti-gosong makin lebar (Lv 1–10)'
   },
   {
     id: 'lpg_tank',
@@ -187,7 +186,7 @@ export const UPGRADES = [
     icon: '🟢',
     maxLevel: 10,
     costs: [190000, 420000, 880000, 1650000, 3100000, 5600000, 9800000, 17500000, 30000000],
-    desc: 'Dari LPG 3kg → 12kg → Dual Komersial, pemakaian gas jauh lebih irit (Lv 1–10)'
+    desc: 'Dari LPG 3kg → Bright Gas → Dual Komersial, pemakaian gas jauh lebih irit (Lv 1–10)'
   },
   {
     id: 'spanduk',
@@ -199,11 +198,11 @@ export const UPGRADES = [
   },
   {
     id: 'pernak_pernik',
-    name: 'Etalase Kaca & Meja Stainless Pro',
+    name: 'Meja Stainless & Kaca Gerobak Pro',
     icon: '🧂',
     maxLevel: 10,
     costs: [210000, 470000, 980000, 1900000, 3500000, 6500000, 11500000, 20500000, 36000000],
-    desc: 'Meja banting kulit licin anti sobek & etalase kaca mewah → pembeli rela bayar lebih tinggi (Lv 1–10)'
+    desc: 'Talenan seng super licin (lebih cepat putar kulit di Lv 5+) & tampilan gerobak elegan → harga jual wajar naik! (Lv 1–10)'
   },
   {
     id: 'lampu_kipas',
@@ -275,7 +274,7 @@ export const HOUSEHOLD_ITEMS = [
 export const VEHICLES = [
   { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 10000, stockBonus: 0, branchRestockDisc: 0, spriteKey: null, desc: 'Ongkos angkot belanja pasar (Rp 10rb)' },
   { id: 'rxking', name: 'Yamaha RX-King 135', price: 18500000, marketDiscount: 0.16, marketTransportFee: 0, stockBonus: 0.10, branchRestockDisc: 0.15, spriteKey: 'rxking', desc: 'Diskon Pasar Induk 16%, gratis angkot, buka Alun-Alun & parkir di samping gerobak!' },
-  { id: 'pickup', name: 'Mobil Pick-Up Operasional', price: 145000000, marketDiscount: 0.24, marketTransportFee: 0, stockBonus: 0.35, branchRestockDisc: 0.50, spriteKey: null, desc: 'Diskon pasar 24%, +35% angkut stok, kirim stok cabang 50% lebih murah & anti hujan!' }
+  { id: 'pickup', name: 'Mobil Pick-Up Operasional', price: 145000000, marketDiscount: 0.24, marketTransportFee: 0, stockBonus: 0.35, branchRestockDisc: 0.50, spriteKey: 'pickup', desc: 'Diskon pasar 24%, +35% angkut stok, kirim stok cabang 50% lebih murah & anti hujan!' }
 ];
 
 export const KUR_LOANS = [
@@ -319,9 +318,9 @@ export const DATA_PLANS = [
 ];
 
 export const EMPLOYEE_CANDIDATES = [
-  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Cepat melayani pembeli sesuai pesanan Martabak (Sapi/Ayam/Kambing) dari Etalase!' },
-  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Teliti sajikan dus Martabak + kuah cuko & rajin bersihkan wajan' },
-  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Cekatan layani antrean panjang & jaga lapak real-time saat kamu logout' }
+  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Sigap potong Kape, kemas dus Martabak & langsung antar saat pesanan lengkap!' },
+  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Teliti racik Acar/Kecap/Sambal dus, sigap cegah gosong di wajan & bersihkan minyak' },
+  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Cekatan bantu antrean ramai & tetap masak-jual real-time saat kamu tutup HP!' }
 ];
 
 // Regional Adaptive Customer Pools — Real Names & Outfits per Region Worldwide!

@@ -136,7 +136,7 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
         id: 'year_end_eve',
         icon: '🎇',
         title: `Event Akhir Tahun ${nextYear}`,
-        desc: 'Suasana liburan akhir tahun — kembang api malam & Roujiamo makin ramai!'
+        desc: 'Suasana liburan akhir tahun — kembang api malam & Martabak Telor makin ramai!'
       });
     }
   }
@@ -153,7 +153,7 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
         id: 'ramadhan_takjil',
         icon: '🌙',
         title: `Ramadhan Hari ${hijri.day} • War Takjil!`,
-        desc: 'Antrean ngabuburit membludak! Menu display & minuman dingin laris keras!'
+        desc: 'Antrean ngabuburit membludak! Martabak Telor hangat laris keras untuk buka puasa!'
       });
     } else if (hourFloat >= 2.2 && hourFloat < 4.75) {
       isSahur = true;
@@ -173,7 +173,7 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
         id: 'ramadhan_siang',
         icon: '☪️',
         title: `Siang Ramadhan (Siapkan Takjil)`,
-        desc: 'Walk-in santai — waktu pas masak stok display & belanja untuk War Takjil!'
+        desc: 'Walk-in santai — waktu pas belanja Pasar di Rumah & siapkan stok untuk War Takjil!'
       });
     } else {
       crowdMult *= 1.55;
@@ -181,14 +181,14 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
         id: 'ramadhan_malam',
         icon: '🏮',
         title: `Malam Ramadhan • Habis Tarawih`,
-        desc: 'Pembeli pulang tarawih ramai cari makan hangat!'
+        desc: 'Pembeli pulang tarawih ramai cari Martabak hangat!'
       });
     }
-    if (hijri.day >= 25) marketPriceMult *= 1.22;
+    if (hijri.day >= 25) marketPriceMult *= 1.07;
   } else if (hijri && hijri.isIdulFitri) {
     festiveLights = true;
     crowdMult *= 1.75;
-    marketPriceMult *= 1.25;
+    marketPriceMult *= 1.08;
     list.push({
       id: 'idul_fitri',
       icon: '🕌',

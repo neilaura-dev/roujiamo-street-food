@@ -1,10 +1,8 @@
-// Roujiamo Kaki Lima Indonesia v6 State:
-// - 100% Real-Time WIB Clock & Calendar (No "Hari ke-1" — real dates, real sun, live Open-Meteo weather!)
-// - Automatic Real-Time Calendar Events: New Year 2027 (29 Dec - 2 Jan), Ramadhan (War Takjil/Sahur/THR), Jumat Berkah, Malam Minggu, Tanggal Muda
-// - All 6 Upgrades Expanded to Level 10 (NO cleaver speed upgrade!) with realistic high pricing
-// - 4 Display Food Items cooked & showcased on the hot griddle (Kuotie, Martabak Mini, Sosis/Bakso Bakar, Es Teh) + Customizable Selling Prices
-// - 1 Employee with Customizable Monthly Salary (UMR 2026 benchmark) who assists online & runs REAL-TIME OFFLINE SALES while you logout!
-// - Balanced Real-Life Economy: Ojol 18% commission, Daily Fluctuating Market Prices, Perishable Spoilage vs Freezer Lv1-10, Data Quota, Hygiene, Health/Medicine
+// Martabak Telor Sapi Kaki Lima Indonesia — Game State Engine (v35):
+// - Made-to-Order Authentic Martabak Telor Sapi (1P/2P/3P logical dough batching, residual oil heat frying, no-request original recipe!)
+// - Real-Time Dynamic Clock (1 in-game min/sec, Senin–Minggu) + Background Real-World Events (Tahun Baru, Ramadhan, HUT RI, Jumat Berkah)
+// - Smart Made-to-Order Employee Assistant (Online: anti-gosong rescue, potong Kape, packing dus original, antar lengkap, bersih wajan; Offline: fresh cook & sell!)
+// - Home Hub Market Shopping vs Emergency Warung at Cart + Auto-Save Cloud Firestore + 195-Country World Economy & Banking
 
 import {
   MEAT_TYPES,
@@ -172,7 +170,7 @@ export function createInitialSave() {
       lastCateringDate: null
     },
     reviews: [
-      { author: 'Mas Hendra', source: 'Google Maps', stars: 5, text: 'Kulit martabaknya super krispi, isian daging kari + telur bebeknya tebel banget, kuah cukonya juara!', date: rt.dateCompact }
+      { author: 'Mas Hendra', source: 'Google Maps', stars: 5, text: 'Kulit martabaknya super krispi, isian daging sapi + telur tebal banget, acar & sambal kecapnya juara!', date: rt.dateCompact }
     ],
     // Session summary stats (persisted across refreshes for current real date!)
     dailyLogDate: rt.dateKey,
@@ -888,8 +886,8 @@ export class GameState {
     this.weather = this.liveWeather.condition;
     this.weatherTimer = 110 + Math.random() * 100;
     if (this.mode === 'playing' && prev !== this.weather) {
-      if (this.weather === 'storm') callbacks.onToast?.('⛈️ Hujan deras turun! Segera geser kaca etalase');
-      else if (this.weather === 'rain') callbacks.onToast?.('🌧️ Mulai turun hujan! Jaga kaca etalase');
+      if (this.weather === 'storm') callbacks.onToast?.('⛈️ Hujan deras turun! Segera geser kaca gerobak');
+      else if (this.weather === 'rain') callbacks.onToast?.('🌧️ Mulai turun hujan! Jaga kaca gerobak');
       else if (this.weather === 'snow') callbacks.onToast?.('❄️ Salju mulai turun di kota ini!');
       else if (prev === 'rain' || prev === 'storm' || prev === 'snow') callbacks.onToast?.(`${this.liveWeather.icon} Cuaca mereda menjadi ${this.liveWeather.label}`);
     }
@@ -1293,48 +1291,43 @@ export class GameState {
     const baseRatePerHour = 2.1 * Math.min(1.8, loc.crowdMult) * Math.min(1.5, spandukMult) * priceFactor * moodEff * Math.min(1.6, this.rt.events.crowdMult);
     const desiredPortions = Math.max(1, Math.floor(simHours * baseRatePerHour));
 
-    let soldRoujiamo = 0;
-    let soldDisplay = 0;
+    let soldPortions = 0;
     let grossCash = 0;
     let grossDana = 0;
     let ojolComm = 0;
     let stopReason = null;
 
-    const lpgPerPortion = Math.max(0.45, 1.35 - (this.save.upgrades.lpg_tank - 1) * 0.09);
+    // Realistic 3kg LPG consumption per fresh Martabak portion (~2.4% at Lv1 -> ~1.0% at Lv10)
+    const lpgPerPortion = Math.max(0.95, 2.45 - (this.save.upgrades.lpg_tank - 1) * 0.16);
 
     for (let i = 0; i < desiredPortions; i++) {
-      // First sell any pre-made Roujiamo left on the warm display rack!
-      const usePreMade = Array.isArray(this.save.displayRoujiamo) && this.save.displayRoujiamo.length > 0;
-      if (!usePreMade) {
-        if (this.save.lpgPercent < lpgPerPortion) {
-          if (this.save.stock.lpg > 0) {
-            this.save.stock.lpg--;
-            this.save.lpgPercent = 100;
-          } else {
-            stopReason = 'Gas LPG habis saat kamu offline';
-            break;
-          }
+      if (this.save.lpgPercent < lpgPerPortion) {
+        if (this.save.stock.lpg > 0) {
+          this.save.stock.lpg--;
+          this.save.lpgPercent = 100;
+        } else {
+          stopReason = 'Gas LPG habis saat kamu offline';
+          break;
         }
       }
 
-      const hasProtein = (this.save.stock.beef || 0) > 0;
-      if (usePreMade || (this.save.stock.buns > 0 && hasProtein && this.save.stock.wrappers > 0)) {
-        let price;
-        if (usePreMade) {
-          const item = this.save.displayRoujiamo.shift();
-          price = item.price || this.getBaseMenuPrice('beef');
-          soldDisplay++;
-        } else {
-          this.save.stock.buns--;
-          this.save.stock.wrappers--;
-          this.save.stock.beef = Math.max(0, (this.save.stock.beef || 0) - 1);
-          if ((this.save.stock.eggs || 0) > 0) this.save.stock.eggs--;
-          if (this.save.stock.veggies > 0) this.save.stock.veggies--;
-          if (this.save.stock.spices > 0) this.save.stock.spices--;
-          this.save.lpgPercent = Math.max(0, this.save.lpgPercent - lpgPerPortion);
-          price = this.getBaseMenuPrice('beef');
-        }
+      const canCookFresh = (this.save.stock.buns || 0) >= 1
+        && (this.save.stock.eggs || 0) >= 2
+        && (this.save.stock.beef || 0) >= 1
+        && (this.save.stock.wrappers || 0) >= 1;
 
+      if (canCookFresh) {
+        // Fresh Made-to-Order Martabak Telor Sapi (mix of 2T Reguler & 3T Spesial!)
+        const wantEggs = ((this.save.stock.eggs || 0) >= 3 && Math.random() < 0.38) ? 3 : 2;
+        this.save.stock.buns--;
+        this.save.stock.eggs -= wantEggs;
+        this.save.stock.beef--;
+        this.save.stock.wrappers--;
+        if ((this.save.stock.veggies || 0) > 0) this.save.stock.veggies = Math.max(0, this.save.stock.veggies - 2);
+        if ((this.save.stock.spices || 0) > 0) this.save.stock.spices = Math.max(0, this.save.stock.spices - 1);
+        this.save.lpgPercent = Math.max(0, this.save.lpgPercent - lpgPerPortion);
+
+        const price = this.getMartabakTotalPrice({ chickenEggs: wantEggs, duckEggs: 0 });
         const canOnline = this.save.dataGb > 0.05;
         const isOjol = canOnline && Math.random() < 0.34;
         const isQris = canOnline && (isOjol || Math.random() < 0.45);
@@ -1350,9 +1343,9 @@ export class GameState {
         } else {
           grossCash += price;
         }
-        soldRoujiamo++;
+        soldPortions++;
       } else {
-        stopReason = 'Stok roti / daging / kertas bungkus habis';
+        stopReason = 'Stok bola kulit / telur / daging sapi / dus habis saat offline';
         break;
       }
     }
@@ -1379,15 +1372,14 @@ export class GameState {
 
     this.save.cash += grossCash;
     this.save.dana += grossDana;
-    this.save.totalServed += Math.max(1, Math.round(soldRoujiamo * 0.7));
-    this.save.totalPortionsSold += soldRoujiamo + soldDisplay;
+    this.save.totalServed += Math.max(0, Math.round(soldPortions * 0.75));
+    this.save.totalPortionsSold += soldPortions;
     this.save.dailyStats.cashSales += grossCash;
     this.save.dailyStats.danaSales += grossDana;
     this.save.dailyStats.ojolCommission += ojolComm;
-    this.save.dailyStats.portionsSold += soldRoujiamo;
-    this.save.dailyStats.displaySold += soldDisplay;
+    this.save.dailyStats.portionsSold += soldPortions;
     emp.totalOfflineSales += (grossCash + grossDana);
-    this.save.hygiene = Math.max(25, this.save.hygiene - Math.round(soldRoujiamo * 0.55));
+    this.save.hygiene = Math.max(25, this.save.hygiene - Math.round(soldPortions * 0.55));
     if (umrRatio >= 1.0) this.save.hygiene = Math.min(95, this.save.hygiene + 18);
 
     if (grossCash > 0) this.addTransaction('Tunai', grossCash, `Jaga Offline ${emp.name}`);
@@ -1399,8 +1391,8 @@ export class GameState {
     this.offlineReport = {
       employeeName: emp.name || 'Karyawan',
       durationLabel: durLabel,
-      soldRoujiamo,
-      soldDisplay,
+      soldPortions,
+      soldRoujiamo: soldPortions,
       grossCash,
       grossDana,
       ojolComm,
@@ -1531,9 +1523,9 @@ export class GameState {
     if (this.storeOpen) {
       this.shiftOpenClock = this.rt.clockText;
       this.spawnTimer = Math.min(this.spawnTimer, 1.5);
-      callbacks.onToast?.(`🔥 Toko DIBUKA (${this.rt.clockText})! Pembeli mulai berdatangan!`);
+      callbacks.onToast?.(`🔥 Antrean DIBUKA (${this.rt.clockText})! Pembeli baru mulai berdatangan!`);
     } else {
-      callbacks.onToast?.('🔒 Toko ditutup sementara — bebas masak & isi penuh 3 etalase!');
+      callbacks.onToast?.('⏸️ Antrean dijeda — pembeli baru berhenti dulu, selesaikan pesanan yg duduk!');
     }
     return this.storeOpen;
   }
@@ -1660,8 +1652,9 @@ export class GameState {
       d.stage = 'stretching';
       d.batchPortions = batchN;
       d.stretches = 1;
-      // Bigger combined dough balls (2P/3P) need 1-2 extra tosses to stretch wide & thin!
-      const baseStretch = this.prepTasks.veggies ? 4 : 5;
+      // Bigger combined dough balls (2P/3P) need 1-2 extra tosses; Stainless Pro Lv 5+ makes stretching smoother!
+      const tableBonus = (this.save.upgrades.pernak_pernik || 1) >= 5 ? 1 : 0;
+      const baseStretch = Math.max(3, (this.prepTasks.veggies ? 4 : 5) - tableBonus);
       d.maxStretches = baseStretch + (batchN - 1);
       d.quality = 100;
       d.spinAngle = 0.7;
@@ -2551,12 +2544,11 @@ export class GameState {
     if (!meal) return { ok: false, reason: 'Menu tidak ada' };
     const cost = meal.usesOwnStock ? 0 : this.getScaledCost(meal.cost, 'local');
     if (meal.usesOwnStock) {
-      if ((this.save.stock.buns || 0) <= 0 || ((this.save.stock.eggs || 0) + (this.save.stock.duckEggs || 0)) <= 0 || (this.save.stock.beef || 0) <= 0) {
+      if ((this.save.stock.buns || 0) <= 0 || (this.save.stock.eggs || 0) <= 0 || (this.save.stock.beef || 0) <= 0) {
         return { ok: false, reason: 'Stok kulit/telur/daging sapi tidak cukup!' };
       }
       this.save.stock.buns--;
-      if ((this.save.stock.eggs || 0) > 0) this.save.stock.eggs--;
-      else this.save.stock.duckEggs--;
+      this.save.stock.eggs--;
       this.save.stock.beef--;
     } else {
       if (!this.spendMoney(cost, false, `Makan: ${meal.name}`)) {
@@ -2811,7 +2803,7 @@ export class GameState {
       this.rainWarnCooldown -= dt;
       if (this.rainWarnCooldown <= 0) {
         this.rainWarnCooldown = 16;
-        callbacks.onToast?.('💦 Hujan masuk! Geser kaca etalase');
+        callbacks.onToast?.('💦 Hujan masuk! Geser kaca gerobak');
       }
     }
 
@@ -2921,8 +2913,11 @@ export class GameState {
       }
     }
 
-    // MADE-TO-ORDER EMPLOYEE ASSISTANT:
-    // Automatically helps pack sliced Martabak into Batik boxes (+Cuko/Acar), hands fresh boxed Martabak to the waiting customer, & keeps the wok/table clean!
+    // MADE-TO-ORDER EMPLOYEE ASSISTANT (100% Real Kitchen Helper — NO Etalase!):
+    // 1) Anti-Gosong rescue (flips or lifts Martabak if cook >= 106% while player is multitasking!)
+    // 2) Auto-Slices cooked Martabak with Kape on the cutting board (when UMR >= 80%)
+    // 3) Auto-Packs sliced Martabak into Batik Dus + original Acar/Kecap/Sambal
+    // 4) Auto-Delivers complete order bundle to waiting customer & keeps wok clean!
     this.employeeStove.frying = false;
     this.employeeStove.progress = 0;
     if (this.employeeEmptyCallCooldown > 0) this.employeeEmptyCallCooldown = Math.max(0, this.employeeEmptyCallCooldown - dt);
@@ -2933,10 +2928,43 @@ export class GameState {
       const speedMult = (umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38) * trainBoost;
 
       const front = this.getFrontCustomer();
-      if (this.cutBoard.stage === 'sliced') {
+      const wok = this.wokSlots[0];
+      const wokNeedsRescueFlip = wok && wok.stage === 'frying1' && wok.side1Cook >= 106 && umrRatio >= 0.85;
+      const wokNeedsRescueLift = wok && wok.stage === 'frying2' && wok.side2Cook >= 106 && this.cutBoard.stage === 'none' && umrRatio >= 0.85;
+
+      if (wokNeedsRescueFlip) {
+        this.employeeServeTimer -= dt * speedMult * 1.6;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 0.85;
+          const flipRes = this.interactWokSlot(0);
+          if (flipRes.ok && flipRes.action === 'flip') {
+            this.employeeBubble = { text: '🔄 Balik cepat (anti gosong)!', timer: 1.8 };
+            callbacks.onEmployeeAssist?.('Balik Martabak', true);
+          }
+        }
+      } else if (wokNeedsRescueLift) {
+        this.employeeServeTimer -= dt * speedMult * 1.6;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 0.85;
+          const liftRes = this.liftFromWokToBoard(0);
+          if (liftRes.ok) {
+            this.employeeBubble = { text: '🍳 Angkat cepat (anti gosong)!', timer: 1.8 };
+            callbacks.onEmployeeAssist?.('Angkat Martabak', true);
+          }
+        }
+      } else if (this.cutBoard.stage === 'cooked' && umrRatio >= 0.80) {
+        this.employeeServeTimer -= dt * speedMult * 1.25;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 0.72;
+          const sRes = this.sliceCutBoard();
+          if (sRes.ok) {
+            this.employeeBubble = { text: sRes.done ? '🔪 Potong Kape selesai!' : `🔪 Potong Kape ${sRes.cuts}/${sRes.maxCuts}`, timer: 1.4 };
+          }
+        }
+      } else if (this.cutBoard.stage === 'sliced') {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
-          this.employeeServeTimer = 1.0;
+          this.employeeServeTimer = 0.95;
           // Auto-add our original complimentary packing sides (Acar, Kecap, Sambal) if in stock!
           const needQty = Math.max(1, this.cutBoard.splitCount || 1);
           if (!this.cutBoard.hasAcar && (this.save.stock.veggies || 0) >= needQty) this.cutBoard.hasAcar = true;
@@ -2944,41 +2972,41 @@ export class GameState {
           if (!this.cutBoard.hasSambal && (this.save.stock.spices || 0) >= needQty * 2) this.cutBoard.hasSambal = true;
           const bRes = this.boxCutBoard();
           if (bRes.ok) {
-            this.employeeBubble = { text: '📦 Packing Dus Original!', timer: 1.6 };
+            this.employeeBubble = { text: '📦 Kemas Dus Original!', timer: 1.6 };
           }
         }
       } else if (this.cutBoard.stage === 'boxed' && front) {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
-          this.employeeServeTimer = 1.0;
+          this.employeeServeTimer = 0.95;
           const stg = this.stageCutBoardBoxes();
           if (stg.ok && stg.canDeliverAll) {
             const delRes = this.startCompleteOrderDelivery();
             if (delRes.ok) {
               if (this.glass.pos < 0.82) { this.glass.target = 1.0; this.glass.autoReturn = true; }
-              this.employeeBubble = { text: `✓ Saji Lengkap (${delRes.count} dus)!`, timer: 1.8 };
+              this.employeeBubble = { text: `✓ Antar Lengkap (${delRes.count} dus)!`, timer: 1.8 };
               callbacks.onEmployeeAssist?.(`${delRes.count} Dus Martabak`, false);
             }
           } else if (stg.ok) {
-            this.employeeBubble = { text: `📦 Siap ${stg.readyCount}/${stg.wanted} dus`, timer: 1.6 };
+            this.employeeBubble = { text: `📦 Simpan ${stg.readyCount}/${stg.wanted} dus`, timer: 1.6 };
           }
         }
       } else if (!this.deliverBundle && front && this.stagedBoxes.length >= front.qtyWanted) {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
-          this.employeeServeTimer = 1.0;
+          this.employeeServeTimer = 0.95;
           const delRes = this.startCompleteOrderDelivery();
           if (delRes.ok) {
             if (this.glass.pos < 0.82) { this.glass.target = 1.0; this.glass.autoReturn = true; }
-            this.employeeBubble = { text: `✓ Saji Lengkap (${delRes.count} dus)!`, timer: 1.8 };
+            this.employeeBubble = { text: `✓ Antar Lengkap (${delRes.count} dus)!`, timer: 1.8 };
             callbacks.onEmployeeAssist?.(`${delRes.count} Dus Martabak`, false);
           }
         }
       } else {
-        this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.9);
+        this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.85);
       }
 
-      // Auto-clean griddle periodically when UMR-compliant
+      // Auto-clean wok & counter periodically when UMR-compliant
       if (umrRatio >= 0.95 && this.save.hygiene < 72) {
         this.employeeCleanTimer -= dt;
         if (this.employeeCleanTimer <= 0) {
@@ -3364,7 +3392,7 @@ export class GameState {
         const src = customer.isOjol ? customer.platform.brand : 'Google Maps';
         const locName = this.save.geo.district || this.save.geo.city || 'sini';
         const msg = stars >= 4.7
-          ? (customer.isOjol ? `Orderan Martabak cepat siap di ${locName}, krispi & kuah cuko lengkap!` : (this.save.geo?.isInternational ? `Incredible crispy Indonesian Martabak Telor in ${locName}! Loved watching the dough spinning!` : `Mantap banget Martabak Telor di ${locName}, kulit krispi & isian tebel!`))
+          ? (customer.isOjol ? `Orderan Martabak cepat siap di ${locName}, krispi, hangat & sambal acar lengkap!` : (this.save.geo?.isInternational ? `Incredible crispy Indonesian Martabak Telor in ${locName}! Loved watching the dough spinning!` : `Mantap banget Martabak Telor di ${locName}, kulit krispi & isian daging sapi tebel!`))
           : (this.save.hygiene < 40 ? `Enak sih tapi wajannya agak kotor, tolong sering dibersihkan ya.` : `Porsinya oke, lumayan buat camilan malam di ${locName}.`);
         this._pushReview(customer.style.name, src, Math.round(stars), msg);
       }
@@ -3538,7 +3566,7 @@ export class GameState {
     if (loc.id === 'ruko_milik' && !this.save.finance.ownedRuko) return { ok: false, reason: 'Beli Ruko SHM dulu!' };
     const hasContract = this.save.lapakContract.locationId === loc.id && this.save.lapakContract.daysLeft > 0;
     const dailyFee = this.getScaledCost(loc.dailyFee, 'local');
-    if (this.mode !== 'prep' && !hasContract && dailyFee > 0 && this.save.activeLocation !== loc.id) {
+    if (this.mode !== 'home' && this.mode !== 'prep' && !hasContract && dailyFee > 0 && this.save.activeLocation !== loc.id) {
       if (!this.spendMoney(dailyFee, false, `Sewa Harian ${loc.name}`)) {
         return { ok: false, reason: `Butuh Tunai ${this.fmt(dailyFee)} untuk sewa harian` };
       }

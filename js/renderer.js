@@ -523,16 +523,17 @@ export class GameRenderer {
     }
 
     if (state.hasMotor()) {
-      const rxImg = sprites.get('rxking');
-      if (rxImg) {
+      const isPickup = state.hasPickup && state.hasPickup();
+      const vehImg = sprites.get(isPickup ? 'pickup' : 'rxking') || sprites.get('rxking');
+      if (vehImg) {
         ctx.save();
-        const mw = Math.min(w * 0.24, 96);
-        const mh = mw * (rxImg.height / Math.max(1, rxImg.width));
-        const mx = w * 0.025;
-        const my = streetH - mh + 6;
+        const mw = isPickup ? Math.min(w * 0.34, 138) : Math.min(w * 0.24, 96);
+        const mh = mw * (vehImg.height / Math.max(1, vehImg.width));
+        const mx = isPickup ? w * 0.01 : w * 0.025;
+        const my = streetH - mh + (isPickup ? 4 : 6);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
         ctx.beginPath(); ctx.ellipse(mx + mw * 0.5, streetH - 2, mw * 0.46, 5, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.drawImage(rxImg, mx, my, mw, mh);
+        ctx.drawImage(vehImg, mx, my, mw, mh);
         ctx.restore();
       }
     }

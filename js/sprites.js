@@ -68,17 +68,16 @@ class SpriteManager {
 
     // Imported real assets from The Driver 2
     this._loadImage('rxking', './img/kendaraan/rxking.webp');
+    this._loadImage('pickup', './img/kendaraan/pickup.webp');
     this._loadImage('ruko_indo', './img/lingkungan/ruko_indo.png');
     this._loadImage('ruko_modern', './img/lingkungan/ruko_indo_modern.png');
 
     // REAL PHOTOREALISTIC TRANSPARENT FOOD SPRITES (Studio food photography cutouts!)
     const realFoodSprites = [
-      'bunWhole', 'bunSliced', 'bunStuffed', 'packedRoujiamo',
-      'beefChunks', 'chickenChunks', 'mixedMinced', 'tray_cumi',
-      'tray_telur', 'tray_tahu',
+      'beefChunks', 'tray_telur',
       'basin_cabai_rawit', 'basin_daun_bawang', 'basin_bawang_goreng',
       'basin_acar_timun', 'basin_sambal_cabai', 'basin_kecap_kaldu',
-      // AUTHENTIC PHOTOREALISTIC MARTABAK TELOR SPRITES (v26!)
+      // AUTHENTIC PHOTOREALISTIC MARTABAK TELOR SPRITES!
       'martabakDoughBowl', 'martabakOpen', 'martabakPale', 'martabakGolden',
       'martabakCut', 'martabakBoxOpen', 'martabakBoxClosed', 'martabakCup'
     ];
@@ -916,23 +915,86 @@ class SpriteManager {
     const c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
     const cx = w / 2;
-    ctx.strokeStyle = brightGas ? '#f472b6' : '#4ade80';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(cx, h * 0.24, w * 0.21, Math.PI * 0.9, Math.PI * 2.1); ctx.stroke();
-    ctx.fillStyle = '#cbd5e1';
-    ctx.beginPath(); ctx.roundRect(cx - 10, h * 0.15, 20, 14, 3); ctx.fill();
+
+    // Grounded shadow & steel foot ring
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    ctx.beginPath(); ctx.ellipse(cx, h * 0.93, w * 0.34, h * 0.055, 0, 0, Math.PI * 2); ctx.fill();
+    const footG = ctx.createLinearGradient(w * 0.22, 0, w * 0.78, 0);
+    footG.addColorStop(0, brightGas ? '#4a044e' : '#052e16');
+    footG.addColorStop(0.5, brightGas ? '#be185d' : '#166534');
+    footG.addColorStop(1, '#09090b');
+    ctx.fillStyle = footG;
+    ctx.beginPath(); ctx.roundRect(w * 0.24, h * 0.84, w * 0.52, h * 0.08, 4); ctx.fill();
+
+    // Coiled orange rubber Indonesian gas hose exiting to left burner
+    ctx.strokeStyle = '#ea580c';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, h * 0.19);
+    ctx.bezierCurveTo(w * 0.04, h * 0.15, w * 0.05, h * 0.42, w * 0.14, h * 0.52);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 224, 185, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Protective stamped steel top collar handle
+    ctx.strokeStyle = brightGas ? '#f9a8d4' : '#86efac';
+    ctx.lineWidth = 6.5;
+    ctx.beginPath(); ctx.arc(cx, h * 0.26, w * 0.23, Math.PI * 0.92, Math.PI * 2.08); ctx.stroke();
+    ctx.strokeStyle = brightGas ? '#831843' : '#14532d';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(cx, h * 0.26, w * 0.26, Math.PI * 0.95, Math.PI * 2.05); ctx.stroke();
+
+    // Brass valve & pressure gauge regulator (Regulator SNI + Manometer!)
+    const brassG = ctx.createLinearGradient(cx - 10, 0, cx + 10, 0);
+    brassG.addColorStop(0, '#92400e'); brassG.addColorStop(0.5, '#fde047'); brassG.addColorStop(1, '#78350f');
+    ctx.fillStyle = brassG;
+    ctx.beginPath(); ctx.roundRect(cx - 7, h * 0.14, 14, 14, 3); ctx.fill();
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(cx - 14, h * 0.15, 16, 10, 3); ctx.fill();
+    // Mini pressure dial gauge
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(cx + 8, h * 0.17, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx + 8, h * 0.17); ctx.lineTo(cx + 11.5, h * 0.145); ctx.stroke();
+
+    // Main 3D cylindrically-lit steel tank body
     const g = ctx.createLinearGradient(w * 0.15, 0, w * 0.85, 0);
     if (brightGas) {
-      g.addColorStop(0, '#831843'); g.addColorStop(0.45, '#f472b6'); g.addColorStop(1, '#500724');
+      g.addColorStop(0, '#500724');
+      g.addColorStop(0.22, '#db2777');
+      g.addColorStop(0.42, '#f9a8d4');
+      g.addColorStop(0.68, '#be185d');
+      g.addColorStop(1, '#3b0724');
     } else {
-      g.addColorStop(0, '#14532d'); g.addColorStop(0.45, '#4ade80'); g.addColorStop(1, '#052e16');
+      g.addColorStop(0, '#064e3b');
+      g.addColorStop(0.22, '#22c55e');
+      g.addColorStop(0.42, '#bbf7d0');
+      g.addColorStop(0.68, '#16a34a');
+      g.addColorStop(1, '#052e16');
     }
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.roundRect(w * 0.16, h * 0.26, w * 0.68, h * 0.64, 24); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.roundRect(w * 0.15, h * 0.25, w * 0.70, h * 0.62, 26); ctx.fill(); ctx.stroke();
+
+    // Authentic center circumferential steel weld seam!
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(w * 0.16, h * 0.56); ctx.quadraticCurveTo(cx, h * 0.59, w * 0.84, h * 0.56); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(w * 0.16, h * 0.55); ctx.quadraticCurveTo(cx, h * 0.58, w * 0.84, h * 0.55); ctx.stroke();
+
+    // Red Indonesian safety collar band
     ctx.fillStyle = '#dc2626';
-    ctx.fillRect(w * 0.18, h * 0.37, w * 0.64, 7);
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.beginPath(); ctx.roundRect(w * 0.28, h * 0.32, 9, h * 0.50, 4); ctx.fill();
+    ctx.fillRect(w * 0.17, h * 0.36, w * 0.66, 6.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.beginPath(); ctx.roundRect(w * 0.28, h * 0.30, 8, h * 0.49, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.roundRect(w * 0.40, h * 0.31, 3.5, h * 0.46, 2); ctx.fill();
     return c;
   }
 

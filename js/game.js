@@ -417,7 +417,6 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
   if (L.addChickenEggBtn && hitRect(x, y, L.addChickenEggBtn, 3)) return { type: 'addChickenEgg' };
-  if (L.addDuckEggBtn && hitRect(x, y, L.addDuckEggBtn, 3)) return { type: 'addDuckEgg' };
   if (hitRect(x, y, L.trashBtn, 3)) return { type: 'trashBtn' };
   if (L.batchBtns && state.doughWork.stage === 'empty') {
     for (const bb of L.batchBtns) if (hitRect(x, y, bb, 2)) return { type: 'batchBtn', n: bb.n };
@@ -554,21 +553,6 @@ function actionAddEgg() {
     ? ` • ${activeB}P (~${Math.floor(res.totalEggs / activeB)}T/dus)`
     : (res.tier ? ` • ${res.tier.tier}!` : '');
   particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, `🥚 +Telur Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
-}
-
-function actionAddCheeseToCup() {
-  const L = renderer.layout;
-  const cheeseItem = { id: 'keju_leleh', name: 'Keju Mozza', short: 'Keju', stockKey: 'cheese' };
-  const res = state.addIngredientToCupOrBox(cheeseItem);
-  if (!res.ok) {
-    sound.playError();
-    particles.spawnPopup(L.addCheeseBtn.x + L.addCheeseBtn.w / 2, L.addCheeseBtn.y - 6, res.reason, '#fca5a5', 10.5);
-    return;
-  }
-  sound.playVeggieGrab();
-  hands.trigger('addTopping', { tx: L.addCheeseBtn.x + L.addCheeseBtn.w / 2, ty: L.addCheeseBtn.y, dx: L.cupZone.cx, dy: L.cupZone.cy, tool: 'tongs' });
-  particles.spawnChopBurst(L.cupZone.cx, L.cupZone.cy, ['#facc15', '#fef08a'], 8);
-  particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, '+🧀 Keju Mozza!', '#fde047', 11);
 }
 
 function actionTapTrayBasin(item) {
@@ -863,16 +847,12 @@ canvas.addEventListener('pointerup', (e) => {
     case 'oilBottles': actionDrizzleOil(); break;
     case 'storeToggle':
       sound.playSwitchClick();
-      showToast('🍳 Sistem Masak Dadakan: pelanggan datang, memesan & sabar menunggu! Pakai tombol 🚪 Tutup untuk akhiri jualan.', 2800);
+      state.setStoreOpenMode(!state.storeOpen, stateCallbacks);
       break;
-    case 'displayBeef': actionTapDisplayRack('beef'); break;
-    case 'displayChicken': actionTapDisplayRack('chicken'); break;
-    case 'displayLamb': actionTapDisplayRack('lamb'); break;
+    case 'displayBeef': actionTapDisplayRack(); break;
     case 'bag': if (state.cutBoard.stage === 'boxed' || state.canDeliverCompleteOrder()) actionDeliverToBag(); break;
     case 'tray': actionTapTrayBasin(zone.item); break;
     case 'addChickenEgg': actionAddEgg('chicken'); break;
-    case 'addDuckEgg': actionAddEgg('duck'); break;
-    case 'addCheese': actionAddCheeseToCup(); break;
     case 'trashBtn': actionDiscardBun(); break;
     case 'batchBtn': actionSelectBatchSize(zone.n); break;
     case 'doughZone': actionTapDoughStation(); break;
@@ -893,7 +873,7 @@ function showOfflineReportModal(rep) {
   const econ = state.getEconomy();
   offlineReportBody.innerHTML = `
     <div class="eod-row"><span>Durasi Offline</span><strong>${rep.durationLabel}</strong></div>
-    <div class="eod-row"><span>Terjual (Martabak • Etalase)</span><strong>${rep.soldRoujiamo}p • ${rep.soldDisplay}p</strong></div>
+    <div class="eod-row"><span>Martabak Telor Terjual</span><strong>${rep.soldPortions ?? rep.soldRoujiamo ?? 0} dus</strong></div>
     <div class="eod-row"><span>${econ.cashIcon} Setoran Tunai</span><strong class="green-text">+${fmt(rep.grossCash)}</strong></div>
     <div class="eod-row"><span>${econ.ewalletIcon} Masuk ${econ.ewalletName}</span><strong class="dana-text">+${fmt(rep.grossDana)}</strong></div>
     <div class="eod-row"><span>Potongan Delivery (18%)</span><strong class="red-text">-${fmt(rep.ojolComm)}</strong></div>
@@ -1342,7 +1322,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     dispCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🍳 Sistem Masak Dadakan (Fresh to Order)</div>
-        <div class="shop-item-desc">Pelanggan datang, memesan &amp; sabar menunggu (tanpa stok etalase) • ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
+        <div class="shop-item-desc">Pelanggan datang, memesan &amp; duduk menunggu dimasak dadakan (100% Fresh!) • ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
       </div>
     `;
     container.appendChild(dispCard);
@@ -1416,7 +1396,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     umrBox.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">📋 UMR 2026 (${state.save.geo.city}, ${state.save.geo.country}): <strong class="dana-text">${fmt(umr)}/bln</strong></div>
-        <div class="shop-item-desc">Gaji ≥ UMR = rajin layani pembeli sesuai pesanan dari etalase &amp; jaga lapak saat logout. Gaji &lt; UMR rawan resign!</div>
+        <div class="shop-item-desc">Gaji ≥ UMR = sigap cegah gosong di wajan, potong Kape, kemas dus, antar pesanan lengkap &amp; jaga lapak saat logout. Gaji &lt; UMR rawan resign!</div>
       </div>
     `;
     container.appendChild(umrBox);
@@ -1494,7 +1474,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       trainCard.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">🎓 Pelatihan Karyawan <span class="gold-text">Lv.${tLvl}/5</span></div>
-          <div class="shop-item-desc">Karyawan makin cepat layani pesanan pembeli dari etalase (+14%/Lv)</div>
+          <div class="shop-item-desc">Karyawan makin cekatan potong Kape, kemas dus, cegah gosong &amp; antar pesanan (+14%/Lv)</div>
         </div>
         <button class="shop-buy-btn ${tLvl >= 5 ? 'owned' : ''}" ${tLvl >= 5 || totalWallet < tCost ? 'disabled' : ''}>${tLvl >= 5 ? 'MAX ✓' : fmtShort(tCost)}</button>
       `;
@@ -1556,8 +1536,9 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const puCard = document.createElement('div');
       puCard.className = 'shop-item';
       puCard.innerHTML = `
+        <img src="./img/kendaraan/pickup.webp" alt="Mobil Pick-Up Operasional" class="veh-preview-img" />
         <div class="shop-item-info">
-          <div class="shop-item-title">🛻 ${pu.name}</div>
+          <div class="shop-item-title">${pu.name}</div>
           <div class="shop-item-desc">${pu.desc}</div>
         </div>
         <button class="shop-buy-btn ${ownsPickup ? 'owned' : ''}" ${(ownsPickup && state.save.activeVehicle === 'pickup') || (!ownsPickup && totalWallet < puPrice) ? 'disabled' : ''}>
@@ -2501,13 +2482,13 @@ if (btnOpenBankFromWallet) btnOpenBankFromWallet.addEventListener('click', () =>
   openEmpireModal();
 });
 
-// Manual Close Store Controls (Includes 1-tap "Tutup Sementara — Masak & Isi Etalase" mode!)
+// Manual Close Store Controls (Includes 1-tap Pause New Customers while finishing seated orders!)
 btnCloseStore.addEventListener('click', () => {
   if (state.mode === 'playing') state.mode = 'paused';
   if (btnTogglePrepClose) {
     btnTogglePrepClose.textContent = state.storeOpen
-      ? '🔒 Tutup Sementara (Masak & Isi Etalase)'
-      : '🔥 Buka Toko Sekarang (Terima Pembeli)';
+      ? '⏸️ Jeda Antrean (Stop Pembeli Baru)'
+      : '🔥 Buka Antrean Pembeli Lagi';
   }
   closeStoreModal.classList.remove('hidden');
 });
@@ -2830,7 +2811,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=34').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=35').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

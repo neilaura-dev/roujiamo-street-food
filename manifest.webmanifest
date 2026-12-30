@@ -1,7 +1,7 @@
 {
-  "name": "Martabak Telor Kaki Lima — Kuliner Indonesia Go Global",
+  "name": "Martabak Telor Sapi Kaki Lima — Kuliner Indonesia Go Global",
   "short_name": "Martabak ID",
-  "description": "Simulator gerobak Martabak Telor khas Indonesia First-Person POV: banting & putar kulit tipis, kocok telur ayam/bebek, goreng wajan datar, potong kape, dus & kuah cuko, Peta Dunia 195 negara & perbankan lengkap!",
+  "description": "Simulator gerobak Martabak Telor Sapi khas Indonesia First-Person POV: banting & putar kulit tipis, kocok telur ayam & daging sapi, goreng di wajan besi datar, potong kape 1P/2P/3P, kursi payung, Peta Dunia 195 negara & perbankan lengkap!",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
@@ -9,10 +9,22 @@
   "theme_color": "#0f172a",
   "icons": [
     {
+      "src": "./img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

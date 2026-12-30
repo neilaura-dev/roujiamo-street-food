@@ -1,7 +1,10 @@
-const CACHE_NAME = 'martabak-telor-sim-v34';
+const CACHE_NAME = 'martabak-telor-sim-v35';
 const STATIC_IMAGES = [
   './icon.svg',
+  './img/icon-192.png',
+  './img/icon-512.png',
   './img/kendaraan/rxking.webp',
+  './img/kendaraan/pickup.webp',
   './img/lingkungan/ruko_indo.png',
   './img/lingkungan/ruko_indo_modern.png',
   './img/sprites/martabakDoughBowl.png',
@@ -13,9 +16,6 @@ const STATIC_IMAGES = [
   './img/sprites/martabakBoxClosed.png',
   './img/sprites/martabakCup.png',
   './img/sprites/beefChunks.png',
-  './img/sprites/chickenChunks.png',
-  './img/sprites/mixedMinced.png',
-  './img/sprites/tray_cumi.png',
   './img/sprites/tray_telur.png',
   './img/sprites/basin_cabai_rawit.png',
   './img/sprites/basin_daun_bawang.png',

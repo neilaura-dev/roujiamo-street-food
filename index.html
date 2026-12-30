@@ -8,9 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Martabak Telor Kaki Lima — Kuliner Indonesia Go Global</title>
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=34" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css?v=35" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -52,17 +53,6 @@
 
     <div id="event-toast" class="event-toast hidden"></div>
 
-    <!-- Portrait-to-Landscape Orientation Prompt (Gerobak Panjang Realistis!) -->
-    <section id="rotate-overlay" class="rotate-overlay hidden">
-      <div class="rotate-card">
-        <div class="rotate-phone-icon" aria-hidden="true">📱</div>
-        <h2>Putar HP ke Mode Miring (Landscape)</h2>
-        <p>Gerobak Martabak Telor panjang asli: <strong>Gelas &amp; Rak Telur di Kiri • Talenan Seng di Tengah • 1 Wajan Besar di Kanan • Bumbu di Depan</strong>!</p>
-        <button id="btn-rotate-landscape" class="btn-primary">📲 Putar Otomatis (Fullscreen Landscape)</button>
-        <button id="btn-dismiss-rotate" class="btn-rotate-ghost" type="button">Lanjut tanpa putar</button>
-      </div>
-    </section>
-
     <!-- Start Overlay (Save-protected: existing players continue seamlessly!) -->
     <section id="start-overlay" class="overlay">
       <div class="title-card">
@@ -71,10 +61,10 @@
           <span class="signboard-cn">MARTABAK TELOR SAPI GO GLOBAL</span>
           <span class="mini-lantern">🥚</span>
         </div>
-        <img src="./img/sprites/martabakGolden.png" alt="Martabak Telor Sapi Krispi" style="width:76px;height:70px;object-fit:contain;margin:0 auto 5px;display:block;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.6));" />
+        <img src="./img/icon-512.png" alt="Logo Martabak Telor Sapi Kaki Lima" style="width:94px;height:94px;object-fit:cover;border-radius:22px;border:2.5px solid #fbbf24;margin:0 auto 8px;display:block;box-shadow:0 10px 24px rgba(0,0,0,0.65),0 0 18px rgba(251,191,36,0.32);" />
         <h1 class="game-title">MARTABAK TELOR SAPI<br/><span>Gerobak Kaki Lima Indonesia</span></h1>
         <p class="game-subtitle" id="start-rt-info">
-          <strong>Simulasi Martabak Telor Sapi Realistis:</strong> Belanja Pasar saat di Rumah, masak dadakan (api &amp; panas sisa minyak wajan!), siapkan adonan paralel, potong jadi 2–3 dus, kursi payung tunggu, dan <strong>Auto-Save Cloud Firestore</strong>!
+          <strong>Simulasi Martabak Telor Sapi Realistis:</strong> Belanja Pasar di Rumah, masak dadakan 1P/2P/3P, goreng wajan besi datar (panas sisa minyak!), asisten dapur anti-gosong, kursi payung tunggu &amp; <strong>Auto-Save Cloud Firestore</strong>!
         </p>
 
         <div class="title-actions">
@@ -299,7 +289,7 @@
           </p>
         </div>
         <div class="eod-actions">
-          <button id="btn-toggle-prep-close" class="btn-accent hidden" style="width:100%;">🔒 Tutup Sementara</button>
+          <button id="btn-toggle-prep-close" class="btn-accent" style="width:100%;">⏸️ Jeda Antrean (Stop Pembeli Baru)</button>
           <button id="btn-close-after-queue" class="btn-primary">⏳ Selesaikan Sisa Antrean Lalu Rekap</button>
           <button id="btn-close-immediately" class="btn-secondary">🚪 Tutup &amp; Rekap Sekarang</button>
           <button id="btn-cancel-close" class="btn-danger-outline" style="width:100%;">Batal</button>
@@ -401,6 +391,7 @@
             <li><strong>2. Tanpa Request Ribet — Resep Original Kita!:</strong> Pelanggan hanya memesan varian telur (<strong>Reguler 2T</strong>, <strong>Spesial 3T</strong>, <strong>Istimewa 4T</strong>, <strong>Jumbo 5T</strong>) lalu duduk teduh di bawah Kursi Payung. Racikan isian &amp; pelengkap dus sepenuhnya pakai resep original gerobakmu!</li>
             <li><strong>3. Sekali Tekan Anti-Rugi &amp; Panas Sisa Minyak:</strong> <strong>🥩Sapi, 🧅Bwg Grg, 🥬D.Bwg, 🌶️Rawit</strong> cukup tekan 1x (otomatis hitung stok sesuai jumlah telur/porsi). Walau api LPG dimatikan, <strong>minyak yang masih panas tetap menggoreng</strong>!</li>
             <li><strong>4. Masak Sekaligus 1P / 2P / 3P (Logis!):</strong> Sebelum banting kulit, pilih <strong>1P</strong> (1 bola kulit → 1 Dus), <strong>2P</strong> (2 bola kulit → potong 2 Dus), atau <strong>3P</strong> (3 bola kulit → potong 3 Dus). Telur minimal 1/porsi, sapi &amp; sayur otomatis terhitung 2×/3×, dan pesanan baru diserahkan setelah seluruh dus lengkap!</li>
+            <li><strong>5. Asisten Dapur (Staff):</strong> Karyawan bergaji ≥ UMR akan sigap membantu <strong>cegah gosong di wajan</strong> (balik/angkat otomatis bila hampir gosong), <strong>potong Kape</strong>, <strong>kemas dus + Acar/Kecap/Sambal</strong>, <strong>antar pesanan lengkap</strong>, bersihkan wajan, dan tetap jualan real-time saat HP ditutup!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-help-cloud" class="btn-accent" type="button">☁️ Cloud Save</button>
@@ -412,6 +403,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=34"></script>
+  <script type="module" src="./js/game.js?v=35"></script>
 </body>
 </html>
