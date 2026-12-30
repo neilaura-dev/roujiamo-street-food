@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=28" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -74,7 +74,7 @@
         <img src="./img/sprites/martabakGolden.png" alt="Martabak Telor Sapi Krispi" style="width:76px;height:70px;object-fit:contain;margin:0 auto 5px;display:block;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.6));" />
         <h1 class="game-title">MARTABAK TELOR SAPI<br/><span>Gerobak Panjang Landscape Realistis</span></h1>
         <p class="game-subtitle" id="start-rt-info">
-          <strong>Layar Miring Gerobak Asli:</strong> Bumbu di depan, Talenan Seng di tengah, 1 Wajan Datar Raksasa di kanan, lipat amplop super smooth, <strong>daging 100% Sapi</strong> &amp; <strong>telur bebas berapapun butir</strong> (makin tebal, makin gurih, makin mahal)!
+          <strong>Masak Dadakan Sesuai Pesanan:</strong> Pelanggan datang, memesan jumlah telur &amp; bumbu, lalu sabar menunggu kamu memasak fresh di Talenan Seng Tengah &amp; 1 Wajan Raksasa Kanan (<strong>daging 100% Sapi • telur bebas berapapun</strong>)!
         </p>
 
         <div class="title-actions">
@@ -291,11 +291,11 @@
         </div>
         <div class="eod-stats">
           <p style="font-size:12.5px; color:var(--muted); text-align:center; line-height:1.45;">
-            Kamu bisa <strong>tutup sementara</strong> dulu biar bebas masak &amp; isi penuh 3 etalase (25+ per sekat), atau tutup total untuk lihat rekap.
+            Kamu bisa <strong>selesaikan sisa antrean</strong> yang sedang menunggu dimasak dulu, atau langsung tutup &amp; lihat rekap keuangan.
           </p>
         </div>
         <div class="eod-actions">
-          <button id="btn-toggle-prep-close" class="btn-accent" style="width:100%;">🔒 Tutup Sementara (Masak &amp; Isi Etalase)</button>
+          <button id="btn-toggle-prep-close" class="btn-accent hidden" style="width:100%;">🔒 Tutup Sementara</button>
           <button id="btn-close-after-queue" class="btn-primary">⏳ Selesaikan Sisa Antrean Lalu Rekap</button>
           <button id="btn-close-immediately" class="btn-secondary">🚪 Tutup &amp; Rekap Sekarang</button>
           <button id="btn-cancel-close" class="btn-danger-outline" style="width:100%;">Batal</button>
@@ -313,7 +313,7 @@
 
         <div class="eod-stats">
           <div class="eod-row"><span>Pembeli / Ojol</span><strong><span id="eod-served">0</span> (<span id="eod-ojol">0</span> Ojol)</strong></div>
-          <div class="eod-row"><span>Martabak • Etalase • ★</span><strong><span id="eod-portions">0p</span> • <span id="eod-display">0p</span> • <span id="eod-rating" class="gold-text">★ 4.7</span></strong></div>
+          <div class="eod-row"><span>Martabak • Pas Pesanan • ★</span><strong><span id="eod-portions">0p</span> • <span id="eod-display">0p</span> • <span id="eod-rating" class="gold-text">★ 4.7</span></strong></div>
           <hr class="eod-divider" />
           <div class="eod-row"><span>💵 Penjualan Tunai</span><strong class="green-text">+<span id="eod-cash-sales">Rp 0</span></strong></div>
           <div class="eod-row"><span>💙 DANA (Bersih Ojol/QRIS)</span><strong class="dana-text">+<span id="eod-dana-sales">Rp 0</span></strong></div>
@@ -325,7 +325,7 @@
         </div>
 
         <div class="eod-actions">
-          <button id="btn-next-day" class="btn-primary">🌅 Kembali ke Persiapan Lapak</button>
+          <button id="btn-next-day" class="btn-primary">🔥 Lanjut Buka Lapak</button>
         </div>
       </div>
     </section>
@@ -353,10 +353,10 @@
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>1. Banting &amp; Putar Kulit (Talenan Seng Tengah):</strong> Ketuk <strong>⚪ Bola Kulit</strong> di Talenan Seng tengah lalu ketuk/geser 4–5x hingga melebar tipis transparan → ketuk <strong>1 Wajan Datar Raksasa di Kanan</strong> untuk membentangkannya di minyak panas!</li>
-            <li><strong>2. Kocok Telur Bebas &amp; Daging Sapi (Gelas Kiri + Bumbu Depan):</strong> Pecahkan <strong>+🥚 T.Ayam</strong> atau <strong>+🦆 T.Bebek</strong> <strong>BERAPAPUN butir</strong> (1, 2, 3, 5, 10+!) + tambahkan <strong>🥩 Daging Sapi</strong> &amp; bumbu di depan (D.Bawang, Bombay, B.Kari, Rawit, 🧀Keju) → ketuk Gelas untuk kocok → tuang ke kulit di Wajan Kanan! <em>Makin banyak telur = martabak makin besar, tebal, butuh waktu goreng pas, harga &amp; rating makin tinggi!</em></li>
-            <li><strong>3. Lipat 4 Sisi Smooth, Siram Minyak &amp; Balik (Wajan Kanan):</strong> Ketuk/geser Wajan Kanan 4x untuk melipat 4 sisi kulit secara mulus → ketuk saat goreng untuk siram minyak panas → begitu keemasan ketuk <strong>🔄 BALIK</strong> → matang merata ketuk <strong>✓ ANGKAT</strong> ke Talenan Seng tengah!</li>
-            <li><strong>4. Potong Kape, Dus &amp; Go Global:</strong> Potong 3x di Talenan Seng tengah (<em>KRESS!</em>) → ketuk <strong>📦 Dus</strong> di kiri bawah (otomatis +Kuah Cuko &amp; Acar!) → pajang ke <strong>Etalase Pemanas Sapi</strong> atau langsung serahkan ke kantong pembeli!</li>
+            <li><strong>1. Terima Pesanan Pelanggan:</strong> Pelanggan datang, menyebutkan pesanan (jumlah telur ayam/bebek + bumbu/keju) di balon &amp; tiket atas Talenan Seng, lalu <strong>sabar menunggu</strong> kamu masak dadakan (tanpa stok etalase!).</li>
+            <li><strong>2. Banting Kulit &amp; Kocok Telur Bebas:</strong> Banting-putar <strong>⚪ Kulit</strong> di Talenan Seng Tengah lalu bentangkan ke <strong>Wajan Kanan</strong>. Pecahkan <strong>+🥚 Ayam</strong> atau <strong>+🦆 Bebek</strong> (bebas berapapun butir!) + <strong>🥩 Sapi</strong> &amp; bumbu depan sesuai pesanan → kocok di Gelas → tuang ke Wajan!</li>
+            <li><strong>3. Lipat 4 Sisi Smooth, Goreng &amp; Balik:</strong> Ketuk/geser Wajan Kanan 4x untuk lipat amplop mulus → siram minyak panas → begitu keemasan ketuk <strong>🔄 BALIK</strong> → matang ketuk <strong>✓ ANGKAT</strong> ke Talenan Seng tengah!</li>
+            <li><strong>4. Potong Kape, Dus &amp; Serahkan Fresh:</strong> Potong 3x di Talenan Seng (<em>KRESS!</em>) → ketuk <strong>📦 Dus</strong> (otomatis +Kuah Cuko &amp; Acar!) → ketuk dus/kantong pembeli (atau dibantu Karyawan!) untuk langsung diserahkan hangat!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>
@@ -367,6 +367,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=28"></script>
+  <script type="module" src="./js/game.js?v=29"></script>
 </body>
 </html>

@@ -181,6 +181,7 @@ export function createInitialSave() {
       displaySold: 0,
       lambSold: 0,
       jumboSold: 0,
+      duckSold: 0,
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
@@ -335,6 +336,11 @@ export class GameState {
       meatType: 'beef',
       chickenEggs: 0,
       duckEggs: 0,
+      hasScallion: false,
+      hasBombay: false,
+      hasCurry: false,
+      hasChili: false,
+      hasCheese: false,
       extraCost: 0,
       quality: 100,
       serveTemp: 95,
@@ -426,6 +432,7 @@ export class GameState {
       displaySold: 0,
       lambSold: 0,
       jumboSold: 0,
+      duckSold: 0,
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
@@ -594,21 +601,21 @@ export class GameState {
         delete mergedStock.squid;
         delete mergedStock.skewers;
         delete mergedStock.drinks;
+        // Made-to-order v29 migration: refund any old pre-cooked display boxes back into raw ingredients so nothing is lost!
+        const oldDispCount = Array.isArray(parsed.displayRoujiamo) ? parsed.displayRoujiamo.length : 0;
+        if (oldDispCount > 0) {
+          mergedStock.buns = (mergedStock.buns || 0) + oldDispCount;
+          mergedStock.beef = (mergedStock.beef || 0) + oldDispCount;
+          mergedStock.eggs = (mergedStock.eggs || 0) + oldDispCount * 2;
+          mergedStock.wrappers = (mergedStock.wrappers || 0) + oldDispCount;
+        }
         this.save = {
           ...base,
           ...parsed,
           geo: { ...base.geo, ...(parsed.geo || {}) },
           upgrades: mergedUpgrades,
           stock: mergedStock,
-          displayRoujiamo: Array.isArray(parsed.displayRoujiamo)
-            ? parsed.displayRoujiamo.map((d) => ({
-                ...d,
-                variant: 'beef',
-                chickenEggs: d.chickenEggs ?? (d.duckEggs ? 0 : 2),
-                duckEggs: d.duckEggs ?? 0,
-                label: 'Sapi'
-              }))
-            : [],
+          displayRoujiamo: [],
           prices: {
             beef: parsed.prices?.beef || 30000,
             roujiamo: parsed.prices?.beef || parsed.prices?.roujiamo || 30000
@@ -1306,6 +1313,9 @@ export class GameState {
     this.shiftCloseClock = null;
     this.storeOpen = true;
     this.closingQueueMode = false;
+    this.prepTasks = { veggies: true, broth: true, chili: true };
+    this.customers = [];
+    this.spawnTimer = 0.7;
 
     const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
     this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
@@ -1639,6 +1649,11 @@ export class GameState {
       meatType: 'beef',
       chickenEggs: slot.chickenEggs,
       duckEggs: slot.duckEggs,
+      hasScallion: !!slot.hasScallion,
+      hasBombay: !!slot.hasBombay,
+      hasCurry: !!slot.hasCurry,
+      hasChili: !!slot.hasChili,
+      hasCheese: !!slot.hasCheese,
       extraCost: slot.extraCost || 0,
       quality: Math.max(60, Math.min(100, q)),
       serveTemp: Math.round(Math.max(85, this.griddle.temp * 0.65)),
@@ -1850,6 +1865,69 @@ export class GameState {
     return base * this.rt.events.crowdMult * this.getPriceDemandFactor();
   }
 
+  _generateCustomerOrder(isRegular = false, isOjol = false) {
+    const roll = Math.random();
+    let eggKind = Math.random() < 0.38 ? 'duck' : 'chicken';
+    let eggCount = 2;
+    if (roll < 0.10) { eggCount = 1; eggKind = 'chicken'; }
+    else if (roll < 0.42) eggCount = 2;
+    else if (roll < 0.72) eggCount = 3;
+    else if (roll < 0.90) eggCount = 4;
+    else if (roll < 0.97) eggCount = 5;
+    else eggCount = isRegular ? 6 : 5;
+
+    const wantScallion = Math.random() < 0.85;
+    const wantBombay = Math.random() < 0.34;
+    const wantCurry = Math.random() < 0.65;
+    const wantChili = Math.random() < 0.38;
+    const wantCheese = Math.random() < (isRegular ? 0.42 : 0.28);
+
+    const eggLabel = eggKind === 'duck' ? `🦆${eggCount} Bebek` : `🥚${eggCount} Ayam`;
+    const parts = [eggLabel, '🥩Sapi'];
+    if (wantScallion) parts.push('🥬D.Bwg');
+    if (wantBombay) parts.push('🧅Bmby');
+    if (wantCurry) parts.push('🍛Kari');
+    if (wantChili) parts.push('🌶️Rwt');
+    if (wantCheese) parts.push('🧀Keju');
+
+    return {
+      eggKind,
+      eggCount,
+      wantScallion,
+      wantBombay,
+      wantCurry,
+      wantChili,
+      wantCheese,
+      eggLabel,
+      shortText: parts.join(' • ')
+    };
+  }
+
+  evaluateOrderMatch(order, cb) {
+    if (!order || !cb) return { exactMatch: true, penalty: 0, note: '' };
+    const totalEggs = (cb.chickenEggs || 0) + (cb.duckEggs || 0);
+    let penalty = 0;
+    const missing = [];
+    if (totalEggs < order.eggCount) {
+      penalty += 0.35;
+      missing.push(`kurang telur (${totalEggs}/${order.eggCount})`);
+    }
+    if (order.eggKind === 'duck' && (cb.duckEggs || 0) <= 0) {
+      penalty += 0.25;
+      missing.push('minta telur bebek');
+    }
+    if (order.wantCheese && !cb.hasCheese) { penalty += 0.22; missing.push('keju'); }
+    if (order.wantChili && !cb.hasChili) { penalty += 0.14; missing.push('rawit'); }
+    if (order.wantScallion && !cb.hasScallion) { penalty += 0.12; missing.push('d.bawang'); }
+    if (order.wantCurry && !cb.hasCurry) { penalty += 0.12; missing.push('kari'); }
+    if (order.wantBombay && !cb.hasBombay) { penalty += 0.10; missing.push('bombay'); }
+    return {
+      exactMatch: missing.length === 0,
+      penalty: Math.min(0.85, penalty),
+      note: missing.length ? `Kurang: ${missing.slice(0, 2).join(', ')}` : '🎯 Pas Pesanan!'
+    };
+  }
+
   spawnCustomer() {
     if (this.customers.length >= 4) return;
     const loc = this.getActiveLocationObj();
@@ -1860,18 +1938,20 @@ export class GameState {
       : 0;
     const isOjol = Math.random() < ojolChance;
 
-    // 100% Martabak Telor Sapi!
+    // 100% Martabak Telor Sapi — Made Fresh to Order!
     const wantedVariant = 'beef';
 
     if (isOjol) {
-      const qtyWanted = Math.random() < 0.58 ? 1 : (Math.random() < 0.85 ? 2 : 3);
+      const qtyWanted = Math.random() < 0.65 ? 1 : 2;
       const platform = OJOL_PLATFORMS[Math.floor(Math.random() * OJOL_PLATFORMS.length)];
       const skins = ['#d5a179', '#c9956e', '#c48f68', '#dfb08c'];
+      const order = this._generateCustomerOrder(false, true);
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: true,
         isRegular: false,
         wantedVariant,
+        order,
         matchedCount: 0,
         platform,
         style: {
@@ -1907,13 +1987,15 @@ export class GameState {
       const visits = (this.save.regularCustomers && this.save.regularCustomers[style.name]) || 0;
       const isRegular = visits >= 2;
       const qtyWanted = isRegular
-        ? (Math.random() < 0.45 ? 2 : (Math.random() < 0.82 ? 3 : 4))
-        : (Math.random() < 0.72 ? 1 : (Math.random() < 0.94 ? 2 : 3));
+        ? (Math.random() < 0.58 ? 1 : (Math.random() < 0.90 ? 2 : 3))
+        : (Math.random() < 0.78 ? 1 : 2);
+      const order = this._generateCustomerOrder(isRegular, false);
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: false,
         isRegular,
         wantedVariant,
+        order,
         matchedCount: 0,
         platform: null,
         style,
@@ -2335,8 +2417,8 @@ export class GameState {
       }
     }
 
-    // DEDICATED FRONT-COUNTER EMPLOYEE: Strictly serves customers their EXACT ordered variant from the 3 Display Racks!
-    // (Player cooks & stocks the 3 Display Racks — Employee handles front-counter serving & cleaning!)
+    // MADE-TO-ORDER EMPLOYEE ASSISTANT:
+    // Automatically helps pack sliced Martabak into Batik boxes (+Cuko/Acar), hands fresh boxed Martabak to the waiting customer, & keeps the wok/table clean!
     this.employeeStove.frying = false;
     this.employeeStove.progress = 0;
     if (this.employeeEmptyCallCooldown > 0) this.employeeEmptyCallCooldown = Math.max(0, this.employeeEmptyCallCooldown - dt);
@@ -2347,27 +2429,28 @@ export class GameState {
       const speedMult = (umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38) * trainBoost;
 
       const front = this.getFrontCustomer();
-      if (front && front.qtyReceived < front.qtyWanted) {
-        const want = front.wantedVariant || 'beef';
-        const availCount = this.getDisplayItems(want).length;
-        if (availCount > 0) {
-          this.employeeServeTimer -= dt * speedMult;
-          if (this.employeeServeTimer <= 0) {
-            this.employeeServeTimer = 0.72;
-            const res = this.serveDisplayRoujiamo(callbacks, true, want);
-            if (res.ok) {
-              const ic = want === 'lamb' ? '🐐' : want === 'chicken' ? '🍗' : '🥩';
-              this.employeeBubble = { text: `✓ Saji ${ic}${res.label}!`, timer: 1.5 };
-              callbacks.onEmployeeAssist?.(`Martabak ${res.label}`, false);
-            }
+      if (this.cutBoard.stage === 'sliced') {
+        this.employeeServeTimer -= dt * speedMult;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 1.0;
+          const bRes = this.boxCutBoard();
+          if (bRes.ok) {
+            this.employeeBubble = { text: '📦 Kemas Dus + Cuko!', timer: 1.6 };
           }
-        } else if (this.employeeEmptyCallCooldown <= 0) {
-          this.employeeEmptyCallCooldown = 4.2;
-          const vName = want === 'lamb' ? '🐐Kambing' : want === 'chicken' ? '🍗Ayam' : '🥩Sapi';
-          this.employeeBubble = { text: `📣 Bos! ${vName} habis!`, timer: 2.8 };
+        }
+      } else if (this.cutBoard.stage === 'boxed' && front && front.qtyReceived < front.qtyWanted) {
+        this.employeeServeTimer -= dt * speedMult;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 1.1;
+          if (this.glass.pos < 0.82) { this.glass.target = 1.0; this.glass.autoReturn = true; }
+          this.cutBoard.stage = 'delivering';
+          this.cutBoard.deliverAnim = 0;
+          this.cutBoard.deliverTargetCustomerId = front.id;
+          this.employeeBubble = { text: '✓ Saji Fresh!', timer: 1.6 };
+          callbacks.onEmployeeAssist?.('Martabak Sapi Fresh', false);
         }
       } else {
-        this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.45);
+        this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.9);
       }
 
       // Auto-clean griddle periodically when UMR-compliant
@@ -2376,7 +2459,7 @@ export class GameState {
         if (this.employeeCleanTimer <= 0) {
           this.employeeCleanTimer = 6.5;
           this.save.hygiene = Math.min(100, this.save.hygiene + 28);
-          this.employeeBubble = { text: '🧹 Bersih plat', timer: 1.6 };
+          this.employeeBubble = { text: '🧹 Bersih wajan', timer: 1.6 };
         }
       }
     }
@@ -2486,6 +2569,7 @@ export class GameState {
 
     const cb = this.cutBoard;
     const tier = getMartabakEggTier(cb.chickenEggs || 0, cb.duckEggs || 0);
+    const match = this.evaluateOrderMatch(customer.order, cb);
     const portionPrice = this.getMartabakTotalPrice(cb);
     const isPipingHot = (cb.serveTemp || 90) >= 68;
     const isWellChopped = (cb.quality || 85) >= 68;
@@ -2493,13 +2577,20 @@ export class GameState {
     customer.qtyReceived++;
     customer.pendingTotal += portionPrice;
     customer.bagBounce = 1.0;
-    customer.matchedCount = (customer.matchedCount || 0) + 1;
-    this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
+    if (match.exactMatch) {
+      customer.matchedCount = (customer.matchedCount || 0) + 1;
+      this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
+    } else if (match.note) {
+      callbacks.onToast?.(`💬 ${customer.style.name}: "${match.note}"`, 2200);
+    }
     if (tier.total >= 3) {
       this.save.dailyStats.jumboSold = (this.save.dailyStats.jumboSold || 0) + 1;
     }
+    if ((cb.duckEggs || 0) > 0) {
+      this.save.dailyStats.duckSold = (this.save.dailyStats.duckSold || 0) + 1;
+    }
     if (this.save.geo?.isInternational) {
-      this.addCountryFame(Math.max(3, tier.fameBonus));
+      this.addCountryFame(Math.max(3, tier.fameBonus + (match.exactMatch ? 1 : 0)));
     }
     if (tier.isViral) {
       callbacks.onToast?.(`📸 VIRAL! Martabak Sapi ${tier.total} Telur (${tier.tier}) direkam pembeli!`);
@@ -2508,14 +2599,15 @@ export class GameState {
     this.save.totalPortionsSold++;
 
     this.cutBoard = this._emptyCutBoard();
-    this._checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, false, true, tier);
+    this._checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, false, match.exactMatch, tier, match.penalty);
   }
 
-  _checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, byEmployee = false, matchedVariant = true, eggTier = null) {
+  _checkCustomerOrderComplete(customer, isPipingHot, isWellChopped, callbacks, byEmployee = false, matchedVariant = true, eggTier = null, orderPenalty = 0) {
     const finishedAll = customer.qtyReceived >= customer.qtyWanted;
 
-    let stars = isPipingHot && isWellChopped ? 4.85 : 4.25;
-    if (matchedVariant) stars += 0.12;
+    let stars = isPipingHot && isWellChopped ? 4.88 : 4.25;
+    if (matchedVariant) stars += 0.15;
+    else stars -= Math.max(0.2, orderPenalty || 0.3);
     if (eggTier) stars += (eggTier.ratingBonus || 0);
     if (this.save.hygiene < 35) stars -= 0.7;
     if (this.getPriceDemandFactor() < 0.7) stars -= 0.5;

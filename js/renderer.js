@@ -984,47 +984,56 @@ export class GameRenderer {
 
   _drawMinimalBuyerBadge(ctx, L, customer, state) {
     const { w, streetH, eaveY, glassBtn, isLand } = L;
-    const bw = isLand ? Math.min(132, Math.round(w * 0.17)) : Math.min(114, Math.round(w * 0.32));
-    const bh = 36;
+    const bw = isLand ? Math.min(205, Math.round(w * 0.25)) : Math.min(160, Math.round(w * 0.44));
+    const bh = 44;
     const bx = isLand
-      ? Math.min(w - bw - 118, Math.max(customer.visualX * w + 32, w * 0.37))
-      : Math.min(w - bw - 10, Math.max(w * 0.44, customer.visualX * w + 22));
+      ? Math.min(w - bw - 102, Math.max(customer.visualX * w + 30, w * 0.36))
+      : Math.min(w - bw - 8, Math.max(w * 0.40, customer.visualX * w + 18));
     // Strictly below eave / Location Road Sign and strictly above counter!
-    const minBy = isLand ? (eaveY + 10) : (eaveY + 29);
-    const maxBy = Math.max(minBy, (isLand ? (streetH - bh - 5) : (glassBtn.y - bh - 4)));
-    const by = Math.max(minBy, Math.min(maxBy, Math.round(eaveY + (streetH - eaveY - bh) * 0.45)));
+    const minBy = isLand ? (eaveY + 6) : (eaveY + 28);
+    const maxBy = Math.max(minBy, (isLand ? (streetH - bh - 4) : (glassBtn.y - bh - 4)));
+    const by = Math.max(minBy, Math.min(maxBy, Math.round(eaveY + (streetH - eaveY - bh) * 0.42)));
     const econ = (state && state.getEconomy) ? state.getEconomy() : null;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-    ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
-    ctx.strokeStyle = customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#c88d3a');
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
+    ctx.strokeStyle = customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#d97706');
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill(); ctx.stroke();
     ctx.shadowBlur = 0;
 
-    ctx.fillStyle = 'rgba(255, 250, 240, 0.96)';
-    ctx.beginPath(); ctx.moveTo(bx + 2, by + 13); ctx.lineTo(bx - 7, by + 19); ctx.lineTo(bx + 2, by + 25); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
+    ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 7, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
 
+    const qtyTxt = `${customer.qtyReceived}/${customer.qtyWanted} dus`;
     if (customer.isOjol) {
       const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
       const brandName = (econ && econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
       ctx.fillStyle = customer.platform.badgeBg;
-      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 10, 14, 5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 56, 13.5, 4.5); ctx.fill();
       ctx.fillStyle = customer.platform.badgeText;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, brandName, bx + bw / 2, by + 11.2, bw - 16, 8.8, 6.8, 800);
+      this._drawFitText(ctx, brandName, bx + 5 + (bw - 56) / 2, by + 10.8, bw - 62, 8.4, 6.4, 800);
+      ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right';
+      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 10.8, 46, 8.2, 6.4, 900);
     } else {
       const dispName = customer.isRegular ? `❤️${customer.style.name}` : customer.style.name;
       ctx.fillStyle = customer.isRegular ? '#be123c' : '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 46, 9.0, 6.8, 800);
+      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 82, 8.8, 6.6, 800);
       const ewalletLbl = (econ && econ.ewalletName) || 'DANA';
       ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, customer.isQRIS ? ewalletLbl : 'Tunai', bx + bw - 7, by + 5.5, 44, 8.2, 6.4, 800);
+      this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 5.0, 76, 7.8, 6.0, 800);
     }
 
-    ctx.fillStyle = '#1e293b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `🥩Martabak Sapi • ${customer.qtyReceived}/${customer.qtyWanted}p`, bx + bw / 2, by + 27.5, bw - 10, 9.6, 6.8, 800);
+    // EXACT FRESH ORDER LINE!
+    const orderTxt = customer.order?.shortText || '🥚2 Ayam • 🥩Sapi • 🥬D.Bwg';
+    ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, orderTxt, bx + bw / 2, by + 24.5, bw - 10, 8.8, 6.2, 900);
+
+    // Friendly patient waiting note
+    ctx.fillStyle = '#b45309'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, '⏳ Menunggu dimasak fresh...', bx + bw / 2, by + 36.8, bw - 10, 7.4, 5.8, 700);
     ctx.restore();
   }
 
@@ -1377,21 +1386,14 @@ export class GameRenderer {
     // Top bezel strip: LEFT = Open/Close-to-Cook Pill, CENTER = Zone Label, RIGHT = Wok Temp Pill!
     const tempPillW = 54, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 15.5;
     const stb = L.storeToggleBtn || { x: plate.x + 2, y: tempPillY, w: Math.min(Math.max(96, tempPillX - plate.x - 6), 192), h: 14.5 };
-    const isClosedPrep = !state.storeOpen;
     const openTxt = state.closingQueueMode
-      ? `⏳ Tutup stlh antrean`
-      : isClosedPrep
-        ? `🔒 TUTUP (Masak Stok) • Buka`
-        : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Tutup Masak`;
-    ctx.fillStyle = state.closingQueueMode
-      ? 'rgba(154, 52, 18, 0.92)'
-      : isClosedPrep ? 'rgba(146, 64, 14, 0.95)' : 'rgba(15, 36, 26, 0.92)';
-    ctx.strokeStyle = state.closingQueueMode
-      ? '#fdba74'
-      : isClosedPrep ? '#fde047' : 'rgba(105, 224, 131, 0.6)';
-    ctx.lineWidth = isClosedPrep ? 1.5 : 1.1;
+      ? '⏳ Tutup stlh antrean'
+      : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Masak Dadakan`;
+    ctx.fillStyle = state.closingQueueMode ? 'rgba(154, 52, 18, 0.92)' : 'rgba(15, 36, 26, 0.92)';
+    ctx.strokeStyle = state.closingQueueMode ? '#fdba74' : 'rgba(105, 224, 131, 0.6)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.roundRect(stb.x, stb.y, stb.w, stb.h, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : isClosedPrep ? '#fef08a' : '#bbf7d0';
+    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : '#bbf7d0';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 8, 8.0, 5.8, 800);
 
@@ -1432,70 +1434,93 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // SINGLE WIDE WARM GLASS ETALASE CABINET: MARTABAK TELOR SAPI (Shows egg-tier badge of stacked boxes!)
+  // LIVE MADE-TO-ORDER TICKET BAR ON TOP OF TALENAN SENG (Replaces pre-made Etalase — pure fresh cook to order!)
   _drawRoujiamoDisplayRack(ctx, L, state) {
     const rack = L.displayRack;
-    const items = state.save.displayRoujiamo || [];
-    const count = items.length;
-    const cap = state.getDisplayCapacity ? state.getDisplayCapacity() : 75;
     const front = state.getFrontCustomer();
     const cb = state.cutBoard || {};
-    const canPut = cb.stage === 'boxed' && count < cap;
-    const canServe = !canPut && front && front.qtyReceived < front.qtyWanted && count > 0;
-    const pulse = (canPut || canServe) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
+    const slot = (state.wokSlots && state.wokSlots[0]) || {};
+    const cup = state.mixingCup || {};
+    const readyToServe = cb.stage === 'boxed' && front && front.qtyReceived < front.qtyWanted;
+    const pulse = 0.65 + Math.sin(this.time * 7.5) * 0.35;
 
     ctx.save();
-    ctx.fillStyle = count > 0 ? 'rgba(66, 30, 14, 0.90)' : 'rgba(28, 18, 12, 0.80)';
-    ctx.strokeStyle = canPut
-      ? `rgba(253, 224, 71, ${pulse})`
-      : canServe
-        ? `rgba(74, 222, 128, ${pulse})`
-        : 'rgba(251, 191, 36, 0.58)';
-    ctx.lineWidth = (canPut || canServe) ? 2.1 : 1.2;
+    ctx.fillStyle = readyToServe
+      ? 'rgba(21, 128, 61, 0.95)'
+      : front
+        ? 'rgba(15, 23, 42, 0.92)'
+        : 'rgba(30, 41, 59, 0.80)';
+    ctx.strokeStyle = readyToServe
+      ? `rgba(134, 239, 172, ${pulse})`
+      : front ? 'rgba(251, 191, 36, 0.72)' : 'rgba(148, 163, 184, 0.42)';
+    ctx.lineWidth = readyToServe ? 2.2 : 1.3;
     ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 6); ctx.fill(); ctx.stroke();
 
-    // Warm glass halogen sheen
-    ctx.save();
-    ctx.beginPath(); ctx.roundRect(rack.x + 1, rack.y + 1, rack.w - 2, rack.h - 2, 5); ctx.clip();
-    const glassSheen = ctx.createLinearGradient(rack.x, rack.y, rack.x + rack.w * 0.7, rack.y + rack.h);
-    glassSheen.addColorStop(0, 'rgba(254, 240, 178, 0.24)');
-    glassSheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.05)');
-    glassSheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = glassSheen;
-    ctx.fillRect(rack.x, rack.y, rack.w, rack.h);
-    ctx.restore();
-
-    const pillW = Math.min(Math.round(rack.w * 0.56), 138);
-    const pillX = rack.x + rack.w - pillW - 2.5;
-    const pillY = rack.y + 2.5;
-    const pillH = rack.h - 5;
-
-    const boxImg = sprites.get('martabakBoxClosed') || sprites.get('packedRoujiamo');
-    const itemSize = Math.min(rack.h - 3, 21);
-    const stepX = Math.max(9, Math.min(16, itemSize * 0.72));
-    for (let i = 0; i < count; i++) {
-      const ix = rack.x + 4 + itemSize * 0.48 + i * stepX;
-      if (ix + itemSize * 0.4 > pillX - 2) break;
-      if (boxImg) this._drawFit(ctx, boxImg, ix, rack.cy, itemSize * 1.18, itemSize);
+    if (readyToServe) {
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(
+        ctx,
+        `📦 KETUK SERAHKAN FRESH KE ${front.style.name.toUpperCase()} (${front.qtyReceived}/${front.qtyWanted} dus)!`,
+        rack.cx, rack.cy + 0.5, rack.w - 10, 8.8, 6.2, 900
+      );
+      ctx.restore();
+      return;
     }
 
-    ctx.fillStyle = canPut
-      ? 'rgba(180, 83, 9, 0.96)'
-      : canServe
-        ? 'rgba(21, 128, 61, 0.96)'
-        : 'rgba(127, 29, 29, 0.90)';
-    ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 4.5); ctx.fill();
+    if (!front || !front.order) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, '⏳ Menunggu pelanggan datang & memesan... (Masak Dadakan)', rack.cx, rack.cy + 0.5, rack.w - 10, 8.2, 6.0, 800);
+      ctx.restore();
+      return;
+    }
 
-    ctx.fillStyle = canPut ? '#fef08a' : canServe ? '#dcfce7' : '#fff7ed';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const nextItem = items[0];
-    const nextTag = nextItem?.eggDesc ? ` (${nextItem.eggDesc})` : '';
-    const labelTxt = canPut
-      ? `➕ Pajang Sapi (${count}/${cap})`
-      : canServe
-        ? `⚡ Sajikan Sapi${nextTag} • ${count}`
-        : `🥩 Etalase Sapi: ${count}/${cap}${nextTag}`;
-    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 6, 8.2, 5.8, 900);
+    // Active cooking source to show live green checkmarks as player adds each ordered ingredient!
+    const src = (cb.stage === 'cooked' || cb.stage === 'sliced' || cb.stage === 'boxed')
+      ? cb
+      : (slot.stage === 'filled' || slot.stage === 'frying1' || slot.stage === 'frying2')
+        ? slot
+        : cup;
+    const curEggs = (src.chickenEggs || 0) + (src.duckEggs || 0);
+    const ord = front.order;
+    const chips = [
+      {
+        label: ord.eggLabel,
+        done: curEggs >= ord.eggCount && (ord.eggKind !== 'duck' || (src.duckEggs || 0) > 0)
+      },
+      { label: '🥩Sapi', done: src.meatType === 'beef' || cb.stage !== 'none' || (slot.stage !== 'empty' && slot.stage !== 'skin') }
+    ];
+    if (ord.wantScallion) chips.push({ label: '🥬D.Bwg', done: !!src.hasScallion });
+    if (ord.wantBombay) chips.push({ label: '🧅Bmby', done: !!src.hasBombay });
+    if (ord.wantCurry) chips.push({ label: '🍛Kari', done: !!src.hasCurry });
+    if (ord.wantChili) chips.push({ label: '🌶️Rwt', done: !!src.hasChili });
+    if (ord.wantCheese) chips.push({ label: '🧀Keju', done: !!src.hasCheese });
+
+    // Left compact header: "📋 Mbak Sari (0/1)"
+    const hdrW = Math.min(Math.round(rack.w * 0.30), 92);
+    ctx.fillStyle = '#fde047';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `📋 ${front.style.name} (${front.qtyReceived}/${front.qtyWanted})`, rack.x + 5, rack.cy + 0.5, hdrW - 6, 8.0, 5.8, 900);
+
+    // Live order checklist chips!
+    const areaX = rack.x + hdrW + 2;
+    const areaW = rack.w - hdrW - 6;
+    const gap = 3;
+    const chipW = Math.max(24, (areaW - gap * (chips.length - 1)) / chips.length);
+    const chipH = rack.h - 6;
+    const chipY = rack.y + 3;
+    for (let i = 0; i < chips.length; i++) {
+      const ch = chips[i];
+      const cx = areaX + i * (chipW + gap);
+      ctx.fillStyle = ch.done ? 'rgba(21, 128, 61, 0.94)' : 'rgba(51, 65, 85, 0.92)';
+      ctx.strokeStyle = ch.done ? '#86efac' : 'rgba(251, 191, 36, 0.50)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(cx, chipY, chipW, chipH, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ch.done ? '#dcfce7' : '#fef3c7';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, ch.done ? `✓${ch.label}` : ch.label, cx + chipW / 2, chipY + chipH / 2 + 0.4, chipW - 4, 7.4, 5.2, 800);
+    }
     ctx.restore();
   }
 
@@ -2064,7 +2089,7 @@ export class GameRenderer {
       : cb.stage === 'sliced'
         ? `📦 Masuk Dus!`
         : cb.stage === 'boxed'
-          ? `✓ Pajang / Saji`
+          ? '✓ Serahkan Pembeli!'
           : '🔪 Potong Kape';
     this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.5, 5.2, 800);
     ctx.restore();

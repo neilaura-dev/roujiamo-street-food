@@ -177,11 +177,11 @@ export const STOCK_ITEMS = [
   { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 25000, baseMax: 6, perishable: false, desc: 'Tabung LPG cadangan untuk kompor wajan datar martabak' }
 ];
 
-// Target / Misi Harian
+// Target / Misi Harian (Sistem Masak Dadakan sesuai Pesanan Pelanggan!)
 export const DAILY_MISSIONS = [
   { id: 'sell_jumbo_3', title: 'Jual 3 Martabak Spesial/Jumbo (3+ Telur)', icon: '🥚', statKey: 'jumboSold', target: 3, rewardCash: 85000, rewardRating: 0.05 },
-  { id: 'sell_matched_6', title: 'Sajikan 6 Martabak Sapi Berkualitas', icon: '🎯', statKey: 'matchedServed', target: 6, rewardCash: 75000, rewardRating: 0.05 },
-  { id: 'display_serve_5', title: 'Sajikan 5 Dus dari Etalase Hangat', icon: '🔥', statKey: 'displaySold', target: 5, rewardCash: 60000, rewardRating: 0.03 }
+  { id: 'sell_matched_5', title: 'Sajikan 5 Pesanan Pas & Fresh!', icon: '🎯', statKey: 'matchedServed', target: 5, rewardCash: 80000, rewardRating: 0.06 },
+  { id: 'sell_duck_3', title: 'Masak 3 Pesanan Telur Bebek', icon: '🦆', statKey: 'duckSold', target: 3, rewardCash: 70000, rewardRating: 0.04 }
 ];
 
 // 6 UPGRADE LEVEL 1-10 (Harga realistis & menantang!)

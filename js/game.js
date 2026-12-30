@@ -441,53 +441,27 @@ function actionCleanGriddle() {
   }
 }
 
-// Tap Warm Glass Etalase Martabak Sapi (on top of Talenan Seng Tengah)!
-function actionTapDisplayRack(variant = 'beef') {
+// Tap Live Order Ticket Strip on top of Talenan Seng:
+// - If Martabak box is ready -> immediately hands fresh to waiting customer!
+// - Otherwise shows a clear reminder of the waiting customer's exact order!
+function actionTapDisplayRack() {
   const L = renderer.layout;
   const rack = L.displayRack;
+  const front = state.getFrontCustomer();
 
   if (state.cutBoard.stage === 'boxed') {
-    const put = state.putWrappedIntoDisplay();
-    if (put.ok) {
-      sound.playPaperWrap();
-      const badge = put.tier?.badge ? ` ${put.tier.badge}` : '';
-      particles.spawnPopup(rack.cx, rack.y - 4, `🥩${badge} (${put.count}/${state.getDisplayCapacity()}) • ${fmtShort(put.price)}`, '#fde047', 11.5);
+    if (front && front.qtyReceived < front.qtyWanted) {
+      actionDeliverToBag();
     } else {
-      sound.playError();
-      particles.spawnPopup(rack.cx, rack.y - 4, put.reason, '#fca5a5', 11);
+      particles.spawnPopup(rack.cx, rack.y - 4, '⏳ Tunggu pelanggan datang!', '#fde047', 11);
     }
     return;
   }
 
-  const slotItems = state.getDisplayItems('beef');
-  const front = state.getFrontCustomer();
-  if (front && front.qtyReceived < front.qtyWanted && slotItems.length > 0) {
-    if (state.glass.pos < 0.72) {
-      state.glass.target = 1.0;
-      state.glass.autoReturn = true;
-      sound.playGlassSlide(true);
-      setTimeout(() => {
-        if (state.glass.autoReturn) {
-          state.glass.target = state.glass.userTarget;
-          state.glass.autoReturn = false;
-          sound.playGlassSlide(false);
-        }
-      }, 600);
-    }
-    const res = state.serveDisplayRoujiamo(stateCallbacks, false, 'beef');
-    if (res.ok) {
-      sound.playPlasticBag();
-      hands.trigger('deliverToBag', { bagX: front.visualX * L.w, bagY: L.streetH - 8 });
-      const tBadge = res.tier ? ` (${res.tier.badge} ${res.tier.tier})` : '';
-      particles.spawnPopup(rack.cx, rack.y - 4, `⚡ Saji Sapi${tBadge}!`, '#86efac', 12);
-      return;
-    }
-  }
-
-  if (slotItems.length === 0) {
-    particles.spawnPopup(rack.cx, rack.y - 4, 'Etalase Sapi kosong', '#fde047', 11);
+  if (front && front.order) {
+    particles.spawnPopup(rack.cx, rack.y - 4, `📋 ${front.style.name}: ${front.order.shortText}`, '#fef08a', 11);
   } else {
-    particles.spawnPopup(rack.cx, rack.y - 4, `Etalase Sapi: ${slotItems.length}/${state.getDisplayCapacity()}`, '#86efac', 11);
+    particles.spawnPopup(rack.cx, rack.y - 4, '⏳ Menunggu pembeli datang memesan...', '#cbd5e1', 11);
   }
 }
 
@@ -683,7 +657,7 @@ function actionTapCutBoard() {
   if (cb.stage === 'boxed') {
     const front = state.getFrontCustomer();
     if (front && front.qtyReceived < front.qtyWanted) actionDeliverToBag();
-    else actionTapDisplayRack(cb.meatType || 'beef');
+    else particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 10, '⏳ Tunggu pembeli datang!', '#fde047', 11);
   }
 }
 
@@ -789,7 +763,7 @@ canvas.addEventListener('pointerup', (e) => {
     case 'oilBottles': actionDrizzleOil(); break;
     case 'storeToggle':
       sound.playSwitchClick();
-      state.setStoreOpenMode(!state.storeOpen, stateCallbacks);
+      showToast('🍳 Sistem Masak Dadakan: pelanggan datang, memesan & sabar menunggu! Pakai tombol 🚪 Tutup untuk akhiri jualan.', 2800);
       break;
     case 'displayBeef': actionTapDisplayRack('beef'); break;
     case 'displayChicken': actionTapDisplayRack('chicken'); break;
@@ -844,19 +818,20 @@ function openPrepPhase(resetAll = false) {
   eatModal.classList.add('hidden');
   walletModal.classList.add('hidden');
   closeStoreModal.classList.add('hidden');
-  hudBar.classList.add('hidden');
-  eventBanner.classList.add('hidden');
+  prepModal.classList.add('hidden');
 
   let offlineRep = null;
   if (resetAll) {
     state.resetAll();
   } else {
     offlineRep = state.processOfflineEmployeeShift();
-    state.enterPrepPhase();
   }
 
-  prepModal.classList.remove('hidden');
-  renderPrepModal();
+  // Pure Made-to-Order: jump STRAIGHT behind the cart without pre-prep screen or pre-made stock!
+  hudBar.classList.remove('hidden');
+  state.openCartShift();
+  syncHudClearance();
+  updateHud();
 
   if (offlineRep) {
     showOfflineReportModal(offlineRep);
@@ -866,6 +841,8 @@ function openPrepPhase(resetAll = false) {
   } else if (state.save.homeKwh <= 3.0) {
     sound.playTokenBeep();
     showToast('⚡ Token listrik rumah hampir habis!');
+  } else {
+    showToast('🍳 Lapak buka! Pelanggan segera datang memesan & menunggu.', 2400);
   }
 }
 
@@ -1213,14 +1190,13 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     `;
     container.appendChild(eggInfoCard);
 
-    const dCap = state.getDisplayCapacity();
     const regCount = Object.values(state.save.regularCustomers || {}).filter((v) => v >= 2).length;
     const dispCard = document.createElement('div');
     dispCard.className = 'shop-item';
     dispCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🔥 Etalase Sapi: <strong class="green-text">${(state.save.displayRoujiamo || []).length}/${dCap} dus</strong></div>
-        <div class="shop-item-desc">Talenan Seng Tengah &amp; 1 Wajan Raksasa Kanan • ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
+        <div class="shop-item-title">🍳 Sistem Masak Dadakan (Fresh to Order)</div>
+        <div class="shop-item-desc">Pelanggan datang, memesan &amp; sabar menunggu (tanpa stok etalase) • ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
       </div>
     `;
     container.appendChild(dispCard);
@@ -2387,7 +2363,7 @@ function showEndOfDayModal() {
   document.getElementById('eod-served').textContent = `${s.served} orang`;
   document.getElementById('eod-ojol').textContent = s.ojolServed;
   document.getElementById('eod-portions').textContent = `${s.portionsSold}p`;
-  document.getElementById('eod-display').textContent = `${s.displaySold}p`;
+  document.getElementById('eod-display').textContent = `${s.matchedServed || 0}p`;
   document.getElementById('eod-rating').textContent = `★ ${avgStar}`;
   document.getElementById('eod-cash-sales').textContent = fmt(s.cashSales);
   document.getElementById('eod-dana-sales').textContent = fmt(s.danaSales);
@@ -2577,7 +2553,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=28').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=29').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
