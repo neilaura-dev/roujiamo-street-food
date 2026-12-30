@@ -1,7 +1,7 @@
 {
-  "name": "Roujiamo Kaki Lima — Simulasi Dunia Nyata",
-  "short_name": "Roujiamo ID",
-  "description": "Simulator gerobak Roujiamo First-Person POV real-time WIB: cincang 2 pisau, menu display, karyawan UMR 2026, Peta Dunia 464 wilayah, Multi-Cabang & Go International!",
+  "name": "Martabak Telor Kaki Lima — Kuliner Indonesia Go Global",
+  "short_name": "Martabak ID",
+  "description": "Simulator gerobak Martabak Telor khas Indonesia First-Person POV: banting & putar kulit tipis, kocok telur ayam/bebek, goreng wajan datar, potong kape, dus & kuah cuko, Peta Dunia 195 negara & perbankan lengkap!",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",

@@ -77,7 +77,10 @@ class SpriteManager {
       'beefChunks', 'chickenChunks', 'mixedMinced', 'tray_cumi',
       'tray_telur', 'tray_tahu',
       'basin_cabai_rawit', 'basin_daun_bawang', 'basin_bawang_goreng',
-      'basin_acar_timun', 'basin_sambal_cabai', 'basin_kecap_kaldu'
+      'basin_acar_timun', 'basin_sambal_cabai', 'basin_kecap_kaldu',
+      // AUTHENTIC PHOTOREALISTIC MARTABAK TELOR SPRITES (v26!)
+      'martabakDoughBowl', 'martabakOpen', 'martabakPale', 'martabakGolden',
+      'martabakCut', 'martabakBoxOpen', 'martabakBoxClosed', 'martabakCup'
     ];
     for (const key of realFoodSprites) {
       this._loadImage(key, `./img/sprites/${key}.png`);
@@ -343,12 +346,12 @@ class SpriteManager {
     ctx.lineWidth = 2.2;
     ctx.strokeRect(w * 0.20, h * 0.42, w * 0.60, h * 0.32);
     ctx.fillStyle = 'rgba(178, 34, 26, 0.88)';
-    ctx.font = '900 15px -apple-system, sans-serif';
+    ctx.font = '900 14px -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ROUJIAMO', w * 0.5, h * 0.53);
+    ctx.fillText('MARTABAK', w * 0.5, h * 0.53);
     ctx.font = '800 10px -apple-system, sans-serif';
-    ctx.fillText('KAKI LIMA', w * 0.5, h * 0.65);
+    ctx.fillText('TELOR INDO', w * 0.5, h * 0.65);
     ctx.restore();
 
     ctx.beginPath();

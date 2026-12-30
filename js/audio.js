@@ -638,6 +638,142 @@ class SoundEngine {
       osc.stop(now + 0.17 + i * 0.05);
     });
   }
+
+  // ==================== AUTHENTIC MARTABAK TELOR ASMR SOUNDS ====================
+  // 1. Banting-Putar Kulit Adonan ("PLAK-WUSH!" oily dough slap & spin)
+  playDoughSlap(step = 0) {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const pitch = 0.94 + Math.min(step * 0.05, 0.25) + Math.random() * 0.06;
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(195 * pitch, now);
+    thump.frequency.exponentialRampToValueAtTime(68, now + 0.075);
+    tg.gain.setValueAtTime(0.32, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    thump.connect(tg); tg.connect(this.master);
+    thump.start(now); thump.stop(now + 0.09);
+
+    const slap = this.ctx.createBufferSource();
+    slap.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1150 * pitch; bp.Q.value = 1.6;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.24, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    slap.connect(bp); bp.connect(sg); sg.connect(this.master);
+    slap.start(now, Math.random() * 0.5, 0.08);
+  }
+
+  // 2. Pecah Telur ("KRAK-PLOP!")
+  playEggCrack() {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'bandpass'; hp.frequency.value = 3400; hp.Q.value = 2.8;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+    src.connect(hp); hp.connect(g); g.connect(this.master);
+    src.start(now, Math.random() * 0.4, 0.04);
+
+    const plop = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    plop.type = 'sine';
+    plop.frequency.setValueAtTime(320, now + 0.04);
+    plop.frequency.exponentialRampToValueAtTime(520, now + 0.095);
+    pg.gain.setValueAtTime(0.14, now + 0.04);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    plop.connect(pg); pg.connect(this.master);
+    plop.start(now + 0.04); plop.stop(now + 0.12);
+  }
+
+  // 3. Kocok Telur di Gelas Stainless ("KLOTOK-KLOTOK-KLOTOK!" signature Abang Martabak sound!)
+  playCupWhisk(step = 0) {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    [0, 0.055, 0.11].forEach((off, idx) => {
+      const f = (1650 + (step % 3) * 140 + idx * 110) * (0.96 + Math.random() * 0.08);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + off);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.58, now + off + 0.032);
+      g.gain.setValueAtTime(0.19, now + off);
+      g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.038);
+      osc.connect(g); g.connect(this.master);
+      osc.start(now + off); osc.stop(now + off + 0.042);
+
+      const ring = this.ctx.createOscillator();
+      const rg = this.ctx.createGain();
+      ring.type = 'sine';
+      ring.frequency.setValueAtTime(3650 + idx * 200, now + off);
+      rg.gain.setValueAtTime(0.05, now + off);
+      rg.gain.exponentialRampToValueAtTime(0.0005, now + off + 0.03);
+      ring.connect(rg); rg.connect(this.master);
+      ring.start(now + off); ring.stop(now + off + 0.035);
+    });
+  }
+
+  // 4. Siram Minyak Panas / Tuang Telur ke Wajan ("CSSSSSHHH!")
+  playOilSplash(intensity = 1.0) {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(4600, now);
+    bp.frequency.exponentialRampToValueAtTime(2200, now + 0.28);
+    bp.Q.value = 0.9;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.24 * intensity, now + 0.035);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(now, Math.random() * 0.4, 0.32);
+  }
+
+  // 5. Lipat 4 Sisi Amplop / Balik Martabak di Wajan
+  playMartabakFlip() {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    this.playScrapeClean();
+    setTimeout(() => this.playOilSplash(0.85), 65);
+  }
+
+  // 6. Potong Martabak Krispi Pakai Kape ("KRESS! KRESS!" ultra-crispy flaky crunch!)
+  playMartabakCut(step = 0) {
+    if (!this.ctx || this.muted || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const p = 0.95 + (step % 3) * 0.06;
+    // Crispy pastry shatter burst
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(3600 * p, now);
+    bp.frequency.linearRampToValueAtTime(1750, now + 0.095);
+    bp.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.36, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(now, Math.random() * 0.5, 0.12);
+
+    // Kape metal blade hits wooden cutting board
+    const thud = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(220 * p, now + 0.03);
+    thud.frequency.exponentialRampToValueAtTime(85, now + 0.09);
+    tg.gain.setValueAtTime(0.28, now + 0.03);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.10);
+    thud.connect(tg); tg.connect(this.master);
+    thud.start(now + 0.03); thud.stop(now + 0.11);
+  }
 }
 
 export const sound = new SoundEngine();

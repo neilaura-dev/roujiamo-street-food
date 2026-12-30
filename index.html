@@ -6,16 +6,16 @@
   <meta name="theme-color" content="#2a140e" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Roujiamo Kaki Lima — Simulasi Kuliner Dunia</title>
+  <title>Martabak Telor Kaki Lima — Kuliner Indonesia Go Global</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=25" />
+  <link rel="stylesheet" href="./styles.css?v=26" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
   <div id="app-shell">
-    <canvas id="game-canvas" aria-label="Roujiamo Kaki Lima Indonesia v6"></canvas>
+    <canvas id="game-canvas" aria-label="Martabak Telor Kaki Lima Indonesia"></canvas>
 
     <!-- Responsive 2-Row Mobile HUD Bar (100% visible on 320px-560px phone screens, zero clipping!) -->
     <header id="hud-bar" class="hidden">
@@ -56,14 +56,13 @@
     <section id="start-overlay" class="overlay">
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
-          <span class="mini-lantern">🏮</span>
-          <span class="signboard-cn">ROUJIAMO WORLD EMPIRE</span>
-          <span class="mini-lantern">🏮</span>
+          <span class="mini-lantern">🇮🇩</span>
+          <span class="signboard-cn">MARTABAK TELOR GO GLOBAL</span>
+          <span class="mini-lantern">🥚</span>
         </div>
-        <h1 class="game-title">ROUJIAMO<br/><span>Simulasi Kuliner Dunia</span></h1>
+        <h1 class="game-title">MARTABAK TELOR<br/><span>Kuliner Indonesia Mendunia</span></h1>
         <p class="game-subtitle" id="start-rt-info">
-          Jam, matahari, kalender &amp; cuaca <strong>real-time</strong>.<br/>
-          Pajang <strong>Roujiamo siap saji</strong> di rak hangat, rekrut <strong>Karyawan UMR 2026</strong> yang goreng di kompor sebelah &amp; cepat layani pembeli!
+          Banting-putar kulit tipis, kocok telur bebek + daging kari di gelas stainless, goreng di wajan datar besar &amp; kenalkan <strong>Martabak Telor khas Indonesia</strong> ke 195 negara!
         </p>
 
         <div class="title-actions">
@@ -100,9 +99,9 @@
           <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Jam usaha bebas — atur jam mulai sesukamu &amp; tutup toko kapan saja!</div>
           <div id="prep-event-strip" class="prep-event-strip hidden"></div>
           <div class="prep-btn-grid">
-            <button id="prep-veggies" class="prep-task-btn">🔪 Iris Sayur</button>
-            <button id="prep-broth" class="prep-task-btn">🍲 Rebus Kaldu</button>
-            <button id="prep-chili" class="prep-task-btn">🌶️ Racik Sambal</button>
+            <button id="prep-veggies" class="prep-task-btn">⚪ Rendam Kulit</button>
+            <button id="prep-broth" class="prep-task-btn">🔪 Rajang D.Bawang</button>
+            <button id="prep-chili" class="prep-task-btn">🍛 Racik Cuko/Kari</button>
           </div>
         </div>
 
@@ -302,7 +301,7 @@
 
         <div class="eod-stats">
           <div class="eod-row"><span>Pembeli / Ojol</span><strong><span id="eod-served">0</span> (<span id="eod-ojol">0</span> Ojol)</strong></div>
-          <div class="eod-row"><span>Roujiamo • Display • ★</span><strong><span id="eod-portions">0p</span> • <span id="eod-display">0p</span> • <span id="eod-rating" class="gold-text">★ 4.7</span></strong></div>
+          <div class="eod-row"><span>Martabak • Etalase • ★</span><strong><span id="eod-portions">0p</span> • <span id="eod-display">0p</span> • <span id="eod-rating" class="gold-text">★ 4.7</span></strong></div>
           <hr class="eod-divider" />
           <div class="eod-row"><span>💵 Penjualan Tunai</span><strong class="green-text">+<span id="eod-cash-sales">Rp 0</span></strong></div>
           <div class="eod-row"><span>💙 DANA (Bersih Ojol/QRIS)</span><strong class="dana-text">+<span id="eod-dana-sales">Rp 0</span></strong></div>
@@ -337,15 +336,15 @@
     <section id="help-modal" class="overlay hidden">
       <div class="modal-sheet help-sheet">
         <div class="modal-header">
-          <h2>📖 Panduan Lengkap v8</h2>
+          <h2>📖 Panduan Masak Martabak Telor</h2>
           <button id="btn-close-help" class="btn-close" aria-label="Tutup">✕</button>
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>Jam 1 Menit/Detik &amp; Cuaca Dinamis:</strong> Waktu berjalan mulus 1 menit tiap detik (24 jam penuh dalam 24 menit!) tanpa tanggal, dengan cuaca dinamis (cerah, hujan, badai, salju) sesuai kota di <strong>🗺️ Peta Dunia</strong> — sementara <strong>Event Dunia Nyata</strong> (Tahun Baru, Ramadhan, Lebaran, HUT RI, Jumat Berkah) tetap aktif otomatis!</li>
-            <li><strong>Rak Display Roujiamo Hangat:</strong> Masak daging &amp; panggang roti di plat seng panas (durasi asli!), lalu bungkus &amp; ketuk <strong>Rak Display</strong> biar pembeli langsung dilayani cepat!</li>
-            <li><strong>Karyawan Gercep &amp; Kompor Sebelah:</strong> Rekrut 1 karyawan di <strong>👷 Staff</strong> (patokan UMR 2026) — dia menggoreng Roujiamo ke Rak Display di kompor sebelah, cepat melayani pembeli tiap ~0,7 detik, &amp; tetap jualan saat kamu logout!</li>
-            <li><strong>Endgame Tanpa Batas (🏢 Bisnis):</strong> Buka <strong>Multi-Cabang Indonesia hingga Go International</strong>, ambil <strong>KUR Bank</strong>, tabung <strong>Emas Antam &amp; Deposito</strong>, kirim uang ke kampung, beli <strong>Pick-Up &amp; Ruko SHM</strong>, hadapi <strong>Vlogger, PLN &amp; Satpol PP</strong>!</li>
+            <li><strong>1. Banting &amp; Putar Kulit (Meja Kiri):</strong> Ketuk <strong>⚪ Kulit</strong> lalu ketuk/geser 4–5x hingga melebar tipis transparan → ketuk <strong>Wajan 1/2/3</strong> untuk membentangkannya di minyak panas!</li>
+            <li><strong>2. Kocok Isian (Gelas Stainless):</strong> Pecahkan <strong>+🥚 T.Ayam</strong> atau <strong>+🦆 T.Bebek</strong> + pilih daging (<strong>🥩Sapi / 🍗Ayam / 🐐Kmb</strong>) + <strong>D.Bawang / B.Kari / +🧀Keju</strong> → ketuk <strong>Gelas 3x</strong> (<em>klotok-klotok!</em>) → ketuk lagi untuk tuang ke kulit di Wajan!</li>
+            <li><strong>3. Lipat 4 Sisi, Siram Minyak &amp; Balik:</strong> Ketuk Wajan 4x untuk lipat amplop → ketuk lagi saat goreng untuk <strong>siram minyak panas</strong> → begitu keemasan (≥78%) ketuk <strong>🔄 BALIK</strong>, awas jangan sampai gosong! Sisi 2 matang → ketuk <strong>✓ ANGKAT</strong> ke Talenan!</li>
+            <li><strong>4. Potong Kape, Dus &amp; Go International:</strong> Ketuk/geser Talenan 3x (<em>KRESS!</em>) → ketuk <strong>📦 Dus</strong> (otomatis +Kuah Cuko &amp; Acar!) → pajang ke <strong>Etalase 3 Sekat (25+/sekat)</strong> atau langsung serahkan ke pembeli! Buka <strong>🗺️ Peta Dunia</strong> &amp; <strong>🏢 Bank</strong> untuk ekspansi ke 195 negara!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>
@@ -356,6 +355,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=25"></script>
+  <script type="module" src="./js/game.js?v=26"></script>
 </body>
 </html>
