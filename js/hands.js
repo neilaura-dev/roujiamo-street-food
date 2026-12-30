@@ -85,8 +85,8 @@ export class FirstPersonHands {
     const idleBobR = Math.cos(this.time * 1.8) * 0.004;
 
     const isLand = !!(layout && layout.w > layout.h * 1.1);
-    let lx = isLand ? 0.34 : 0.08, ly = (isLand ? 1.065 : 1.025) + idleBobL, lrot = 0.24;
-    let rx = isLand ? 0.52 : 0.92, ry = (isLand ? 1.065 : 1.025) + idleBobR, rrot = -0.24;
+    let lx = isLand ? 0.34 : 0.14, ly = (isLand ? 1.065 : 1.045) + idleBobL, lrot = 0.18;
+    let rx = isLand ? 0.52 : 0.86, ry = (isLand ? 1.065 : 1.045) + idleBobR, rrot = -0.18;
     let lTool = 'none', rTool = 'none';
 
     if (this.action !== 'idle' && layout) {
@@ -261,84 +261,38 @@ export class FirstPersonHands {
 
   _drawHand(ctx, hx, hy, anchorX, anchorY, rot, side, tool, scale) {
     const isLeft = side === 'left';
-    const flip = isLeft ? 1 : -1;
-    const s = Math.max(0.75, Math.min(1.18, scale));
+    const s = Math.max(0.72, Math.min(1.15, scale));
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(hx + (isLeft ? 8 : -8), hy + 18 * s, 30 * s, 14 * s, rot * 0.4, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-    ctx.fill();
-
-    // Forearm & rolled street-vendor sleeve
-    const angleToAnchor = Math.atan2(anchorY - hy, anchorX - hx);
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.rotate(angleToAnchor);
-    const armLen = Math.hypot(anchorX - hx, anchorY - hy);
-
-    const armGrad = ctx.createLinearGradient(0, -18 * s, 0, 18 * s);
-    armGrad.addColorStop(0, '#b57b52'); armGrad.addColorStop(0.45, '#dfa77f');
-    armGrad.addColorStop(0.8, '#c68d65'); armGrad.addColorStop(1, '#8c5736');
-    ctx.beginPath();
-    ctx.moveTo(0, -14 * s); ctx.lineTo(armLen * 0.56, -20 * s);
-    ctx.lineTo(armLen * 0.56, 20 * s); ctx.lineTo(0, 14 * s);
-    ctx.closePath(); ctx.fillStyle = armGrad; ctx.fill();
-
-    const sleeveStart = Math.min(armLen * 0.44, 72 * s);
-    const sleeveGrad = ctx.createLinearGradient(0, -26 * s, 0, 26 * s);
-    sleeveGrad.addColorStop(0, '#18222e'); sleeveGrad.addColorStop(0.45, '#2d3d52'); sleeveGrad.addColorStop(1, '#10161f');
-    ctx.beginPath();
-    ctx.moveTo(sleeveStart, -22 * s); ctx.lineTo(armLen + 20, -30 * s);
-    ctx.lineTo(armLen + 20, 30 * s); ctx.lineTo(sleeveStart, 22 * s);
-    ctx.closePath(); ctx.fillStyle = sleeveGrad; ctx.fill();
-    ctx.restore();
+    // Use our high-res anatomically-shaded realistic POV hand sprites!
+    let spriteKey = isLeft ? 'realHandKneadLeft' : 'realHandKneadRight';
+    let drawW = 86 * s, drawH = 112 * s, offY = 20 * s;
+    let hasBakedTool = false;
+    if (!isLeft && tool === 'sutil') {
+      spriteKey = 'realHandSutil'; drawW = 96 * s; drawH = 136 * s; offY = -8 * s; hasBakedTool = true;
+    } else if (!isLeft && tool === 'kape') {
+      spriteKey = 'realHandKape'; drawW = 96 * s; drawH = 136 * s; offY = -8 * s; hasBakedTool = true;
+    }
+    const handSprite = sprites.get(spriteKey);
 
     ctx.save();
     ctx.translate(hx, hy);
     ctx.rotate(rot);
 
-    if (tool === 'kape') this._drawKapeMartabak(ctx, s);
-    else if (tool === 'sutil') this._drawSutilMartabak(ctx, s);
-    else if (tool === 'fork') this._drawWhiskFork(ctx, s);
-    else if (tool === 'cup') this._drawHeldCup(ctx, s);
-    else if (tool === 'tongs') this._drawTongs(ctx, s);
-    else if (tool === 'ladle') this._drawLadle(ctx, s, this.actionData.color || '#8c2b10');
-    else if (tool === 'shaker') this._drawShaker(ctx, s, this.actionData.color || '#d6a452');
-    else if (tool === 'martabak_box') this._drawHeldMartabakBox(ctx, s);
+    if (!hasBakedTool) {
+      if (tool === 'fork') this._drawWhiskFork(ctx, s);
+      else if (tool === 'cup') this._drawHeldCup(ctx, s);
+      else if (tool === 'tongs') this._drawTongs(ctx, s);
+      else if (tool === 'ladle') this._drawLadle(ctx, s, this.actionData.color || '#8c2b10');
+      else if (tool === 'shaker') this._drawShaker(ctx, s, this.actionData.color || '#d6a452');
+      else if (tool === 'martabak_box') this._drawHeldMartabakBox(ctx, s);
+    }
 
-    // Anatomical Palm & Fingers
-    const skinGrad = ctx.createRadialGradient(-4 * flip * s, -8 * s, 4, 0, 0, 30 * s);
-    skinGrad.addColorStop(0, '#ecc09f'); skinGrad.addColorStop(0.58, '#d49a72'); skinGrad.addColorStop(1, '#a56b46');
-    ctx.beginPath();
-    ctx.ellipse(0, 2 * s, 20 * s, 21 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = skinGrad; ctx.fill();
-    ctx.strokeStyle = 'rgba(95, 52, 28, 0.45)'; ctx.lineWidth = 1.4; ctx.stroke();
-
-    const holding = tool !== 'none';
-    const fingerLen = holding ? 15 * s : 21 * s;
-    [-12.5, -4.2, 4.2, 12.5].forEach((fx, idx) => {
-      const fLen = fingerLen - (idx === 0 || idx === 3 ? 3.2 * s : 0);
-      ctx.save();
-      ctx.translate(fx * s, -14 * s);
-      ctx.rotate((fx * 0.012) * flip);
-      ctx.beginPath(); ctx.roundRect(-4 * s, -fLen, 8 * s, fLen + 5 * s, 4 * s);
-      ctx.fillStyle = skinGrad; ctx.fill();
-      ctx.strokeStyle = 'rgba(95, 52, 28, 0.42)'; ctx.lineWidth = 1.1; ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 232, 218, 0.46)';
-      ctx.beginPath(); ctx.ellipse(0, -fLen + 3 * s, 2.4 * s, 2.0 * s, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-    });
-
-    ctx.save();
-    ctx.translate(17 * flip * s, -3 * s);
-    ctx.rotate(-0.55 * flip);
-    ctx.beginPath(); ctx.roundRect(-4.8 * s, -15 * s, 9.6 * s, 19 * s, 4.8 * s);
-    ctx.fillStyle = skinGrad; ctx.fill();
-    ctx.strokeStyle = 'rgba(95, 52, 28, 0.45)'; ctx.lineWidth = 1.2; ctx.stroke();
-    ctx.restore();
-
-    ctx.restore();
+    if (handSprite) {
+      ctx.drawImage(handSprite, -drawW / 2, -drawH / 2 + offY, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#c88d65';
+      ctx.beginPath(); ctx.ellipse(0, 0, 18 * s, 20 * s, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 

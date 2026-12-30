@@ -104,7 +104,7 @@ export function getMartabakEggTier(chickenEggs = 0, duckEggs = 0) {
   };
 }
 
-// Bahan Tambahan Premium (Masuk ke Gelas Kocokan Martabak — Telur Tanpa Batas!)
+// Bahan Tambahan Gelas Kocokan (Saat ini hanya Telur Ayam — bebas berapapun butir! + Keju Mozza)
 export const EXTRA_ADDINS = [
   {
     id: 'telur_ayam',
@@ -119,18 +119,6 @@ export const EXTRA_ADDINS = [
     desc: 'Telur ayam segar — bisa pecahkan BERAPAPUN butir! Makin banyak makin tebal, gurih & mahal (+Rp 5rb/butir >2)'
   },
   {
-    id: 'telur_bebek',
-    name: 'Telur Bebek',
-    short: 'T.Bebek',
-    priceBonus: 7500,
-    extraEggPrice: 7500,
-    color: '#d9f2ec',
-    accent: '#ea580c',
-    stockKey: 'duckEggs',
-    traySprite: 'tray_telur',
-    desc: 'Telur bebek kuning oranye pekat super gurih — bisa berapapun butir! (+Rp 7.5rb/butir, +Rating & +Fame!)'
-  },
-  {
     id: 'keju_leleh',
     name: 'Keju Mozza',
     short: 'Keju',
@@ -143,45 +131,57 @@ export const EXTRA_ADDINS = [
   }
 ];
 
-// 1 BARIS PANORAMIK DI DEPAN PANDANGAN: 9 Wadah Bumbu & Pelengkap Martabak Sapi Asli!
-export const FRONT_CONDIMENTS = [
-  { id: 'daging_sapi', name: 'Daging Sapi Kari', short: '🥩Sapi', meatKey: 'beef', col: 0, color: '#762913', accent: '#bd5728', stockKey: 'beef', basinSprite: 'beefChunks' },
-  { id: 'daun_bawang', name: 'Daun Bawang', short: 'D.Bawang', col: 1, color: '#42a33d', accent: '#daf2c2', stockKey: 'veggies', basinSprite: 'basin_daun_bawang' },
-  { id: 'bawang_bombay', name: 'Bawang Bombay', short: 'Bombay', col: 2, color: '#c47e2c', accent: '#f7d486', stockKey: 'veggies', basinSprite: 'basin_bawang_goreng' },
-  { id: 'bumbu_kari', name: 'Bumbu Kari', short: 'B.Kari', col: 3, kind: 'powder', color: '#e0b85c', accent: '#fce7a4', stockKey: 'spices', basinSprite: 'basin_kaldu_bubuk' },
-  { id: 'cabai_rawit', name: 'Cabai Rawit', short: 'Rawit', col: 4, kind: 'veggie', color: '#349e38', accent: '#ef4444', stockKey: 'veggies', basinSprite: 'basin_cabai_rawit' },
-  { id: 'keju_leleh', name: 'Keju Mozza', short: '🧀Keju', col: 5, kind: 'cheese', priceBonus: 6000, color: '#facc15', accent: '#fef08a', stockKey: 'cheese', basinSprite: 'tray_tahu' },
-  { id: 'acar_timun', name: 'Acar Timun', short: 'Acar', col: 6, kind: 'box_side', color: '#8ab846', accent: '#f59e0b', stockKey: 'veggies', basinSprite: 'basin_acar_timun' },
-  { id: 'kuah_cuko', name: 'Kuah Cuko', short: 'Cuko', col: 7, kind: 'box_side', color: '#3e1608', accent: '#7c3414', stockKey: 'spices', basinSprite: 'basin_kecap_kaldu' },
-  { id: 'sambal_cabai', name: 'Saus Sambal', short: 'Sambal', col: 8, kind: 'box_side', color: '#bf1b10', accent: '#ff5222', stockKey: 'spices', basinSprite: 'basin_sambal_cabai' }
+// BARIS 1 DEPAN — 6 Wadah Isian Gelas Kocokan Martabak Telor Sapi!
+export const CUP_INGREDIENTS = [
+  { id: 'daging_sapi', name: 'Daging Sapi Kari', short: '🥩Sapi', meatKey: 'beef', row: 0, col: 0, color: '#762913', accent: '#bd5728', stockKey: 'beef', basinSprite: 'beefChunks' },
+  { id: 'daun_bawang', name: 'Daun Bawang', short: 'D.Bawang', row: 0, col: 1, color: '#42a33d', accent: '#daf2c2', stockKey: 'veggies', basinSprite: 'basin_daun_bawang' },
+  { id: 'bawang_bombay', name: 'Bawang Bombay', short: 'Bombay', row: 0, col: 2, color: '#c47e2c', accent: '#f7d486', stockKey: 'veggies', basinSprite: 'basin_bawang_goreng' },
+  { id: 'bumbu_kari', name: 'Bumbu Kari', short: 'B.Kari', row: 0, col: 3, kind: 'powder', color: '#e0b85c', accent: '#fce7a4', stockKey: 'spices', basinSprite: 'basin_kaldu_bubuk' },
+  { id: 'cabai_rawit', name: 'Cabai Rawit', short: 'Rawit', row: 0, col: 4, kind: 'veggie', color: '#349e38', accent: '#ef4444', stockKey: 'veggies', basinSprite: 'basin_cabai_rawit' },
+  { id: 'keju_leleh', name: 'Keju Mozza', short: '🧀Keju', row: 0, col: 5, kind: 'cheese', priceBonus: 6000, color: '#facc15', accent: '#fef08a', stockKey: 'cheese', basinSprite: 'tray_tahu' }
 ];
 
-// Compatibility exports
-export const VEGGIE_TOPPINGS = FRONT_CONDIMENTS.slice(0, 5);
-export const SAUCE_SPICES = FRONT_CONDIMENTS.slice(5);
+// BARIS 2 DEPAN — 4 Wadah Pelengkap Khusus saat Packing ke Dus (Acar, Cuko, Kecap, Sambal)!
+export const BOX_CONDIMENTS = [
+  { id: 'acar_timun', name: 'Acar Timun', short: '🥒Acar', row: 1, col: 0, kind: 'box_side', color: '#8ab846', accent: '#f59e0b', stockKey: 'veggies', basinSprite: 'basin_acar_timun' },
+  { id: 'kuah_cuko', name: 'Kuah Cuko', short: '🥣Cuko', row: 1, col: 1, kind: 'box_side', color: '#3e1608', accent: '#7c3414', stockKey: 'spices', basinSprite: 'basin_kecap_kaldu' },
+  { id: 'kecap_manis', name: 'Kecap Manis', short: '🍯Kecap', row: 1, col: 2, kind: 'box_side', color: '#240f08', accent: '#92400e', stockKey: 'spices', basinSprite: 'realKecapBasin' },
+  { id: 'sambal_cabai', name: 'Saus Sambal', short: '🌶️Sambal', row: 1, col: 3, kind: 'box_side', color: '#bf1b10', accent: '#ff5222', stockKey: 'spices', basinSprite: 'basin_sambal_cabai' }
+];
+
+export const FRONT_CONDIMENTS = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS];
+export const VEGGIE_TOPPINGS = CUP_INGREDIENTS;
+export const SAUCE_SPICES = BOX_CONDIMENTS;
 
 export const ALL_INGREDIENTS = [...FRONT_CONDIMENTS, ...EXTRA_ADDINS];
 export const INGREDIENT_BY_ID = Object.fromEntries(ALL_INGREDIENTS.map((item) => [item.id, item]));
 export const MEAT_BY_ID = Object.fromEntries(MEAT_TYPES.map((m) => [m.id, m]));
 
-// Bahan Belanja Pasar Martabak Telor Sapi (Hanya Daging Sapi + Telur Ayam & Bebek Melimpah!)
+// Kursi Tunggu Pelanggan (Bisa dibeli di Pasar -> Aset supaya pembeli bisa duduk nyaman saat menunggu!)
+export const WAITING_CHAIRS = [
+  { id: 'none', name: 'Tanpa Kursi (Berdiri)', icon: '🧍', price: 0, seats: 0, crowdBonus: 0, ratingBonus: 0, desc: 'Pelanggan menunggu sambil berdiri santai di depan gerobak' },
+  { id: 'kursi_plastik', name: 'Kursi Plastik Warung (2 Kursi)', icon: '🪑', price: 180000, seats: 2, crowdBonus: 0.08, ratingBonus: 0.06, desc: '2 kursi plastik merah kaki lima — pelanggan bisa duduk santai menunggu (+8% minat)' },
+  { id: 'bangku_kayu', name: 'Bangku Kayu Panjang (3 Kursi)', icon: '🪵', price: 650000, seats: 3, crowdBonus: 0.15, ratingBonus: 0.12, desc: 'Bangku panjang kayu jati nyaman untuk 3 pelanggan sekaligus (+15% minat & +rating!)' },
+  { id: 'kursi_kafe', name: 'Kursi Kafe & Meja Tunggu (4 Kursi)', icon: '☕', price: 2400000, seats: 4, crowdBonus: 0.24, ratingBonus: 0.20, desc: 'Area duduk premium bermeja & nyaman untuk semua antrean (+24% minat & +rating tinggi!)' }
+];
+
+// Bahan Belanja Pasar Martabak Telor Sapi (Saat ini hanya Telur Ayam + Daging Sapi!)
 export const STOCK_ITEMS = [
   { id: 'buns', name: 'Adonan Bola Kulit (Terigu+Minyak)', icon: '⚪', packQty: 16, packCost: 30000, baseMax: 65, perishable: true, desc: 'Bola adonan kulit martabak rendaman minyak siap banting di talenan seng' },
-  { id: 'eggs', name: 'Telur Ayam Segar (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 48000, baseMax: 150, perishable: true, desc: 'Telur ayam segar — bisa masukkan berapapun butir ke kocokan martabak!' },
-  { id: 'duckEggs', name: 'Telur Bebek Pilihan (1 Tray / 24 Butir)', icon: '🦆', packQty: 24, packCost: 72000, baseMax: 120, perishable: true, desc: 'Telur bebek kuning oranye pekat super gurih — margin, rating & fame lebih tinggi!' },
+  { id: 'eggs', name: 'Telur Ayam Segar (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 48000, baseMax: 160, perishable: true, desc: 'Telur ayam segar — bisa masukkan berapapun butir ke kocokan martabak!' },
   { id: 'beef', name: 'Daging Sapi Cincang Kari Spesial', icon: '🥩', packQty: 18, packCost: 105000, baseMax: 75, perishable: true, desc: 'Isian utama 100% daging sapi cincang bumbu kari khas Martabak Telor!' },
   { id: 'cheese', name: 'Keju Mozzarella & Cheddar', icon: '🧀', packQty: 16, packCost: 48000, baseMax: 55, perishable: true, desc: 'Topping ekstra keju leleh favorit lokal & bule (+Rp 6rb/porsi)' },
-  { id: 'veggies', name: 'Gunungan Daun Bawang, Bombay & Acar', icon: '🥬', packQty: 32, packCost: 24000, baseMax: 110, perishable: true, desc: 'Daun bawang segar, bawang bombay, acar timun & cabai rawit' },
-  { id: 'spices', name: 'Bumbu Kari, Kuah Cuko & Minyak Wajan', icon: '🍛', packQty: 32, packCost: 26000, baseMax: 115, perishable: false, desc: 'Bumbu kari rempah, kuah cuko asam manis & minyak goreng wajan datar' },
-  { id: 'wrappers', name: 'Dus Batik Martabak & Plastik Kuah', icon: '📦', packQty: 25, packCost: 22000, baseMax: 115, perishable: false, desc: 'Kotak dus martabak, kertas minyak & plastik cuko/acar' },
-  { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 25000, baseMax: 6, perishable: false, desc: 'Tabung LPG cadangan untuk kompor wajan datar martabak' }
+  { id: 'veggies', name: 'Daun Bawang, Bombay, Rawit & Acar', icon: '🥬', packQty: 32, packCost: 24000, baseMax: 115, perishable: true, desc: 'Daun bawang segar, bawang bombay, cabai rawit & acar timun' },
+  { id: 'spices', name: 'Bumbu Kari, Kecap, Cuko & Sambal', icon: '🍛', packQty: 32, packCost: 26000, baseMax: 120, perishable: false, desc: 'Bumbu kari rempah, kecap manis, kuah cuko, saus sambal & minyak goreng' },
+  { id: 'wrappers', name: 'Dus Batik Martabak & Plastik Kuah', icon: '📦', packQty: 25, packCost: 22000, baseMax: 115, perishable: false, desc: 'Kotak dus martabak, kertas minyak & plastik pelengkap' },
+  { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 25000, baseMax: 6, perishable: false, desc: 'Tabung LPG cadangan — atur besaran api untuk kecepatan matang martabak!' }
 ];
 
 // Target / Misi Harian (Sistem Masak Dadakan sesuai Pesanan Pelanggan!)
 export const DAILY_MISSIONS = [
   { id: 'sell_jumbo_3', title: 'Jual 3 Martabak Spesial/Jumbo (3+ Telur)', icon: '🥚', statKey: 'jumboSold', target: 3, rewardCash: 85000, rewardRating: 0.05 },
   { id: 'sell_matched_5', title: 'Sajikan 5 Pesanan Pas & Fresh!', icon: '🎯', statKey: 'matchedServed', target: 5, rewardCash: 80000, rewardRating: 0.06 },
-  { id: 'sell_duck_3', title: 'Masak 3 Pesanan Telur Bebek', icon: '🦆', statKey: 'duckSold', target: 3, rewardCash: 70000, rewardRating: 0.04 }
+  { id: 'sell_packed_4', title: 'Packing 4 Dus + Kecap/Sambal Pas', icon: '📦', statKey: 'packedComplete', target: 4, rewardCash: 70000, rewardRating: 0.04 }
 ];
 
 // 6 UPGRADE LEVEL 1-10 (Harga realistis & menantang!)

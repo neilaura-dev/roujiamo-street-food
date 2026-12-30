@@ -14,6 +14,8 @@ import {
   HOMES,
   PHONES,
   HOUSEHOLD_ITEMS,
+  WAITING_CHAIRS,
+  FLAME_LEVELS,
   MEAL_OPTIONS,
   MEDICINE_OPTIONS,
   FUEL_OPTIONS,
@@ -241,13 +243,8 @@ const btnDismissRotate = document.getElementById('btn-dismiss-rotate');
 let rotateDismissed = false;
 
 function checkOrientationPrompt() {
-  if (!rotateOverlay) return;
-  const isPortrait = window.innerHeight > window.innerWidth * 1.05;
-  if (!isPortrait) {
-    rotateOverlay.classList.add('hidden');
-  } else if (!rotateDismissed) {
-    rotateOverlay.classList.remove('hidden');
-  }
+  // Back to native Portrait-first mobile design — never block with forced landscape overlay!
+  if (rotateOverlay) rotateOverlay.classList.add('hidden');
 }
 
 if (btnRotateLandscape) {
@@ -497,10 +494,10 @@ function actionTapDoughStation() {
   }
 }
 
-function actionAddEgg(kind = 'chicken') {
+function actionAddEgg() {
   const L = renderer.layout;
-  const res = state.addEggToCup(kind);
-  const btn = kind === 'duck' ? L.addDuckEggBtn : L.addChickenEggBtn;
+  const res = state.addEggToCup();
+  const btn = L.addChickenEggBtn;
   if (!res.ok) {
     sound.playError();
     particles.spawnPopup(btn.x + btn.w / 2, btn.y - 6, res.reason, '#fca5a5', 10.5);
@@ -508,9 +505,9 @@ function actionAddEgg(kind = 'chicken') {
   }
   sound.playEggCrack();
   hands.trigger('addTopping', { tx: btn.x + btn.w / 2, ty: btn.y, dx: L.cupZone.cx, dy: L.cupZone.cy, tool: 'tongs' });
-  particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, kind === 'duck' ? '#fb923c' : '#fde047', false, 9);
+  particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, '#fde047', false, 9);
   const tLbl = res.tier ? ` • ${res.tier.tier}!` : '';
-  particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, kind === 'duck' ? `🦆 +Bebek (${res.totalEggs}T${tLbl})` : `🥚 +Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
+  particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, `🥚 +Telur Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
 }
 
 function actionAddCheeseToCup() {
@@ -603,6 +600,11 @@ function actionTapWokSlot(slotIndex = 0) {
     }
   } else if (res.action === 'folding_wait') {
     // Waiting fraction of a second for 4th flap smooth animation to finish!
+  } else if (res.action === 'wait_cook') {
+    const fl = (FLAME_LEVELS[res.flameLevel] || FLAME_LEVELS[1]).short;
+    sound.playOilSplash(0.5);
+    particles.spawnSteam(ws.cx, ws.cy - 6, 3, 0.7, 0.2);
+    particles.spawnPopup(ws.cx, ws.cy - 12, `🔥 ${res.cook}% (Api ${fl} — atur api di bawah!)`, '#fde047', 10.2);
   } else if (res.action === 'baste') {
     hands.trigger('splashOil', { slotIndex });
     sound.playOilSplash(0.95);
@@ -671,7 +673,7 @@ function actionTapBoxStack() {
   }
   hands.trigger('packBox');
   sound.playPaperWrap();
-  particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, '📦 Dus + Cuko & Acar Siap!', '#86efac', 11);
+  particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, '📦 Masuk Dus! Kasih Acar/Cuko/Kecap/Sambal → Serahkan', '#86efac', 10.5);
 }
 
 function actionDeliverToBag() {
@@ -1171,20 +1173,19 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(bCard);
 
-    // Transparent Unlimited Egg Pricing Impact Card!
+    // Transparent Unlimited Chicken Egg Pricing Impact Card!
     const eggInfoCard = document.createElement('div');
     eggInfoCard.className = 'shop-item';
     const addChick = state.getScaledCost(5000, 'local');
-    const addDuck = state.getScaledCost(7500, 'local');
     const addCheese = state.getScaledCost(6000, 'local');
     eggInfoCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🥚 Dampak Jumlah Telur (Bebas Berapapun!)</div>
+        <div class="shop-item-title">🥚 Dampak Jumlah Telur Ayam (Bebas Berapapun!)</div>
         <div class="shop-item-desc">
           • <strong>1 Telur (Tipis):</strong> -${fmt(addChick)} (cepat matang, tipis)<br/>
           • <strong>2 Telur Ayam (Reguler):</strong> Harga Menu (${fmt(curB)})<br/>
-          • <strong>3–12+ Telur:</strong> +${fmt(addChick)}/T.Ayam • +${fmt(addDuck)}/T.Bebek • +${fmt(addCheese)} Keju<br/>
-          • <em>Makin banyak telur = martabak makin besar, tebal, butuh waktu goreng lebih lama, +Rating &amp; 8+ Telur jadi Viral!</em>
+          • <strong>3–12+ Telur Ayam:</strong> +${fmt(addChick)}/butir • +${fmt(addCheese)} Keju Mozza<br/>
+          • <em>Saat ini hanya Telur Ayam (belum ada bebek). Kecepatan matang murni dari besaran api kompor!</em>
         </div>
       </div>
     `;
@@ -1462,6 +1463,37 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(rc);
     }
   } else if (tabName === 'aset') {
+    // 🪑 Kursi Tunggu Pelanggan (biar pembeli bisa duduk santai menunggu pesanan!)
+    const curChair = state.getActiveChairObj();
+    const chairHdr = document.createElement('div');
+    chairHdr.className = 'shop-item';
+    chairHdr.style.borderColor = 'rgba(251, 191, 36, 0.52)';
+    chairHdr.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">🪑 Kursi Tunggu Pelanggan: <strong class="gold-text">${curChair.name}</strong></div><div class="shop-item-desc">Sediakan kursi agar pelanggan yang mengantri bisa duduk nyaman sambil menunggu martabak matang!</div></div>`;
+    container.appendChild(chairHdr);
+
+    WAITING_CHAIRS.filter((c) => c.price > 0).forEach((ch) => {
+      const owned = (state.save.ownedChairs || []).includes(ch.id);
+      const active = state.save.chairTier === ch.id;
+      const chPrice = state.getScaledCost(ch.price, 'property');
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      card.innerHTML = `
+        <div class="shop-item-info">
+          <div class="shop-item-title">${ch.icon} ${ch.name}</div>
+          <div class="shop-item-desc">${ch.desc}</div>
+        </div>
+        <button class="shop-buy-btn ${active ? 'owned' : ''}" ${active || (!owned && totalWallet < chPrice) ? 'disabled' : ''}>
+          ${active ? 'Dipasang ✓' : owned ? 'Pasang' : fmtShort(chPrice)}
+        </button>
+      `;
+      card.querySelector('button').addEventListener('click', () => {
+        const r = state.buyWaitingChair(ch.id);
+        if (r.ok) { sound.playUpgrade(); showToast(`🪑 ${ch.name} dipasang di depan gerobak!`); onRefresh(); updateHud(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      container.appendChild(card);
+    });
+
     const dataCard = document.createElement('div');
     dataCard.className = 'shop-item';
     dataCard.innerHTML = `<div class="shop-item-info"><div class="shop-item-title">📶 Kuota Internet HP: <span class="${state.save.dataGb <= 0.5 ? 'red-text' : 'dana-text'}">${state.save.dataGb.toFixed(1)} GB</span></div><div class="shop-item-desc">Dipakai orderan Delivery &amp; ${econ.ewalletName}</div></div>`;
@@ -2553,7 +2585,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=29').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=30').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

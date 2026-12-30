@@ -97,6 +97,18 @@ class SpriteManager {
     this.proc.lpgMelon = this._makeLpgCylinder(110, 145, false);
     this.proc.lpgBright = this._makeLpgCylinder(110, 145, true);
 
+    // HIGH-RES TEXTURED REALISTIC MARTABAK HARDWARE, DOUGH, KECAP, CHAIRS & POV HANDS SPRITES (v30!)
+    this.proc.realWokPan = this._makeRealisticCastIronWok(340, 320);
+    this.proc.realDoughStretched = this._makeRealisticStretchedDough(260, 240);
+    this.proc.realKecapBasin = this._makeBasinKecapManis(128, 92);
+    this.proc.realWaitingChairPlastic = this._makeWaitingChairPlastic(88, 108);
+    this.proc.realWaitingBenchWood = this._makeWaitingBenchWood(210, 96);
+    this.proc.realWaitingCafeSet = this._makeWaitingCafeSet(230, 108);
+    this.proc.realHandKneadLeft = this._makeRealisticHandSprite(180, 230, true, 'none');
+    this.proc.realHandKneadRight = this._makeRealisticHandSprite(180, 230, false, 'none');
+    this.proc.realHandSutil = this._makeRealisticHandSprite(200, 280, false, 'sutil');
+    this.proc.realHandKape = this._makeRealisticHandSprite(200, 280, false, 'kape');
+
     // REALISTIC FOOD SPRITES: Breads, Stuffed, Packed
     this.proc.bunWhole = this._makeBumpMappedBun(220, 170, false);
     this.proc.bunSliced = this._makeBumpMappedBun(220, 170, true);
@@ -921,6 +933,353 @@ class SpriteManager {
     ctx.fillRect(w * 0.18, h * 0.37, w * 0.64, 7);
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
     ctx.beginPath(); ctx.roundRect(w * 0.28, h * 0.32, 9, h * 0.50, 4); ctx.fill();
+    return c;
+  }
+
+  // ==================== REALISTIC FBM CAST-IRON FLAT MARTABAK WOK SPRITE ====================
+  _makeRealisticCastIronWok(w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    const cx = w * 0.5, cy = h * 0.5;
+    const rx = w * 0.42, ry = h * 0.44;
+
+    // 1. Heavy forged iron riveted ear handles left & right
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(cx + side * (rx + 4), cy);
+      const hg = ctx.createLinearGradient(-12, -22, 12, 22);
+      hg.addColorStop(0, '#52525b'); hg.addColorStop(0.5, '#27272a'); hg.addColorStop(1, '#09090b');
+      ctx.fillStyle = hg;
+      ctx.strokeStyle = '#71717a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(side < 0 ? -16 : -6, -24, 22, 48, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#0c0a09';
+      ctx.beginPath(); ctx.roundRect(side < 0 ? -11 : 0, -14, 11, 28, 4); ctx.fill();
+      // Steel rivets
+      ctx.fillStyle = '#a1a1aa';
+      ctx.beginPath(); ctx.arc(side < 0 ? 1 : -1, -13, 2.5, 0, Math.PI * 2); ctx.arc(side < 0 ? 1 : -1, 13, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Outer cast-iron bevel rim
+    const rimGrad = ctx.createRadialGradient(cx - rx * 0.25, cy - ry * 0.25, rx * 0.12, cx, cy, rx * 1.06);
+    rimGrad.addColorStop(0, '#57534e');
+    rimGrad.addColorStop(0.76, '#292524');
+    rimGrad.addColorStop(0.92, '#1c1917');
+    rimGrad.addColorStop(1, '#09090b');
+    ctx.fillStyle = rimGrad;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx + 5, ry + 5, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Brushed metallic upper rim specular highlight
+    ctx.strokeStyle = 'rgba(214, 211, 209, 0.42)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx + 2.5, ry + 2.5, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+
+    // 3. FBM bump-mapped seasoned black cast-iron cooking interior!
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx - 4, ry - 4, 0, 0, Math.PI * 2); ctx.clip();
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = (x - cx) / rx, dy = (y - cy) / ry;
+        const r2 = dx * dx + dy * dy;
+        if (r2 > 1.02) continue;
+        const n = fbm(x * 0.09, y * 0.09, 771, 3);
+        const micro = hash2(x, y, 313) * 0.14;
+        const radial = Math.max(0, 1 - Math.sqrt(r2));
+        // Seasoned blue-black iron with warm oil patina toward center
+        const lum = 20 + n * 24 + micro * 16 + radial * 14;
+        const idx = (y * w + x) * 4;
+        d[idx] = Math.min(255, lum + radial * 16);
+        d[idx + 1] = Math.min(255, lum + radial * 9);
+        d[idx + 2] = Math.min(255, lum + 2);
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+
+    // Subtle concentric lathe marks & seasoned oil gloss
+    ctx.strokeStyle = 'rgba(255, 224, 178, 0.05)';
+    ctx.lineWidth = 1.4;
+    for (let r = 0.25; r <= 0.88; r += 0.15) {
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx * r, ry * r, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    const oilSheen = ctx.createRadialGradient(cx - rx * 0.18, cy - ry * 0.18, 8, cx, cy, rx * 0.92);
+    oilSheen.addColorStop(0, 'rgba(251, 191, 36, 0.26)');
+    oilSheen.addColorStop(0.55, 'rgba(180, 108, 22, 0.15)');
+    oilSheen.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
+    ctx.fillStyle = oilSheen;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    return c;
+  }
+
+  // ==================== REALISTIC STRETCHED PAPER-THIN MARTABAK DOUGH SHEET SPRITE ====================
+  _makeRealisticStretchedDough(w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    const cx = w * 0.5, cy = h * 0.5;
+    const rx = w * 0.44, ry = h * 0.44;
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = (x - cx) / rx, dy = (y - cy) / ry;
+        const ang = Math.atan2(dy, dx);
+        const wobble = 0.92 + Math.sin(ang * 5 + 0.7) * 0.045 + Math.cos(ang * 3 - 0.5) * 0.04;
+        const r = Math.hypot(dx, dy) / wobble;
+        if (r > 1.0) continue;
+        const n = fbm(x * 0.055, y * 0.055, 919, 3);
+        const foldRipple = Math.sin((dx * 7 + dy * 5) + n * 4) * 0.06;
+        // Paper-thin translucent center, slightly thicker creamy-white oil-kissed outer rim!
+        const edgeThick = Math.pow(r, 2.2);
+        const alpha = r > 0.93 ? Math.max(0, (1 - r) / 0.07) : (0.76 + edgeThick * 0.20 + n * 0.06);
+        const bright = 242 + (n - 0.5) * 20 + foldRipple * 26;
+        const idx = (y * w + x) * 4;
+        d[idx] = Math.min(255, Math.max(0, bright + 6));
+        d[idx + 1] = Math.min(255, Math.max(0, bright - 4 - edgeThick * 6));
+        d[idx + 2] = Math.min(255, Math.max(0, bright - 24 - edgeThick * 18));
+        d[idx + 3] = Math.min(255, Math.max(0, Math.round(alpha * 255)));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Oily wet specular shine across stretched dough
+    const gloss = ctx.createRadialGradient(cx - rx * 0.24, cy - ry * 0.24, 4, cx, cy, rx * 0.75);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.36)');
+    gloss.addColorStop(0.6, 'rgba(255, 248, 224, 0.08)');
+    gloss.addColorStop(1, 'rgba(210, 175, 115, 0)');
+    ctx.fillStyle = gloss;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.85, ry * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+    return c;
+  }
+
+  // ==================== REALISTIC GLOSSY DARK KECAP MANIS BASIN SPRITE ====================
+  _makeBasinKecapManis(w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    const bg = ctx.createRadialGradient(w * 0.42, h * 0.38, 4, w * 0.5, h * 0.5, w * 0.65);
+    bg.addColorStop(0, '#3e1a0c');
+    bg.addColorStop(0.45, '#1e0b05');
+    bg.addColorStop(1, '#0b0402');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Rich glossy soy syrup specular streaks
+    ctx.strokeStyle = 'rgba(255, 228, 185, 0.45)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(w * 0.45, h * 0.48, w * 0.28, Math.PI * 1.15, Math.PI * 1.72); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(w * 0.38, h * 0.36, w * 0.14, Math.PI * 1.2, Math.PI * 1.65); ctx.stroke();
+
+    // Small stainless dipping spoon resting inside the Kecap Manis!
+    ctx.save();
+    ctx.translate(w * 0.66, h * 0.52);
+    ctx.rotate(-0.45);
+    const sp = ctx.createLinearGradient(-10, -24, 10, 24);
+    sp.addColorStop(0, '#f8fafc'); sp.addColorStop(0.5, '#94a3b8'); sp.addColorStop(1, '#334155');
+    ctx.fillStyle = sp;
+    ctx.beginPath(); ctx.ellipse(0, 10, 12, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(-3, -34, 6, 36);
+    ctx.fillStyle = 'rgba(30, 10, 4, 0.72)';
+    ctx.beginPath(); ctx.ellipse(0, 12, 8.5, 11, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return c;
+  }
+
+  // ==================== REALISTIC WAITING CHAIR SPRITES (PLASTIC, WOOD BENCH, CAFE SET) ====================
+  _makeWaitingChairPlastic(w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.92, w * 0.36, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    // Back legs & front legs (classic red Indonesian warung monobloc plastic chair!)
+    ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(w * 0.24, h * 0.54); ctx.lineTo(w * 0.18, h * 0.91);
+    ctx.moveTo(w * 0.76, h * 0.54); ctx.lineTo(w * 0.82, h * 0.91);
+    ctx.moveTo(w * 0.30, h * 0.56); ctx.lineTo(w * 0.27, h * 0.86);
+    ctx.moveTo(w * 0.70, h * 0.56); ctx.lineTo(w * 0.73, h * 0.86);
+    ctx.stroke();
+    // Backrest with vertical warung slats
+    const backG = ctx.createLinearGradient(0, h * 0.10, 0, h * 0.56);
+    backG.addColorStop(0, '#ef4444'); backG.addColorStop(1, '#b91c1c');
+    ctx.fillStyle = backG;
+    ctx.beginPath(); ctx.roundRect(w * 0.20, h * 0.12, w * 0.60, h * 0.42, [10, 10, 3, 3]); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.roundRect(w * (0.27 + i * 0.13), h * 0.19, w * 0.07, h * 0.27, 3); ctx.fill();
+    }
+    // Molded glossy seat
+    const seatG = ctx.createLinearGradient(w * 0.14, h * 0.50, w * 0.86, h * 0.62);
+    seatG.addColorStop(0, '#f87171'); seatG.addColorStop(0.5, '#dc2626'); seatG.addColorStop(1, '#991b1b');
+    ctx.fillStyle = seatG;
+    ctx.beginPath(); ctx.roundRect(w * 0.14, h * 0.50, w * 0.72, h * 0.11, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(w * 0.20, h * 0.515, w * 0.60, 2.5);
+    return c;
+  }
+
+  _makeWaitingBenchWood(w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.90, w * 0.45, h * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+    // Wooden bench legs & crossbeam
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(w * 0.12, h * 0.46, 10, h * 0.44);
+    ctx.fillRect(w * 0.82, h * 0.46, 10, h * 0.44);
+    ctx.fillRect(w * 0.15, h * 0.70, w * 0.70, 7);
+    // Backrest teak slat
+    const topG = ctx.createLinearGradient(0, h * 0.16, 0, h * 0.34);
+    topG.addColorStop(0, '#b45309'); topG.addColorStop(1, '#78350f');
+    ctx.fillStyle = topG;
+    ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(w * 0.06, h * 0.16, w * 0.88, h * 0.17, 5); ctx.fill(); ctx.stroke();
+    // Seat teak plank with wood grain sheen
+    const seatG = ctx.createLinearGradient(0, h * 0.44, 0, h * 0.58);
+    seatG.addColorStop(0, '#d97706'); seatG.addColorStop(0.5, '#92400e'); seatG.addColorStop(1, '#5a260a');
+    ctx.fillStyle = seatG;
+    ctx.beginPath(); ctx.roundRect(w * 0.04, h * 0.44, w * 0.92, h * 0.14, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,235,195,0.22)';
+    ctx.fillRect(w * 0.08, h * 0.46, w * 0.84, 2.5);
+    return c;
+  }
+
+  _makeWaitingCafeSet(w, h) {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    // Draw sleek cushioned cafe bench + small side bistro table!
+    const bench = this._makeWaitingBenchWood(w * 0.78, h);
+    ctx.drawImage(bench, 0, 0);
+    // Warm cream seat cushion
+    ctx.fillStyle = '#fef3c7';
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(w * 0.05, h * 0.39, w * 0.68, h * 0.08, 6); ctx.fill(); ctx.stroke();
+    // Bistro waiting side table on right
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(w * 0.86, h * 0.42, 6, h * 0.46);
+    ctx.beginPath(); ctx.ellipse(w * 0.89, h * 0.88, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(w * 0.76, h * 0.38, w * 0.22, 8, 4); ctx.fill(); ctx.stroke();
+    return c;
+  }
+
+  // ==================== REALISTIC ANATOMICALLY-SHADED POV CHEF HAND SPRITES ====================
+  _makeRealisticHandSprite(w, h, isLeft, tool = 'none') {
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext('2d');
+    const cx = w * 0.5;
+    const palmY = tool === 'none' ? h * 0.54 : h * 0.66;
+
+    // Optional tool drawn naturally gripped in palm!
+    if (tool === 'sutil') {
+      ctx.save();
+      ctx.translate(cx, palmY - 38);
+      // Wide brushed steel Martabak Sutil blade
+      const bg = ctx.createLinearGradient(-34, -108, 34, -22);
+      bg.addColorStop(0, '#94a3b8'); bg.addColorStop(0.35, '#f8fafc'); bg.addColorStop(0.68, '#cbd5e1'); bg.addColorStop(1, '#475569');
+      ctx.fillStyle = bg; ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-34, -112, 68, 62, [6, 6, 3, 3]); ctx.fill(); ctx.stroke();
+      // Glossy diagonal steel highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.moveTo(-26, -108); ctx.lineTo(-8, -108); ctx.lineTo(-26, -62); ctx.closePath(); ctx.fill();
+      // Stainless neck & oiled teak wooden handle
+      ctx.fillStyle = '#94a3b8'; ctx.fillRect(-5, -50, 10, 42);
+      const wg = ctx.createLinearGradient(-11, -12, 11, 56);
+      wg.addColorStop(0, '#a16207'); wg.addColorStop(0.5, '#7c2d12'); wg.addColorStop(1, '#451a03');
+      ctx.fillStyle = wg; ctx.strokeStyle = '#291005'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(-10, -10, 20, 68, 7); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    } else if (tool === 'kape') {
+      ctx.save();
+      ctx.translate(cx, palmY - 36);
+      // Sharp rectangular steel Kape Martabak chopper
+      const kg = ctx.createLinearGradient(-44, -95, 44, -16);
+      kg.addColorStop(0, '#64748b'); kg.addColorStop(0.4, '#f1f5f9'); kg.addColorStop(0.75, '#cbd5e1'); kg.addColorStop(1, '#334155');
+      ctx.fillStyle = kg; ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-42, -98, 84, 58, 4); ctx.fill(); ctx.stroke();
+      // Razor edge bevel glint at top
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-40, -96, 80, 4);
+      // Wooden riveted handle
+      const wg = ctx.createLinearGradient(-12, -40, 12, 52);
+      wg.addColorStop(0, '#9a3412'); wg.addColorStop(0.5, '#7c2d12'); wg.addColorStop(1, '#451a03');
+      ctx.fillStyle = wg; ctx.strokeStyle = '#291005'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(-11, -40, 22, 92, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath(); ctx.arc(0, -24, 3, 0, Math.PI * 2); ctx.arc(0, -6, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(cx, palmY);
+    if (isLeft) ctx.scale(-1, 1);
+
+    // 1. Forearm with warm Indonesian skin tone shading + rolled-up dark navy vendor cuff!
+    const armG = ctx.createLinearGradient(-32, 10, 32, 10);
+    armG.addColorStop(0, '#8d5b3c');
+    armG.addColorStop(0.32, '#c88d65');
+    armG.addColorStop(0.65, '#dfa87f');
+    armG.addColorStop(1, '#7a4b2f');
+    ctx.fillStyle = armG;
+    ctx.beginPath(); ctx.roundRect(-24, 18, 48, h - palmY, 16); ctx.fill();
+
+    // Rolled navy blue vendor shirt cuff near bottom wrist
+    const cuffG = ctx.createLinearGradient(-30, 56, 30, 56);
+    cuffG.addColorStop(0, '#0f172a'); cuffG.addColorStop(0.5, '#1e3a5f'); cuffG.addColorStop(1, '#0b1120');
+    ctx.fillStyle = cuffG;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(-28, 56, 56, h - palmY, [8, 8, 0, 0]); ctx.fill(); ctx.stroke();
+
+    // 2. Anatomically shaded back of hand / palm + soft drop shadow
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+    const handG = ctx.createRadialGradient(-6, -12, 4, 0, 0, 44);
+    handG.addColorStop(0, '#e8b68f');
+    handG.addColorStop(0.62, '#c98e66');
+    handG.addColorStop(1, '#8c5737');
+    ctx.fillStyle = handG;
+    ctx.beginPath(); ctx.ellipse(0, 0, 32, 30, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // 3. Five realistic shaded fingers + knuckles + natural fingernails!
+    const drawFinger = (fx, fy, fw, fh, rot, curled = false) => {
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(rot);
+      const fg = ctx.createLinearGradient(-fw / 2, 0, fw / 2, 0);
+      fg.addColorStop(0, '#8d5939'); fg.addColorStop(0.45, '#e2ae86'); fg.addColorStop(1, '#7c4c2e');
+      ctx.fillStyle = fg;
+      ctx.strokeStyle = 'rgba(72, 36, 18, 0.42)'; ctx.lineWidth = 1.1;
+      const len = curled ? fh * 0.62 : fh;
+      ctx.beginPath(); ctx.roundRect(-fw / 2, -len, fw, len + 6, fw * 0.48); ctx.fill(); ctx.stroke();
+      // Knuckle crease line
+      ctx.strokeStyle = 'rgba(92, 48, 24, 0.34)'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.moveTo(-fw * 0.32, -len * 0.48); ctx.lineTo(fw * 0.32, -len * 0.48); ctx.stroke();
+      // Natural pale fingernail at tip when open
+      if (!curled) {
+        ctx.fillStyle = 'rgba(255, 232, 214, 0.72)';
+        ctx.beginPath(); ctx.roundRect(-fw * 0.30, -len + 2, fw * 0.60, fw * 0.56, 3); ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    const gripping = tool !== 'none';
+    drawFinger(-20, -18, 12.5, 34, -0.14, gripping); // Index
+    drawFinger(-6, -22, 13.0, 39, -0.03, gripping);  // Middle
+    drawFinger(8, -20, 12.5, 36, 0.08, gripping);    // Ring
+    drawFinger(21, -14, 11.0, 28, 0.20, gripping);   // Pinky
+    // Opposable thumb on left side (wraps tightly when gripping tool!)
+    drawFinger(-27, 4, 14.0, gripping ? 26 : 30, gripping ? -0.35 : -0.78, gripping);
+
+    // Subtle realistic knuckle highlights & hand tendons
+    ctx.fillStyle = 'rgba(255, 224, 194, 0.28)';
+    for (const kx of [-18, -6, 7, 19]) {
+      ctx.beginPath(); ctx.ellipse(kx, -14, 4.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
     return c;
   }
 }

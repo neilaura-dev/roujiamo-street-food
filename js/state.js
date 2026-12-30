@@ -11,6 +11,7 @@ import {
   EXTRA_ADDINS,
   INGREDIENT_BY_ID,
   MEAT_BY_ID,
+  WAITING_CHAIRS,
   getMartabakEggTier,
   STOCK_ITEMS,
   UPGRADES,
@@ -92,15 +93,16 @@ export function createInitialSave() {
     },
     stock: {
       buns: 28,      // Bola Adonan Kulit Martabak (terigu + rendaman minyak)
-      eggs: 40,      // Telur Ayam Segar (bisa pakai BERAPAPUN butir!)
-      duckEggs: 24,  // Telur Bebek Spesial (kuning pekat & super gurih!)
+      eggs: 54,      // Telur Ayam Segar (bisa pakai BERAPAPUN butir!)
       beef: 28,      // Daging Sapi Cincang Kari (100% Daging Sapi!)
       cheese: 14,    // Keju Mozzarella & Cheddar
-      veggies: 36,   // Gunungan Daun Bawang, Bombay, Acar Timun & Rawit
-      spices: 40,    // Bumbu Kari, Kuah Cuko & Minyak Goreng
-      wrappers: 32,  // Dus Martabak & Plastik Kuah/Acar
+      veggies: 36,   // Daun Bawang, Bombay, Rawit & Acar Timun
+      spices: 44,    // Bumbu Kari, Kecap Manis, Kuah Cuko, Sambal & Minyak
+      wrappers: 32,  // Dus Batik Martabak & Plastik Kuah/Acar
       lpg: 2
     },
+    chairTier: 'none',
+    ownedChairs: ['none'],
     // Ready-to-serve boxed Martabak Telor Sapi on warm glass display rack (up to 70 boxes!)
     displayRoujiamo: [], // Array of { variant: 'beef', price, extraCost, chickenEggs, duckEggs, eggTier, temp, quality, label, eggDesc }
     // Player-customizable selling price for Martabak Telor Sapi (2 Telur Dasar)!
@@ -182,6 +184,7 @@ export function createInitialSave() {
       lambSold: 0,
       jumboSold: 0,
       duckSold: 0,
+      packedComplete: 0,
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
@@ -347,6 +350,7 @@ export class GameState {
       cuts: 0,       // 0..3 crispy Kape cuts -> squares!
       hasAcar: false,
       hasCuko: false,
+      hasKecap: false,
       hasSambal: false,
       deliverAnim: 0,
       deliverTargetCustomerId: null
@@ -433,6 +437,7 @@ export class GameState {
       lambSold: 0,
       jumboSold: 0,
       duckSold: 0,
+      packedComplete: 0,
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
@@ -593,9 +598,12 @@ export class GameState {
         const mergedUpgrades = { ...base.upgrades, ...(parsed.upgrades || {}) };
         delete mergedUpgrades.cleaver; // Removed chop-speed upgrade
         const mergedStock = { ...base.stock, ...(parsed.stock || {}) };
-        // Beef-only v28 migration: convert any old chicken/lamb stock cleanly into beef so ZERO value is lost!
+        // Chicken-egg-only & beef-only v30 migration: convert legacy chicken/lamb/duckEggs into beef & chicken eggs!
         const legacyExtraMeat = Math.max(0, Math.round((parsed.stock?.chicken || 0) * 0.7 + (parsed.stock?.lamb || 0) * 1.1));
         if (legacyExtraMeat > 0) mergedStock.beef = Math.min(95, (mergedStock.beef || 0) + legacyExtraMeat);
+        const legacyDuck = Math.max(0, Math.round(parsed.stock?.duckEggs || 0));
+        if (legacyDuck > 0) mergedStock.eggs = Math.min(180, (mergedStock.eggs || 0) + legacyDuck);
+        delete mergedStock.duckEggs;
         delete mergedStock.chicken;
         delete mergedStock.lamb;
         delete mergedStock.squid;
@@ -641,7 +649,9 @@ export class GameState {
           ownedRecipes: Array.isArray(parsed.ownedRecipes) ? parsed.ownedRecipes : [],
           ownedPackaging: Array.isArray(parsed.ownedPackaging) ? parsed.ownedPackaging : ['kraft'],
           packagingId: parsed.packagingId || 'kraft',
-          ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki']
+          ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki'],
+          chairTier: parsed.chairTier || 'none',
+          ownedChairs: Array.isArray(parsed.ownedChairs) ? parsed.ownedChairs : ['none']
         };
         if (typeof this.save.gameMinutes !== 'number' || !Number.isFinite(this.save.gameMinutes)) {
           this.save.gameMinutes = base.gameMinutes;
@@ -1470,21 +1480,18 @@ export class GameState {
     return { ok: true, action: 'spread', slotIndex: idx };
   }
 
-  // STAGE 2: Pecahkan Telur Ayam / Telur Bebek BERAPAPUN BUTIR + Daging Sapi & Bumbu di Gelas Stainless!
-  addEggToCup(kind = 'chicken') {
+  // STAGE 2: Pecahkan Telur Ayam BERAPAPUN BUTIR + Daging Sapi & Bumbu di Gelas Stainless!
+  addEggToCup() {
     const cup = this.mixingCup;
-    const stockKey = kind === 'duck' ? 'duckEggs' : 'eggs';
-    if ((this.save.stock[stockKey] || 0) <= 0) {
-      return { ok: false, reason: kind === 'duck' ? 'Telur Bebek habis! Belanja di 🛒' : 'Telur Ayam habis! Belanja di 🛒' };
+    if ((this.save.stock.eggs || 0) <= 0) {
+      return { ok: false, reason: 'Telur Ayam habis! Belanja di 🛒' };
     }
-    this.save.stock[stockKey]--;
-    if (kind === 'duck') cup.duckEggs++;
-    else cup.chickenEggs++;
-    const totalEggs = (cup.chickenEggs || 0) + (cup.duckEggs || 0);
-    const tier = getMartabakEggTier(cup.chickenEggs, cup.duckEggs);
-    // Adding more eggs slightly drops whisk progress so you beat it nicely!
+    this.save.stock.eggs--;
+    cup.chickenEggs++;
+    const totalEggs = cup.chickenEggs || 0;
+    const tier = getMartabakEggTier(cup.chickenEggs, 0);
     cup.whiskProgress = Math.max(0, Math.round(cup.whiskProgress * 0.72));
-    return { ok: true, kind, totalEggs, chickenEggs: cup.chickenEggs, duckEggs: cup.duckEggs, tier };
+    return { ok: true, kind: 'chicken', totalEggs, chickenEggs: cup.chickenEggs, duckEggs: 0, tier };
   }
 
   addIngredientToCupOrBox(item) {
@@ -1492,15 +1499,17 @@ export class GameState {
     const sk = item.stockKey;
     if ((this.save.stock[sk] || 0) <= 0) return { ok: false, reason: `${item.name} habis! Belanja di 🛒` };
 
+    // Pelengkap Packing Dus (Acar, Cuko, Kecap Manis, Sambal) HANYA ditambahkan saat packing ke dus (sliced / boxed)!
     if (item.kind === 'box_side') {
-      if (this.cutBoard.stage === 'sliced' || this.cutBoard.stage === 'boxed' || this.cutBoard.stage === 'cooked') {
+      if (this.cutBoard.stage === 'sliced' || this.cutBoard.stage === 'boxed') {
         this.save.stock[sk]--;
         if (item.id === 'acar_timun') this.cutBoard.hasAcar = true;
         else if (item.id === 'kuah_cuko') this.cutBoard.hasCuko = true;
+        else if (item.id === 'kecap_manis') this.cutBoard.hasKecap = true;
         else if (item.id === 'sambal_cabai') this.cutBoard.hasSambal = true;
-        return { ok: true, target: 'box', label: `+${item.short} ke Dus` };
+        return { ok: true, target: 'box', label: `+${item.short} ke Dus!` };
       }
-      return { ok: false, reason: 'Siapkan Martabak di Talenan Seng dulu untuk Kuah/Acar' };
+      return { ok: false, reason: 'Potong & packing ke Dus dulu baru kasih Acar/Cuko/Kecap/Sambal!' };
     }
 
     const cup = this.mixingCup;
@@ -1600,23 +1609,22 @@ export class GameState {
         slot.flipAnim = 0.01;
         return { ok: true, action: 'flip', slotIndex: 0 };
       }
-      if (this.griddle.temp < 92) return { ok: false, reason: 'Nyalakan api kompor LPG dulu!' };
-      const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
-      slot.oilBasted1++;
-      slot.oilWave = 1.0;
-      slot.side1Cook = Math.min(115, slot.side1Cook + Math.round(13 * tier.cookRateMult + 3));
-      return { ok: true, action: 'baste', slotIndex: 0, cook: Math.round(slot.side1Cook) };
+      if (this.griddle.flameLevel === 0 || this.griddle.temp < 92) {
+        return { ok: false, reason: 'Nyalakan api kompor LPG (Kecil/Sedang/Besar)!' };
+      }
+      // Cooking speed is strictly controlled by LPG burner flame size (NO artificial oil-baste cook speed skip!)
+      slot.oilWave = 0.65;
+      return { ok: true, action: 'wait_cook', slotIndex: 0, cook: Math.round(slot.side1Cook), flameLevel: this.griddle.flameLevel };
     }
     if (slot.stage === 'frying2') {
       if (slot.side2Cook >= 78) {
         return this.liftFromWokToBoard(0);
       }
-      if (this.griddle.temp < 92) return { ok: false, reason: 'Nyalakan api kompor LPG dulu!' };
-      const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
-      slot.oilBasted2++;
-      slot.oilWave = 1.0;
-      slot.side2Cook = Math.min(115, slot.side2Cook + Math.round(13 * tier.cookRateMult + 3));
-      return { ok: true, action: 'baste', slotIndex: 0, cook: Math.round(slot.side2Cook) };
+      if (this.griddle.flameLevel === 0 || this.griddle.temp < 92) {
+        return { ok: false, reason: 'Nyalakan api kompor LPG (Kecil/Sedang/Besar)!' };
+      }
+      slot.oilWave = 0.65;
+      return { ok: true, action: 'wait_cook', slotIndex: 0, cook: Math.round(slot.side2Cook), flameLevel: this.griddle.flameLevel };
     }
     if (slot.stage === 'burnt') {
       this.wokSlots[0] = this._emptyWokSlot(0);
@@ -1660,6 +1668,7 @@ export class GameState {
       cuts: 0,
       hasAcar: false,
       hasCuko: false,
+      hasKecap: false,
       hasSambal: false,
       deliverAnim: 0,
       deliverTargetCustomerId: null
@@ -1679,18 +1688,39 @@ export class GameState {
     return { ok: true, cuts: cb.cuts, done };
   }
 
-  // STAGE 7: Masukkan Potongan Martabak ke Dus Kardus + Plastik Kuah Cuko & Acar!
+  // STAGE 7: Masukkan Potongan Martabak ke Dus Batik (Acar, Cuko, Kecap & Sambal ditambahkan saat packing!)
   boxCutBoard() {
     const cb = this.cutBoard;
     if (cb.stage === 'cooked') return { ok: false, reason: `Potong kotak dulu (${cb.cuts}/3)!` };
     if (cb.stage !== 'sliced') return { ok: false, reason: 'Belum ada Martabak potong di talenan!' };
     if ((this.save.stock.wrappers || 0) <= 0) return { ok: false, reason: 'Dus Martabak habis! Belanja di 🛒' };
     this.save.stock.wrappers--;
-    // Auto-include Kuah Cuko & Acar Timun if player didn't manually tap them yet (real Abang Martabak standard!)
-    if (!cb.hasCuko && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; cb.hasCuko = true; }
-    if (!cb.hasAcar && (this.save.stock.veggies || 0) > 0) { this.save.stock.veggies--; cb.hasAcar = true; }
     cb.stage = 'boxed';
-    return { ok: true, meatType: cb.meatType, hasCuko: cb.hasCuko, hasAcar: cb.hasAcar };
+    return { ok: true, meatType: 'beef', hasAcar: cb.hasAcar, hasCuko: cb.hasCuko, hasKecap: cb.hasKecap, hasSambal: cb.hasSambal };
+  }
+
+  // Waiting Chairs management (so waiting customers can sit comfortably instead of holding bags!)
+  getActiveChairObj() {
+    return WAITING_CHAIRS.find((c) => c.id === (this.save.chairTier || 'none')) || WAITING_CHAIRS[0];
+  }
+
+  buyWaitingChair(chairId) {
+    const ch = WAITING_CHAIRS.find((c) => c.id === chairId);
+    if (!ch) return { ok: false, reason: 'Kursi tidak ditemukan' };
+    if ((this.save.ownedChairs || []).includes(chairId)) {
+      this.save.chairTier = chairId;
+      this.persist();
+      return { ok: true, equipped: true, chair: ch };
+    }
+    const cost = this.getScaledCost(ch.price, 'property');
+    if (cost > 0 && !this.spendMoney(cost, true, `Beli ${ch.name}`)) {
+      return { ok: false, reason: `Tunai kurang (${this.fmt(cost)})` };
+    }
+    if (!this.save.ownedChairs) this.save.ownedChairs = ['none'];
+    this.save.ownedChairs.push(chairId);
+    this.save.chairTier = chairId;
+    this.persist();
+    return { ok: true, equipped: false, chair: ch, cost };
   }
 
   // Place boxed Martabak Sapi onto the Warm Glass Display Rack!
@@ -1866,65 +1896,88 @@ export class GameState {
   }
 
   _generateCustomerOrder(isRegular = false, isOjol = false) {
+    // Saat ini HANYA Telur Ayam (belum ada telur bebek!), jumlah telur bebas 1..6!
     const roll = Math.random();
-    let eggKind = Math.random() < 0.38 ? 'duck' : 'chicken';
     let eggCount = 2;
-    if (roll < 0.10) { eggCount = 1; eggKind = 'chicken'; }
-    else if (roll < 0.42) eggCount = 2;
-    else if (roll < 0.72) eggCount = 3;
+    if (roll < 0.12) eggCount = 1;
+    else if (roll < 0.46) eggCount = 2;
+    else if (roll < 0.74) eggCount = 3;
     else if (roll < 0.90) eggCount = 4;
     else if (roll < 0.97) eggCount = 5;
     else eggCount = isRegular ? 6 : 5;
 
+    // Baris 1 (Isian Gelas Kocokan)
     const wantScallion = Math.random() < 0.85;
     const wantBombay = Math.random() < 0.34;
     const wantCurry = Math.random() < 0.65;
-    const wantChili = Math.random() < 0.38;
-    const wantCheese = Math.random() < (isRegular ? 0.42 : 0.28);
+    const wantChili = Math.random() < 0.35;
+    const wantCheese = Math.random() < (isRegular ? 0.38 : 0.24);
 
-    const eggLabel = eggKind === 'duck' ? `🦆${eggCount} Bebek` : `🥚${eggCount} Ayam`;
-    const parts = [eggLabel, '🥩Sapi'];
-    if (wantScallion) parts.push('🥬D.Bwg');
-    if (wantBombay) parts.push('🧅Bmby');
-    if (wantCurry) parts.push('🍛Kari');
-    if (wantChili) parts.push('🌶️Rwt');
-    if (wantCheese) parts.push('🧀Keju');
+    // Baris 2 (Pelengkap Packing Dus: Acar, Cuko, Kecap Manis, Sambal!)
+    const wantAcar = Math.random() < 0.68;
+    const wantCuko = Math.random() < 0.64;
+    const wantKecap = Math.random() < 0.72;
+    const wantSambal = Math.random() < 0.70;
+
+    const eggLabel = `🥚${eggCount} Ayam`;
+    const cupParts = [eggLabel, '🥩Sapi'];
+    if (wantScallion) cupParts.push('🥬D.Bwg');
+    if (wantBombay) cupParts.push('🧅Bmby');
+    if (wantCurry) cupParts.push('🍛Kari');
+    if (wantChili) cupParts.push('🌶️Rwt');
+    if (wantCheese) cupParts.push('🧀Keju');
+
+    const boxParts = [];
+    if (wantAcar) boxParts.push('🥒Acar');
+    if (wantCuko) boxParts.push('🥣Cuko');
+    if (wantKecap) boxParts.push('🍯Kecap');
+    if (wantSambal) boxParts.push('🌶️Smb');
 
     return {
-      eggKind,
+      eggKind: 'chicken',
       eggCount,
       wantScallion,
       wantBombay,
       wantCurry,
       wantChili,
       wantCheese,
+      wantAcar,
+      wantCuko,
+      wantKecap,
+      wantSambal,
       eggLabel,
-      shortText: parts.join(' • ')
+      cupText: cupParts.join(' • '),
+      boxText: boxParts.length ? `Dus: ${boxParts.join(' ')}` : 'Dus Polos',
+      shortText: `${cupParts.join(' ')}${boxParts.length ? ` | ${boxParts.join(' ')}` : ''}`
     };
   }
 
   evaluateOrderMatch(order, cb) {
-    if (!order || !cb) return { exactMatch: true, penalty: 0, note: '' };
+    if (!order || !cb) return { exactMatch: true, packedMatch: true, penalty: 0, note: '' };
     const totalEggs = (cb.chickenEggs || 0) + (cb.duckEggs || 0);
     let penalty = 0;
     const missing = [];
     if (totalEggs < order.eggCount) {
       penalty += 0.35;
-      missing.push(`kurang telur (${totalEggs}/${order.eggCount})`);
+      missing.push(`telur (${totalEggs}/${order.eggCount})`);
     }
-    if (order.eggKind === 'duck' && (cb.duckEggs || 0) <= 0) {
-      penalty += 0.25;
-      missing.push('minta telur bebek');
-    }
-    if (order.wantCheese && !cb.hasCheese) { penalty += 0.22; missing.push('keju'); }
-    if (order.wantChili && !cb.hasChili) { penalty += 0.14; missing.push('rawit'); }
-    if (order.wantScallion && !cb.hasScallion) { penalty += 0.12; missing.push('d.bawang'); }
-    if (order.wantCurry && !cb.hasCurry) { penalty += 0.12; missing.push('kari'); }
-    if (order.wantBombay && !cb.hasBombay) { penalty += 0.10; missing.push('bombay'); }
+    if (order.wantCheese && !cb.hasCheese) { penalty += 0.20; missing.push('keju'); }
+    if (order.wantChili && !cb.hasChili) { penalty += 0.12; missing.push('rawit'); }
+    if (order.wantScallion && !cb.hasScallion) { penalty += 0.10; missing.push('d.bawang'); }
+    if (order.wantCurry && !cb.hasCurry) { penalty += 0.10; missing.push('kari'); }
+    if (order.wantBombay && !cb.hasBombay) { penalty += 0.08; missing.push('bombay'); }
+    // Evaluate box packing condiments (Acar, Cuko, Kecap, Sambal)!
+    const boxMissing = [];
+    if (order.wantAcar && !cb.hasAcar) { penalty += 0.10; boxMissing.push('acar'); }
+    if (order.wantCuko && !cb.hasCuko) { penalty += 0.10; boxMissing.push('cuko'); }
+    if (order.wantKecap && !cb.hasKecap) { penalty += 0.12; boxMissing.push('kecap'); }
+    if (order.wantSambal && !cb.hasSambal) { penalty += 0.12; boxMissing.push('sambal'); }
+    const allMiss = [...missing, ...boxMissing];
     return {
-      exactMatch: missing.length === 0,
+      exactMatch: allMiss.length === 0,
+      packedMatch: boxMissing.length === 0 && (cb.hasKecap || cb.hasSambal || cb.hasCuko || cb.hasAcar),
       penalty: Math.min(0.85, penalty),
-      note: missing.length ? `Kurang: ${missing.slice(0, 2).join(', ')}` : '🎯 Pas Pesanan!'
+      note: allMiss.length ? `Kurang: ${allMiss.slice(0, 2).join(', ')}` : '🎯 Pas Pesanan!'
     };
   }
 
@@ -2379,11 +2432,14 @@ export class GameState {
           slot.side1Cook = 5;
         }
       }
-      if ((slot.stage === 'frying1' || slot.stage === 'frying2') && this.griddle.temp >= 92) {
+      if ((slot.stage === 'frying1' || slot.stage === 'frying2') && this.griddle.flameLevel > 0 && this.griddle.temp >= 92) {
         const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
         const burnLimit = this.getWokBurnLimit(slot);
-        // Thicker multi-egg Martabak cooks slightly slower inside & requires proper basting!
-        const rate = Math.max(1.2, (this.griddle.temp - 80) * 0.088 * tier.cookRateMult);
+        // Cooking speed strictly driven by LPG burner flame size (Kecil=3.4%/s, Sedang=7.0%/s, Besar=11.8%/s) & egg thickness!
+        const flameRates = [0, 3.4, 7.0, 11.8];
+        const baseFlameRate = flameRates[this.griddle.flameLevel] || 0;
+        const tempFactor = Math.max(0.55, Math.min(1.15, (this.griddle.temp - 80) / 85));
+        const rate = baseFlameRate * tempFactor * tier.cookRateMult;
         if (slot.stage === 'frying1') {
           const prev = slot.side1Cook;
           slot.side1Cook = Math.min(burnLimit + 5, slot.side1Cook + rate * dt);
@@ -2433,9 +2489,16 @@ export class GameState {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
           this.employeeServeTimer = 1.0;
+          const ord = front?.order;
+          if (ord) {
+            if (ord.wantAcar && !this.cutBoard.hasAcar && (this.save.stock.veggies || 0) > 0) { this.save.stock.veggies--; this.cutBoard.hasAcar = true; }
+            if (ord.wantCuko && !this.cutBoard.hasCuko && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; this.cutBoard.hasCuko = true; }
+            if (ord.wantKecap && !this.cutBoard.hasKecap && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; this.cutBoard.hasKecap = true; }
+            if (ord.wantSambal && !this.cutBoard.hasSambal && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; this.cutBoard.hasSambal = true; }
+          }
           const bRes = this.boxCutBoard();
           if (bRes.ok) {
-            this.employeeBubble = { text: '📦 Kemas Dus + Cuko!', timer: 1.6 };
+            this.employeeBubble = { text: '📦 Packing Dus + Bumbu!', timer: 1.6 };
           }
         }
       } else if (this.cutBoard.stage === 'boxed' && front && front.qtyReceived < front.qtyWanted) {
@@ -2516,7 +2579,8 @@ export class GameState {
         const posMult = this.save.ownedHousehold.includes('pos_kasir') ? 1.12 : 1.0;
         const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.75 : 1.0;
         const fameMult = this.save.geo?.isInternational ? (0.85 + (this.getCountryFame() / 100) * 0.50) : 1.0;
-        const rawDemand = this.getHourlyDemandMult() * Math.min(2.15, loc.crowdMult) * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult * fameMult;
+        const chairMult = 1 + (this.getActiveChairObj().crowdBonus || 0);
+        const rawDemand = this.getHourlyDemandMult() * Math.min(2.15, loc.crowdMult) * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult * fameMult * chairMult;
         const demand = Math.max(0.35, Math.min(3.0, rawDemand));
         // Real-time balanced interval: ~24-38s normal, ~12-18s at peak/events (never spams every 3 seconds!)
         this.spawnTimer = Math.max(11.0, ((26.0 + Math.random() * 14.0) * darkPenalty) / demand);
@@ -2586,8 +2650,8 @@ export class GameState {
     if (tier.total >= 3) {
       this.save.dailyStats.jumboSold = (this.save.dailyStats.jumboSold || 0) + 1;
     }
-    if ((cb.duckEggs || 0) > 0) {
-      this.save.dailyStats.duckSold = (this.save.dailyStats.duckSold || 0) + 1;
+    if (match.packedMatch) {
+      this.save.dailyStats.packedComplete = (this.save.dailyStats.packedComplete || 0) + 1;
     }
     if (this.save.geo?.isInternational) {
       this.addCountryFame(Math.max(3, tier.fameBonus + (match.exactMatch ? 1 : 0)));
@@ -2606,6 +2670,7 @@ export class GameState {
     const finishedAll = customer.qtyReceived >= customer.qtyWanted;
 
     let stars = isPipingHot && isWellChopped ? 4.88 : 4.25;
+    stars += (this.getActiveChairObj().ratingBonus || 0);
     if (matchedVariant) stars += 0.15;
     else stars -= Math.max(0.2, orderPenalty || 0.3);
     if (eggTier) stars += (eggTier.ratingBonus || 0);
