@@ -374,11 +374,7 @@ function detectZone(x, y) {
   if (L.cupZone && hitRect(x, y, L.cupZone, 3)) return { type: 'cupZone' };
   if (L.cutZone && hitRect(x, y, L.cutZone, 3)) return { type: 'cutZone' };
   if (L.boxZone && hitRect(x, y, L.boxZone, 3)) return { type: 'boxZone' };
-  if (L.wokSlots) {
-    for (const ws of L.wokSlots) {
-      if (hitRect(x, y, ws, 3)) return { type: 'wokSlot', slotIndex: ws.slotIndex };
-    }
-  }
+  if (L.wokZone && hitRect(x, y, L.wokZone, 3)) return { type: 'wokSlot', slotIndex: 0 };
   if (y >= L.eaveY && y <= L.streetH) return { type: 'windowArea' };
   return null;
 }
@@ -1208,7 +1204,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     dispCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🔥 Etalase: <strong class="green-text">🥩${state.getDisplayItems('beef').length}/${sCap}</strong> • <strong class="gold-text">🍗${state.getDisplayItems('chicken').length}/${sCap}</strong> • <strong style="color:#f0abfc;">🐐${state.getDisplayItems('lamb').length}/${sCap}</strong></div>
-        <div class="shop-item-desc">Wajan datar 3 slot goreng &amp; 3 etalase dus! ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
+        <div class="shop-item-desc">1 Wajan datar besi raksasa &amp; 3 etalase kaca! ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
       </div>
     `;
     container.appendChild(dispCard);
@@ -2565,7 +2561,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=26').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=27').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'martabak-telor-sim-v26';
+const CACHE_NAME = 'martabak-telor-sim-v27';
 const STATIC_IMAGES = [
   './icon.svg',
   './img/kendaraan/rxking.webp',

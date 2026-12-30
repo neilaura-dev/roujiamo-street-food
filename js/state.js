@@ -251,10 +251,10 @@ export class GameState {
     this.spoilageNotice = null;
 
     this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145 };
-    // AUTHENTIC MARTABAK TELOR WORKSTATIONS:
+    // AUTHENTIC MARTABAK TELOR WORKSTATIONS (1 GIANT FLAT CAST-IRON WOK!):
     this.doughWork = this._emptyDoughWork();
     this.mixingCup = this._emptyMixingCup();
-    this.wokSlots = [this._emptyWokSlot(0), this._emptyWokSlot(1), this._emptyWokSlot(2)];
+    this.wokSlots = [this._emptyWokSlot(0)];
     this.activeWokSlot = 0;
     this.cutBoard = this._emptyCutBoard();
     // Legacy compatibility aliases
@@ -1280,7 +1280,7 @@ export class GameState {
     this.griddle.bunTemp = this.griddle.temp - 6;
     this.doughWork = this._emptyDoughWork();
     this.mixingCup = this._emptyMixingCup();
-    this.wokSlots = [this._emptyWokSlot(0), this._emptyWokSlot(1), this._emptyWokSlot(2)];
+    this.wokSlots = [this._emptyWokSlot(0)];
     this.activeWokSlot = 0;
     this.cutBoard = this._emptyCutBoard();
     this.activeMeat = 'beef';
@@ -1445,7 +1445,7 @@ export class GameState {
     if (idx == null || !this.wokSlots[idx] || this.wokSlots[idx].stage !== 'empty') {
       idx = this.wokSlots.findIndex((s) => s.stage === 'empty');
     }
-    if (idx < 0) return { ok: false, reason: '3 slot wajan penuh semua! Tunggu matang' };
+    if (idx < 0) return { ok: false, reason: 'Wajan sedang dipakai! Selesaikan goreng dulu' };
     const slot = this._emptyWokSlot(idx);
     slot.stage = 'skin';
     slot.skinQuality = this.doughWork.quality;
@@ -1706,7 +1706,7 @@ export class GameState {
     const burntIdx = this.wokSlots.findIndex((s) => s.stage === 'burnt');
     if (burntIdx >= 0) {
       this.wokSlots[burntIdx] = this._emptyWokSlot(burntIdx);
-      return { ok: true, msg: `Martabak gosong Wajan ${burntIdx + 1} dibuang` };
+      return { ok: true, msg: 'Martabak gosong dibuang dari wajan' };
     }
     const cup = this.mixingCup;
     if (cup.chickenEggs > 0 || cup.duckEggs > 0 || cup.meatType) {
@@ -1717,10 +1717,10 @@ export class GameState {
       this.doughWork = this._emptyDoughWork();
       return { ok: true, msg: 'Adonan kulit dibuang' };
     }
-    const activeSlot = this.wokSlots[this.activeWokSlot];
+    const activeSlot = this.wokSlots[0];
     if (activeSlot && activeSlot.stage !== 'empty') {
-      this.wokSlots[this.activeWokSlot] = this._emptyWokSlot(this.activeWokSlot);
-      return { ok: true, msg: `Wajan ${this.activeWokSlot + 1} dikosongkan` };
+      this.wokSlots[0] = this._emptyWokSlot(0);
+      return { ok: true, msg: 'Wajan dikosongkan' };
     }
     return { ok: false, msg: 'Meja sudah bersih' };
   }
@@ -2284,21 +2284,21 @@ export class GameState {
           const prev = slot.side1Cook;
           slot.side1Cook = Math.min(burnLimit + 5, slot.side1Cook + rate * dt);
           if (prev < 80 && slot.side1Cook >= 80) {
-            callbacks.onToast?.(`🔄 Wajan ${slot.slotIndex + 1} sisi bawah matang! Ketuk untuk BALIK!`);
+            callbacks.onToast?.('🔄 Sisi bawah matang! Ketuk wajan untuk BALIK!');
           }
           if (slot.side1Cook >= burnLimit) {
             slot.stage = 'burnt';
-            callbacks.onToast?.(`🔥 Wajan ${slot.slotIndex + 1} GOSONG! Kecilkan api atau balik tepat waktu!`);
+            callbacks.onToast?.('🔥 Martabak GOSONG! Kecilkan api atau balik tepat waktu!');
           }
         } else {
           const prev = slot.side2Cook;
           slot.side2Cook = Math.min(burnLimit + 5, slot.side2Cook + rate * dt);
           if (prev < 80 && slot.side2Cook >= 80) {
-            callbacks.onToast?.(`✨ Martabak Wajan ${slot.slotIndex + 1} MATANG KRISPI! Ketuk untuk angkat!`);
+            callbacks.onToast?.('✨ Martabak MATANG KRISPI! Ketuk wajan untuk angkat!');
           }
           if (slot.side2Cook >= burnLimit) {
             slot.stage = 'burnt';
-            callbacks.onToast?.(`🔥 Wajan ${slot.slotIndex + 1} GOSONG! Segera angkat saat keemasan!`);
+            callbacks.onToast?.('🔥 Martabak GOSONG! Segera angkat saat keemasan!');
           }
         }
       }
