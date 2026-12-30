@@ -439,6 +439,7 @@ function detectZone(x, y) {
   if (L.storeToggleBtn && hitRect(x, y, L.storeToggleBtn, 3)) return { type: 'storeToggle' };
   if (L.displayRack && hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
+  if (L.oilTank && hitRect(x, y, L.oilTank, 3)) return { type: 'oilBottles' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
   if (L.addChickenEggBtn && hitRect(x, y, L.addChickenEggBtn, 3)) return { type: 'addChickenEgg' };
   if (hitRect(x, y, L.trashBtn, 3)) return { type: 'trashBtn' };
@@ -473,7 +474,7 @@ function actionDrizzleOil() {
   sound.playOilSplash(1.0);
   particles.spawnSizzleSparks(target.cx, target.cy, 12);
   particles.spawnSteam(target.cx, target.cy - 6, 5, 1.0, 0.28);
-  particles.spawnPopup(target.cx, target.cy - 8, `🛢️ Siram Minyak (Sisa ${res.remaining})`, '#fde047', 11);
+  particles.spawnPopup(target.cx, target.cy - 8, `🛢️ Minyak Wajan ${res.wokOilPct}% (Stok ${res.remaining})`, '#fde047', 11);
   updateHud();
 }
 
@@ -2914,7 +2915,7 @@ function loop(ts) {
     fireworksActive: !!state.rt.events.fireworksActive && state.mode === 'playing',
     onFirework: () => sound.playFirework()
   });
-  sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, state.mode === 'playing');
+  sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, state.mode === 'playing', state.save.wokOilPct ?? 82);
 
   steamTick += dt;
   if (steamTick >= 0.20) {
@@ -2953,7 +2954,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=37').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=38').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

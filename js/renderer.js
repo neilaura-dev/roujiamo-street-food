@@ -301,9 +301,11 @@ export class GameRenderer {
       { ...EXTRA_ADDINS[0], ...addChickenEggBtn, cx: addChickenEggBtn.x + addChickenEggBtn.w / 2, cy: addChickenEggBtn.y + addChickenEggBtn.h / 2 }
     ];
 
-    // Bottom Stove & LPG Bay (Directly controls flame cooking speed!)
+    // Bottom Stove Bay: [🟢 LPG Bar 27%] | [🛢️ Minyak Goreng Bar 27%] | [🔥 Api Mati/Kecil/Sedang/Besar 46%]!
     const stoveBayY = plateY + plateH + stoveGap;
-    const lpgW = Math.round((w - pad * 2) * 0.30);
+    const totalBayW = w - pad * 2 - 2;
+    const lpgW = Math.round(totalBayW * 0.275);
+    const oilW = Math.round(totalBayW * 0.275);
     const lpgTank = {
       x: pad + 1,
       y: stoveBayY,
@@ -312,14 +314,22 @@ export class GameRenderer {
       cx: pad + 1 + lpgW / 2,
       cy: stoveBayY + stoveBayH / 2
     };
+    const oilTank = {
+      x: lpgTank.x + lpgTank.w + 4,
+      y: stoveBayY,
+      w: oilW,
+      h: stoveBayH,
+      cx: lpgTank.x + lpgTank.w + 4 + oilW / 2,
+      cy: stoveBayY + stoveBayH / 2
+    };
 
-    const flameBarX = lpgTank.x + lpgTank.w + 6;
-    const flameBarW = w - pad - flameBarX - 1;
-    const flameBtnW = (flameBarW - 9) / 4;
+    const flameBarX = oilTank.x + oilTank.w + 5;
+    const flameBarW = Math.max(100, w - pad - flameBarX - 1);
+    const flameBtnW = (flameBarW - 6) / 4;
     const flameBtnH = Math.max(18, Math.min(24, Math.round(stoveBayH * 0.44)));
     const flameBtns = FLAME_LEVELS.map((fl, idx) => ({
       ...fl,
-      x: flameBarX + idx * (flameBtnW + 3),
+      x: flameBarX + idx * (flameBtnW + 2),
       y: stoveBayY + stoveBayH - flameBtnH,
       w: flameBtnW,
       h: flameBtnH
@@ -340,7 +350,7 @@ export class GameRenderer {
       wokZone, wokSlots, doughZone, batchBtns, cupZone, cutZone, splitBtn, boxZone,
       addChickenEggBtn, addDuckEggBtn, addCheeseBtn,
       meatZone, meatZones, addBeefBtn, addChickenBtn, addLambBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
-      stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone, storeToggleBtn
+      stoveBayY, stoveBayH, lpgTank, oilTank, burnerFlameZone, flameBtns, glassBtn, bagZone, storeToggleBtn
     };
     return this.layout;
   }
@@ -512,6 +522,67 @@ export class GameRenderer {
     ctx.fillStyle = roadGrad;
     ctx.fillRect(0, groundY, w, streetH - groundY);
 
+    // Realistic passing Indonesian scooters & cars on the street with warm headlight beams & red taillights!
+    if (Array.isArray(state.trafficVehicles) && state.trafficVehicles.length > 0) {
+      const lightsOn = isNight || isSunset || isDawn || isRain;
+      for (const tv of state.trafficVehicles) {
+        const vx = tv.x * w;
+        const vy = groundY + 3;
+        ctx.save();
+        ctx.translate(vx, vy);
+        if (tv.dir < 0) ctx.scale(-1, 1);
+
+        // Soft headlight beam sweeping across asphalt & rain puddles!
+        if (lightsOn) {
+          const beamLen = tv.isCar ? 68 : 48;
+          const beam = ctx.createLinearGradient(12, -4, 12 + beamLen, 2);
+          beam.addColorStop(0, 'rgba(255, 244, 196, 0.42)');
+          beam.addColorStop(0.6, 'rgba(253, 224, 71, 0.14)');
+          beam.addColorStop(1, 'rgba(253, 224, 71, 0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(12, -7);
+          ctx.lineTo(12 + beamLen, -13);
+          ctx.lineTo(12 + beamLen, 5);
+          ctx.lineTo(12, -1);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        if (tv.isCar) {
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.beginPath(); ctx.ellipse(0, 1, 19, 3, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = tv.color;
+          ctx.beginPath(); ctx.roundRect(-18, -11, 36, 10, 3); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-11, -18, 21, 8, [4, 4, 0, 0]); ctx.fill();
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.48)';
+          ctx.fillRect(-8, -16.5, 15, 5);
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath(); ctx.arc(-10, 0, 3.6, 0, Math.PI * 2); ctx.arc(10, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = lightsOn ? '#fef08a' : '#e2e8f0';
+          ctx.fillRect(15, -8, 3, 3.2);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-18, -8, 2.8, 3.2);
+        } else {
+          // Indonesian commuter scooter + rider silhouette
+          ctx.fillStyle = 'rgba(0,0,0,0.42)';
+          ctx.beginPath(); ctx.ellipse(0, 1, 11, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#18181b';
+          ctx.beginPath(); ctx.arc(-6, 0, 3.2, 0, Math.PI * 2); ctx.arc(7, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = tv.color;
+          ctx.beginPath(); ctx.roundRect(-8, -8, 16, 6, 2.5); ctx.fill();
+          ctx.fillStyle = '#1f2937';
+          ctx.beginPath(); ctx.roundRect(-4, -18, 6, 10, 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(-1, -21, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = lightsOn ? '#fef08a' : '#f8fafc';
+          ctx.beginPath(); ctx.arc(8.5, -9, 2.0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-9.5, -8.5, 2, 2.2);
+        }
+        ctx.restore();
+      }
+    }
+
     if (isRain) {
       ctx.fillStyle = 'rgba(165, 196, 228, 0.08)';
       ctx.fillRect(0, eaveY, w, streetH - eaveY);
@@ -520,6 +591,19 @@ export class GameRenderer {
       ctx.fillRect(w * 0.04, groundY + 3, w * 0.24, 5);
       ctx.fillStyle = `rgba(255, 215, 130, ${shimmer})`;
       ctx.fillRect(w * 0.72, groundY + 4, w * 0.23, 5);
+      // Animated wet asphalt rain puddle ripples!
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.30)';
+      ctx.lineWidth = 0.9;
+      for (let rp = 0; rp < 5; rp++) {
+        const phase = (this.time * 1.4 + rp * 0.37) % 1;
+        const rpx = w * (0.12 + rp * 0.19);
+        const rpy = groundY + 5 + (rp % 2) * 5;
+        ctx.globalAlpha = (1 - phase) * 0.55;
+        ctx.beginPath();
+        ctx.ellipse(rpx, rpy, 2 + phase * 10, 0.9 + phase * 3.0, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     }
 
     if (state.hasMotor() && !state.employeeDelivery) {
@@ -1012,19 +1096,36 @@ export class GameRenderer {
       ctx.fillStyle = st.skin;
       ctx.beginPath(); ctx.ellipse(-18, -4, 6.2, 5.0, -0.2, 0, Math.PI * 2); ctx.ellipse(18, -4, 6.2, 5.0, 0.2, 0, Math.PI * 2); ctx.fill();
     } else if (c.qtyReceived > 0) {
-      // Happily holding received Batik Martabak box(es)!
+      // Happily holding received Batik Martabak box(es) with warm rising steam wisps!
       const boxImg = sprites.get('martabakBoxClosed');
       if (boxImg) {
         for (let k = 0; k < Math.min(3, c.qtyReceived); k++) {
           this._drawFit(ctx, boxImg, -4 + k * 5, -2 - k * 5, 34, 26);
         }
       }
+      const stPhase = (this.time * 18 + c.id * 5) % 14;
+      ctx.strokeStyle = `rgba(255, 248, 232, ${0.42 - stPhase * 0.025})`;
+      ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4, -14 - stPhase * 0.6);
+      ctx.quadraticCurveTo(2, -20 - stPhase * 0.8, -3, -26 - stPhase);
+      ctx.stroke();
       ctx.fillStyle = st.skin;
       ctx.beginPath(); ctx.ellipse(-18, 2, 5.8, 4.5, -0.2, 0, Math.PI * 2); ctx.ellipse(18, 2, 5.8, 4.5, 0.2, 0, Math.PI * 2); ctx.fill();
     } else if (isSeated) {
-      // Calm seated hands resting on lap!
+      // Realistic waiting customer scrolling their smartphone under the umbrella (soft screen glow!)
+      const glow = ctx.createRadialGradient(0, -18, 2, 0, -28, 32);
+      glow.addColorStop(0, 'rgba(186, 230, 253, 0.34)');
+      glow.addColorStop(1, 'rgba(186, 230, 253, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(0, -24, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.roundRect(-6.5, -14, 13, 18, 2.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.82)';
+      ctx.fillRect(-4.8, -11.5, 9.6, 12.5);
       ctx.fillStyle = st.skin;
-      ctx.beginPath(); ctx.ellipse(-14, 0, 5.2, 4.2, 0, 0, Math.PI * 2); ctx.ellipse(14, 0, 5.2, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-9, -3, 5.0, 4.0, -0.2, 0, Math.PI * 2); ctx.ellipse(9, -3, 5.0, 4.0, 0.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -1378,16 +1479,21 @@ export class GameRenderer {
       }
       ctx.restore();
     }
-    // Live Minyak Goreng stock badge right on the oil bottle prop!
+    // Live Minyak Goreng mini progress bar right on the oil bottle prop!
     const oilLeft = state.save.stock.oil ?? 0;
-    const oilLow = oilLeft <= 5;
-    ctx.fillStyle = oilLow ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.88)';
+    const oilPctSide = Math.round(state.save.wokOilPct ?? 82);
+    const oilLow = oilLeft <= 5 || oilPctSide <= 20;
+    ctx.fillStyle = oilLow ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.90)';
     ctx.strokeStyle = oilLow ? '#fde047' : '#f59e0b';
     ctx.lineWidth = oilLow ? 1.5 : 1.0;
-    ctx.beginPath(); ctx.roundRect(oilBottles.x + 1, oilBottles.y + oilBottles.h - 13, oilBottles.w - 2, 13, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(oilBottles.x + 1, oilBottles.y + oilBottles.h - 17, oilBottles.w - 2, 17, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.roundRect(oilBottles.x + 3.5, oilBottles.y + oilBottles.h - 5.5, oilBottles.w - 7, 3.5, 2); ctx.fill();
+    ctx.fillStyle = oilPctSide > 35 ? '#fbbf24' : oilPctSide > 18 ? '#fb923c' : '#ef4444';
+    ctx.beginPath(); ctx.roundRect(oilBottles.x + 3.5, oilBottles.y + oilBottles.h - 5.5, Math.max(2, (oilBottles.w - 7) * (oilPctSide / 100)), 3.5, 2); ctx.fill();
     ctx.fillStyle = oilLow ? '#fef08a' : '#fde68a';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `🛢️${oilLeft}`, oilBottles.cx, oilBottles.y + oilBottles.h - 6.2, oilBottles.w - 5, 7.6, 5.8, 900);
+    this._drawFitText(ctx, `🛢️${oilPctSide}%`, oilBottles.cx, oilBottles.y + oilBottles.h - 11.2, oilBottles.w - 5, 7.2, 5.4, 900);
 
     // Dual Wallet / HP Icon
     const phoneId = state.save.phoneId;
@@ -1419,7 +1525,7 @@ export class GameRenderer {
   }
 
   _drawStoveBayAndLpg(ctx, L, state) {
-    const { w, workTop, workH, lpgTank, burnerFlameZone, flameBtns } = L;
+    const { w, workTop, workH, lpgTank, oilTank, burnerFlameZone, flameBtns } = L;
     ctx.save();
     const bgGrad = ctx.createLinearGradient(0, workTop, 0, workTop + workH);
     bgGrad.addColorStop(0, '#261e1c'); bgGrad.addColorStop(0.65, '#161110'); bgGrad.addColorStop(1, '#0b0807');
@@ -1486,6 +1592,32 @@ export class GameRenderer {
     ctx.beginPath(); ctx.roundRect(tx, barY, Math.max(2, tw * (pct / 100)), 5.5, 3); ctx.fill();
     ctx.fillStyle = isLow ? '#fde047' : '#a7f3d0';
     this._drawFitText(ctx, pct <= 25 && state.save.stock.lpg > 0 ? 'Ganti!' : `Stok: ${state.save.stock.lpg}`, tx, lpgTank.y + lpgTank.h * 0.78, tw, 8.2, 6.4, 700);
+
+    // DEDICATED MINYAK GORENG BAR CARD (right beside LPG Tank — tap anytime to pour fresh oil into wok!)
+    if (oilTank) {
+      const oPct = Math.max(0, Math.min(100, Math.round(state.save.wokOilPct ?? 82)));
+      const oStock = state.save.stock.oil ?? 0;
+      const oLow = oPct <= 22 || oStock <= 4;
+      ctx.fillStyle = 'rgba(22, 18, 12, 0.94)';
+      ctx.strokeStyle = oLow ? '#ef4444' : '#f59e0b';
+      ctx.lineWidth = oLow ? 2 : 1.3;
+      ctx.beginPath(); ctx.roundRect(oilTank.x, oilTank.y, oilTank.w, oilTank.h, 9); ctx.fill(); ctx.stroke();
+
+      const botW = Math.min(24, Math.round(oilTank.w * 0.25));
+      const botSpr = sprites.get((state.save.upgrades.pernak_pernik || 1) >= 2 ? 'bottlesPro' : 'bottles');
+      if (botSpr) ctx.drawImage(botSpr, oilTank.x + 2, oilTank.y + 4, botW, oilTank.h - 8);
+
+      const ox = oilTank.x + botW + 4, ow = Math.max(24, oilTank.w - botW - 8);
+      ctx.fillStyle = oLow ? '#fca5a5' : '#fef3c7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `Minyak ${oPct}%`, ox, oilTank.y + oilTank.h * 0.24, ow, 8.6, 6.0, 800);
+      const oBarY = Math.round(oilTank.y + oilTank.h * 0.46);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(ox, oBarY, ow, 5.5, 3); ctx.fill();
+      ctx.fillStyle = oPct > 40 ? '#fbbf24' : oPct > 20 ? '#fb923c' : '#ef4444';
+      ctx.beginPath(); ctx.roundRect(ox, oBarY, Math.max(2, ow * (oPct / 100)), 5.5, 3); ctx.fill();
+      ctx.fillStyle = oLow ? '#fde047' : '#fde68a';
+      const subLbl = oStock <= 0 ? 'Beli 🏪!' : oPct <= 30 ? 'Tuang 🛢️!' : `Stok: ${oStock}`;
+      this._drawFitText(ctx, subLbl, ox, oilTank.y + oilTank.h * 0.78, ow, 8.0, 6.0, 700);
+    }
     ctx.restore();
   }
 
@@ -1826,13 +1958,38 @@ export class GameRenderer {
     ctx.lineWidth = (isTargetEmpty || isTargetSkin || isFlipReady || isLiftReady || isBurnDanger) ? 2.4 : 1.6;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx + 1, ry + 1, 0, 0, Math.PI * 2); ctx.stroke();
 
-    // 2. Shimmering hot golden frying oil sheen over cast-iron wok!
-    const oilGrad = ctx.createRadialGradient(cx, cy + 2, 6, cx, cy + 2, rx * 0.88);
-    oilGrad.addColorStop(0, isHot ? 'rgba(245, 178, 42, 0.34)' : 'rgba(180, 128, 38, 0.16)');
-    oilGrad.addColorStop(0.65, isHot ? 'rgba(217, 119, 6, 0.20)' : 'rgba(120, 82, 24, 0.08)');
+    // 2. Dynamic Real-Time Hot Golden Frying Oil Pool (scales with wokOilPct & tints naturally with hygiene/freshness!)
+    const wokOilPct = Math.max(0, Math.min(100, state.save.wokOilPct ?? 82));
+    const oilScale = 0.35 + (wokOilPct / 100) * 0.56;
+    const fresh = Math.max(0, Math.min(1, (state.save.hygiene ?? 90) / 100));
+    const oilR = Math.round(145 + fresh * 105);
+    const oilG = Math.round(82 + fresh * 104);
+    const oilB = Math.round(14 + fresh * 34);
+    const oilGrad = ctx.createRadialGradient(cx, cy + 2, 4, cx, cy + 2, rx * oilScale);
+    oilGrad.addColorStop(0, `rgba(${oilR}, ${oilG}, ${oilB}, ${isHot ? 0.44 : 0.22})`);
+    oilGrad.addColorStop(0.65, `rgba(${Math.round(oilR * 0.85)}, ${Math.round(oilG * 0.65)}, ${oilB}, ${isHot ? 0.26 : 0.11})`);
     oilGrad.addColorStop(1, 'rgba(20, 16, 14, 0)');
     ctx.fillStyle = oilGrad;
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx - 4, ry - 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx, cy, (rx - 4) * Math.min(1, oilScale + 0.08), (ry - 4) * Math.min(1, oilScale + 0.08), 0, 0, Math.PI * 2); ctx.fill();
+
+    // Animated golden oil stream pouring right into the hot wok when topping up!
+    if ((state.oilDrizzleAnim || 0) > 0.05) {
+      const p = state.oilDrizzleAnim;
+      ctx.save();
+      ctx.strokeStyle = `rgba(253, 224, 71, ${Math.min(0.92, p * 1.15)})`;
+      ctx.lineWidth = 3.2 * p + 1.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 0.85, cy - ry * 0.92);
+      ctx.quadraticCurveTo(cx - rx * 0.28, cy - ry * 0.48, cx - rx * 0.06, cy + 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${p * 0.78})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(cx - rx * 0.06, cy + 2, (1.1 - p) * rx * 0.55 + 6, (1.1 - p) * ry * 0.45 + 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if ((slot.oilWave || 0) > 0.02) {
       const ow = 1 - slot.oilWave;
@@ -1841,14 +1998,27 @@ export class GameRenderer {
       ctx.beginPath(); ctx.ellipse(cx, cy, rx * (0.28 + ow * 0.62), ry * (0.28 + ow * 0.62), 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    if (isHot) {
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.36)';
-      for (let b = 0; b < 9; b++) {
-        const ang = b * 0.72 + this.time * 0.45;
-        const rad = (0.35 + ((b * 19) % 45) / 100) * Math.min(rx, ry);
+    if (isHot && wokOilPct > 8) {
+      // Lively sizzling frying micro-bubbles + shimmering heat-haze waves!
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.44)';
+      const bCount = Math.max(4, Math.round((wokOilPct / 100) * 14));
+      for (let b = 0; b < bCount; b++) {
+        const ang = b * 0.68 + this.time * (0.45 + (b % 3) * 0.14);
+        const rad = (0.28 + ((b * 19) % 52) / 100) * Math.min(rx, ry) * Math.min(1, oilScale + 0.1);
         const bx = cx + Math.cos(ang) * rad;
         const by = cy + Math.sin(ang) * rad * 0.86;
-        ctx.beginPath(); ctx.arc(bx, by, 1.3 + Math.sin(this.time * 9 + b) * 0.65, 0, Math.PI * 2); ctx.fill();
+        const br = 1.1 + Math.abs(Math.sin(this.time * 10 + b * 1.3)) * 1.35;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      }
+      // Subtle translucent rising heat-haze ripple lines above hot oil
+      ctx.strokeStyle = 'rgba(255, 244, 214, 0.09)';
+      ctx.lineWidth = 1.3;
+      for (let h = 0; h < 3; h++) {
+        const hy = cy - ry * 0.25 - ((this.time * 18 + h * 11) % 24);
+        ctx.beginPath();
+        ctx.moveTo(cx - rx * 0.42, hy);
+        ctx.quadraticCurveTo(cx, hy + Math.sin(this.time * 6 + h) * 4, cx + rx * 0.42, hy);
+        ctx.stroke();
       }
     }
 

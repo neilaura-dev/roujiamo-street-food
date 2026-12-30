@@ -114,6 +114,7 @@ export function createInitialSave() {
     regularCustomers: {}, // name -> happy visit count (>=2 becomes ❤️ Langganan Tetap!)
     claimedMissions: [], // mission IDs claimed in current cycleDay
     lpgPercent: 100,
+    wokOilPct: 82, // Genangan Minyak Goreng panas di wajan (0-100%, bar visual di gerobak!)
     hunger: 90,
     health: 100,
     isSick: false,
@@ -299,6 +300,9 @@ export class GameState {
         hue: Math.floor(Math.random() * 360)
       });
     }
+    // Realistic background street traffic (passing motorbikes & cars with headlights/taillights!)
+    this.trafficVehicles = [];
+    this.trafficSpawnTimer = 3.5;
   }
 
   _emptyDoughWork() {
@@ -697,6 +701,7 @@ export class GameState {
     if (typeof merged.bgmMuted !== 'boolean') merged.bgmMuted = false;
     if (typeof merged.lastBlackoutCycleDay !== 'number' || !Number.isFinite(merged.lastBlackoutCycleDay)) merged.lastBlackoutCycleDay = -20;
     if (typeof merged.stock.oil !== 'number' || !Number.isFinite(merged.stock.oil)) merged.stock.oil = 32;
+    if (typeof merged.wokOilPct !== 'number' || !Number.isFinite(merged.wokOilPct)) merged.wokOilPct = 82;
     return merged;
   }
 
@@ -1037,14 +1042,18 @@ export class GameState {
     return 'ngantri';
   }
 
-  // Drizzle real Minyak Goreng from bottle onto the flat wok (consumes 1 oil stock, boosts oil crispness & cleanliness!)
+  // Drizzle real Minyak Goreng from bottle onto the flat wok (consumes 1 oil stock, refills wokOilPct bar +36%, boosts crispness & oil clarity!)
   drizzleWokOil() {
     if ((this.save.stock.oil || 0) <= 0) {
       return { ok: false, reason: '🛢️ Minyak Goreng habis! Beli di Warung (🏪) atau Pasar!' };
     }
+    if ((this.save.wokOilPct ?? 82) >= 98) {
+      return { ok: false, reason: '🛢️ Minyak di wajan sudah penuh (100%)!' };
+    }
     this.save.stock.oil--;
+    this.save.wokOilPct = Math.min(100, Math.round((this.save.wokOilPct ?? 82) + 36));
     this.oilDrizzleAnim = 1.0;
-    this.save.hygiene = Math.min(100, (this.save.hygiene || 80) + 4);
+    this.save.hygiene = Math.min(100, (this.save.hygiene || 80) + 5);
     const slot = this.wokSlots && this.wokSlots[0];
     if (slot && (slot.stage === 'frying1' || slot.stage === 'frying2')) {
       slot.oilWave = 1.0;
@@ -1052,7 +1061,7 @@ export class GameState {
       else slot.oilBasted2++;
     }
     this.persist();
-    return { ok: true, remaining: this.save.stock.oil };
+    return { ok: true, remaining: this.save.stock.oil, wokOilPct: this.save.wokOilPct };
   }
 
   getHomeObj() {
@@ -1718,7 +1727,7 @@ export class GameState {
 
   hasLowStock() {
     const s = this.save.stock;
-    return (s.buns || 0) <= 5 || (s.eggs || 0) <= 8 || (s.beef || 0) <= 6 || (s.oil || 0) <= 5 || (s.wrappers || 0) <= 5 || (this.save.lpgPercent <= 20 && (s.lpg || 0) === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
+    return (s.buns || 0) <= 5 || (s.eggs || 0) <= 8 || (s.beef || 0) <= 6 || (s.oil || 0) <= 5 || (this.save.wokOilPct ?? 82) <= 18 || (s.wrappers || 0) <= 5 || (this.save.lpgPercent <= 20 && (s.lpg || 0) === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
   // Player-adjustable selling prices for Martabak Sapi, Ayam & Kambing (scaled to active country's currency!)
@@ -1979,6 +1988,9 @@ export class GameState {
     }
     this.save.stock.beef -= scale;
     this.save.stock.oil -= batchN;
+    // Wok frying absorbs real oil from the shimmering wok pool (auto-refreshes slightly from the poured oil, drifts down so player pours fresh oil from the bottle!)
+    const curWokOil = this.save.wokOilPct ?? 82;
+    this.save.wokOilPct = Math.max(8, Math.round(curWokOil - (9 * batchN)));
 
     slot.stage = 'filled';
     slot.meatType = 'beef';
@@ -2072,6 +2084,8 @@ export class GameState {
     if (slot.hasScallion) q += 4;
     if (slot.hasFriedOnion) q += 4;
     if (slot.oilBasted1 > 0 || slot.oilBasted2 > 0) q += 4;
+    if ((this.save.wokOilPct ?? 82) >= 35 && (this.save.hygiene ?? 90) >= 55) q += 5;
+    else if ((this.save.wokOilPct ?? 82) < 20) q -= 6;
     if (tier.total === 1) q -= 6;
     else if (tier.total >= 3) q += Math.min(8, tier.total * 2);
 
@@ -2865,6 +2879,28 @@ export class GameState {
       ped.x += ped.dir * ped.speed * dt;
       if (ped.x > 1.15) ped.x = -0.15;
       if (ped.x < -0.15) ped.x = 1.15;
+    }
+
+    // Passing street traffic (Indonesian scooters & cars cruising past with headlights/taillights!)
+    this.trafficSpawnTimer -= dt;
+    if (this.trafficSpawnTimer <= 0 && this.trafficVehicles.length < 3) {
+      const isNight = !!this.rt?.sun?.isDark;
+      this.trafficSpawnTimer = isNight ? (4.5 + Math.random() * 6.5) : (3.2 + Math.random() * 5.0);
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      const isCar = Math.random() < 0.36;
+      const colors = ['#334155', '#991b1b', '#1e3a8a', '#e2e8f0', '#065f46', '#78350f'];
+      this.trafficVehicles.push({
+        x: dir > 0 ? -0.18 : 1.18,
+        dir,
+        isCar,
+        speed: isCar ? (0.16 + Math.random() * 0.08) : (0.21 + Math.random() * 0.11),
+        color: colors[Math.floor(Math.random() * colors.length)]
+      });
+    }
+    for (let i = this.trafficVehicles.length - 1; i >= 0; i--) {
+      const tv = this.trafficVehicles[i];
+      tv.x += tv.dir * tv.speed * dt;
+      if (tv.x < -0.26 || tv.x > 1.26) this.trafficVehicles.splice(i, 1);
     }
 
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - dt * 18);
