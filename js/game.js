@@ -710,6 +710,10 @@ function actionTapCutBoard() {
 
 function actionTapBoxStack() {
   const L = renderer.layout;
+  if (state.cutBoard.stage === 'boxed') {
+    actionStageOrDeliver();
+    return;
+  }
   if (state.cutBoard.stage === 'none' && state.canDeliverCompleteOrder()) {
     actionDeliverToBag();
     return;
@@ -741,9 +745,13 @@ function actionStageOrDeliver() {
   sound.playPaperWrap();
   if (stg.canDeliverAll) {
     actionDeliverToBag();
+  } else if ((stg.wanted || 0) <= 0) {
+    particles.spawnPopup(L.boxZone.cx, L.boxZone.cy - 12, `📦 Disimpan (${stg.readyCount} dus siap!)`, '#7dd3fc', 11);
+    showToast(`📦 ${stg.readyCount} dus disimpan rapi — siap langsung diberikan saat pembeli datang!`, 2400);
   } else {
+    const remNeed = Math.max(1, stg.wanted - stg.readyCount);
     particles.spawnPopup(L.boxZone.cx, L.boxZone.cy - 12, `📦 Disimpan (${stg.readyCount}/${stg.wanted} dus)`, '#7dd3fc', 11);
-    showToast(`📦 ${stg.readyCount}/${stg.wanted} dus disimpan dulu — selesaikan sisa ${stg.wanted - stg.readyCount} dus lagi sebelum diserahkan!`, 2400);
+    showToast(`📦 ${stg.readyCount}/${stg.wanted} dus disimpan dulu — selesaikan sisa ${remNeed} dus lagi sebelum diserahkan!`, 2400);
   }
 }
 
@@ -1198,7 +1206,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         <div style="display:flex; flex-direction:column; gap:4px; flex-shrink:0;">
           ${isRukoBuy && !ownedRuko
             ? `<button class="shop-buy-btn btn-buy-ruko" ${totalWallet < rukoBuyScaled ? 'disabled' : ''}>Beli ${fmtShort(rukoBuyScaled)}</button>`
-            : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Aktif ✓' : locked ? 'Butuh Motor' : (dailyScaled ? `Sewa ${fmtShort(dailyScaled)}` : 'Pilih')}</button>`}
+            : `<button class="shop-buy-btn btn-pick-loc ${active ? 'owned' : ''}" ${locked || active ? 'disabled' : ''}>${active ? 'Aktif ✓' : locked ? 'Butuh Motor' : hasContract ? 'Pakai (Kontrak)' : (dailyScaled ? `Sewa ${fmtShort(dailyScaled)}` : 'Pilih')}</button>`}
           ${weeklyScaled > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-week-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < weeklyScaled ? 'disabled' : ''}>7x ${fmtShort(weeklyScaled)}</button>` : ''}
           ${monthlyScaled > 0 && !locked && !hasContract ? `<button class="price-step-btn btn-month-loc" style="font-size:10px;padding:3px 6px;" ${totalWallet < monthlyScaled ? 'disabled' : ''}>30x ${fmtShort(monthlyScaled)}</button>` : ''}
         </div>
@@ -1655,11 +1663,12 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
 
       SERVICE_OPTIONS.forEach((sv) => {
         const svCost = state.getScaledCost(sv.cost, 'local');
+        const allPrima = svcPct >= 95 && state.save.oilPct >= 95;
         const svcCard = document.createElement('div');
         svcCard.className = 'shop-item';
         svcCard.innerHTML = `
           <div class="shop-item-info"><div class="shop-item-title">${sv.icon} ${sv.name}</div><div class="shop-item-desc">${sv.desc}</div></div>
-          <button class="shop-buy-btn" ${(svcPct >= 95 && state.save.oilPct >= 95) || totalWallet < svCost ? 'disabled' : ''}>${svcPct >= 95 ? 'Prima ✓' : fmt(svCost)}</button>
+          <button class="shop-buy-btn" ${allPrima || totalWallet < svCost ? 'disabled' : ''}>${allPrima ? 'Prima ✓' : fmt(svCost)}</button>
         `;
         svcCard.querySelector('button').addEventListener('click', () => {
           const r = state.serviceVehicle(sv.id);
@@ -2232,12 +2241,14 @@ function renderEmpireModal() {
       repCard.querySelector('button').addEventListener('click', () => { if (state.repayKurLoan(repStep)) { sound.playDanaQris(); renderEmpireModal(); updateHud(); } });
       empireContent.appendChild(repCard);
     }
+    const isBriBank = !econ.isInternational && (f.bankId || 'bca') === 'bri';
     KUR_LOANS.forEach((loan) => {
+      const maxKol = (isBriBank && loan.id === 'kur_mikro') ? 3 : 2;
       const lc = document.createElement('div');
       lc.className = 'shop-item';
       lc.innerHTML = `
-        <div class="shop-item-info"><div class="shop-item-title">🏛️ ${loan.name} (${fmtShort(loan.principal)})</div><div class="shop-item-desc">${loan.desc} → cair ke Rekening Bank!</div></div>
-        <button class="shop-buy-btn" ${(f.slikKol || 1) >= 3 ? 'disabled' : ''}>Ajukan</button>
+        <div class="shop-item-info"><div class="shop-item-title">🏛️ ${loan.name} (${fmtShort(loan.principal)})</div><div class="shop-item-desc">${loan.desc}${isBriBank ? ' • <strong class="green-text">BRI -2% bunga!</strong>' : ''} → cair ke Rekening Bank!</div></div>
+        <button class="shop-buy-btn" ${(f.slikKol || 1) > maxKol ? 'disabled' : ''}>Ajukan</button>
       `;
       lc.querySelector('button').addEventListener('click', () => {
         const r = state.takeKurLoan(loan.id);
@@ -2311,24 +2322,27 @@ function renderEmpireModal() {
     });
     empireContent.appendChild(gCard);
 
-    // Pegadaian Motor RX-King + Daftar Barang Digadai (Tebus!)
-    if (state.save.ownedVehicles.includes('rxking')) {
-      const rxPawn = document.createElement('div');
-      rxPawn.className = 'shop-item';
-      rxPawn.innerHTML = `
+    // Pegadaian Kendaraan (RX-King & Pick-Up) + Daftar Barang Digadai (Tebus!)
+    ['rxking', 'pickup'].forEach((vid) => {
+      if (!state.save.ownedVehicles.includes(vid)) return;
+      const vObj = VEHICLES.find((v) => v.id === vid);
+      if (!vObj) return;
+      const vPawn = document.createElement('div');
+      vPawn.className = 'shop-item';
+      vPawn.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">⚖️ Pegadaian: Gadai Yamaha RX-King</div>
-          <div class="shop-item-desc">Cairkan tunai cepat 65% nilai motor untuk modal darurat — bisa ditebus lagi kapan saja!</div>
+          <div class="shop-item-title">⚖️ Pegadaian: Gadai ${vObj.name}</div>
+          <div class="shop-item-desc">Cairkan tunai cepat 65% nilai kendaraan untuk modal darurat — bisa ditebus lagi kapan saja!</div>
         </div>
         <button class="shop-buy-btn">Gadai</button>
       `;
-      rxPawn.querySelector('button').addEventListener('click', () => {
-        const r = state.pawnVehicle('rxking');
-        if (r.ok) { sound.playPayment(false, true); showToast(`⚖️ RX-King digadai → +${fmt(r.loanCash)} Tunai!`); renderEmpireModal(); updateHud(); }
+      vPawn.querySelector('button').addEventListener('click', () => {
+        const r = state.pawnVehicle(vid);
+        if (r.ok) { sound.playPayment(false, true); showToast(`⚖️ ${vObj.name} digadai → +${fmt(r.loanCash)} Tunai!`); renderEmpireModal(); updateHud(); }
         else { sound.playError(); showToast(r.reason, 2800); }
       });
-      empireContent.appendChild(rxPawn);
-    }
+      empireContent.appendChild(vPawn);
+    });
     (f.pawned || []).forEach((pw) => {
       const pCard = document.createElement('div');
       pCard.className = 'shop-item';
@@ -3008,7 +3022,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=42').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=43').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

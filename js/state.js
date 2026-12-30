@@ -794,13 +794,20 @@ export class GameState {
       mixingCup: clone(this.mixingCup),
       wokSlots: clone(this.wokSlots),
       cutBoard: clone(this.cutBoard),
-      stagedBoxes: clone(this.stagedBoxes || []),
+      // Include any boxes currently mid-handover in deliverBundle so a reload NEVER deletes cooked Martabak!
+      stagedBoxes: clone([
+        ...(this.stagedBoxes || []),
+        ...((this.deliverBundle && Array.isArray(this.deliverBundle.boxes)) ? this.deliverBundle.boxes : [])
+      ]),
       customers: clone((this.customers || []).filter((c) => !c.leaving)),
       customerIdSeq: this.customerIdSeq,
       spawnTimer: this.spawnTimer,
       onlineSpawnTimer: this.onlineSpawnTimer,
       shiftMood: this.shiftMood || 'sepi',
       shiftCrossedMidnight: !!this.shiftCrossedMidnight,
+      activePromo: clone(this.activePromo || null),
+      vloggerBoostTimer: Number(this.vloggerBoostTimer || 0),
+      blackoutTimer: Number(this.blackoutTimer || 0),
       employeeDelivery: clone(this.employeeDelivery),
       shiftStats: clone(this.shiftStats || this._emptyShiftStats()),
       sessionElectricCost: Number(this.sessionElectricCost || 0)
@@ -826,6 +833,9 @@ export class GameState {
       this.shiftOpenClock = snap.shiftOpenClock || this.rt.clockText;
       this.shiftMood = snap.shiftMood || 'sepi';
       this.shiftCrossedMidnight = !!snap.shiftCrossedMidnight;
+      this.activePromo = snap.activePromo && snap.activePromo.timer > 0 ? { ...snap.activePromo } : null;
+      this.vloggerBoostTimer = Math.max(0, Number(snap.vloggerBoostTimer || 0));
+      this.blackoutTimer = Math.max(0, Number(snap.blackoutTimer || 0));
       this.onlineSpawnTimer = typeof snap.onlineSpawnTimer === 'number' ? Math.max(4, snap.onlineSpawnTimer) : 28;
       this.employeeDelivery = snap.employeeDelivery ? { ...snap.employeeDelivery } : null;
       this.shiftStats = { ...this._emptyShiftStats(), ...(snap.shiftStats || {}) };
@@ -1764,10 +1774,11 @@ export class GameState {
     const veh = this.getActiveVehicleObj();
     const loc = this.getActiveLocationObj();
 
-    // Charge daily transport/commute & Lapak rent ONCE per in-game cycleDay (not stuck forever after Day 1!)
+    // Charge daily transport/commute ONCE per cycleDay AND each distinct Lapak daily rent ONCE per cycleDay!
+    // Prevents both double-charging on same-Lapak reopen AND free Ruko/Foodcourt switching exploits!
     const curCycle = this.save.cycleDay || 1;
-    if ((this.save.lastLapakPaidCycle || 0) !== curCycle) {
-      this.save.lastLapakPaidCycle = curCycle;
+    if ((this.save.lastCommutePaidCycle ?? this.save.lastLapakPaidCycle ?? 0) !== curCycle) {
+      this.save.lastCommutePaidCycle = curCycle;
       if (veh.id === 'jalan_kaki') {
         const fare = this.getScaledCost(veh.marketTransportFee, 'local');
         if (this.spendMoney(fare, false, 'Ongkos Transport Pasar')) {
@@ -1787,8 +1798,13 @@ export class GameState {
           this.save.health = Math.max(25, this.save.health - 8);
         }
       }
+    }
 
-      const finalLoc = this.getActiveLocationObj();
+    const finalLoc = this.getActiveLocationObj();
+    const lapakPaidKey = `${curCycle}:${finalLoc.id}`;
+    if (this.save.lastLapakPaidKey !== lapakPaidKey) {
+      this.save.lastLapakPaidKey = lapakPaidKey;
+      this.save.lastLapakPaidCycle = curCycle;
       const hasContract = this.save.lapakContract.locationId === finalLoc.id && this.save.lapakContract.daysLeft > 0;
       const dailyFeeScaled = this.getScaledCost(finalLoc.dailyFee, 'local');
       if (!hasContract && dailyFeeScaled > 0) {
@@ -2844,7 +2860,7 @@ export class GameState {
     if (this.glass.userTarget >= 0.8) this.glass.userTarget = 0.32;
     else if (this.glass.userTarget >= 0.15) this.glass.userTarget = 0.0;
     else this.glass.userTarget = 1.0;
-    if (this.cutBoard.stage !== 'delivering' && this.assembly.stage !== 'delivering') this.glass.target = this.glass.userTarget;
+    if (!this.deliverBundle && this.cutBoard.stage !== 'delivering') this.glass.target = this.glass.userTarget;
     return this.glass.userTarget;
   }
 
@@ -3381,11 +3397,17 @@ export class GameState {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
           this.employeeServeTimer = 0.95;
-          // Auto-add our original complimentary packing sides (Acar, Kecap, Sambal) if in stock!
+          // Auto-add our original complimentary packing sides (Acar, Kecap, Sambal) respecting shared spices reservation!
           const needQty = Math.max(1, this.cutBoard.splitCount || 1);
           if (!this.cutBoard.hasAcar && (this.save.stock.veggies || 0) >= needQty) this.cutBoard.hasAcar = true;
-          if (!this.cutBoard.hasKecap && (this.save.stock.spices || 0) >= needQty) this.cutBoard.hasKecap = true;
-          if (!this.cutBoard.hasSambal && (this.save.stock.spices || 0) >= needQty * 2) this.cutBoard.hasSambal = true;
+          let usedSpices = (this.cutBoard.hasKecap ? needQty : 0) + (this.cutBoard.hasSambal ? needQty : 0);
+          if (!this.cutBoard.hasKecap && (this.save.stock.spices || 0) >= usedSpices + needQty) {
+            this.cutBoard.hasKecap = true;
+            usedSpices += needQty;
+          }
+          if (!this.cutBoard.hasSambal && (this.save.stock.spices || 0) >= usedSpices + needQty) {
+            this.cutBoard.hasSambal = true;
+          }
           const bRes = this.boxCutBoard();
           if (bRes.ok) {
             this.employeeBubble = { text: '📦 Kemas Dus Original!', timer: 1.6 };
@@ -3480,7 +3502,7 @@ export class GameState {
             this.save.dailyStats.transportLapakCost += fine;
             if (this.shiftStats) this.shiftStats.transportLapakCost += fine;
           }
-          callbacks.onToast?.('🚨 Teguran trotoar (-Rp 15rb)! Daftar NIB OSS di Bank atau sewa lapak resmi biar bebas penertiban!', 3800);
+          callbacks.onToast?.(`🚨 Teguran trotoar (${fine > 0 ? `-${this.fmt(fine)}` : 'Peringatan'})! Daftar NIB OSS di Bank atau sewa lapak resmi biar bebas penertiban!`, 3800);
         }
       } else if (roll > 0.72) {
         this.vloggerBoostTimer = 75;
@@ -3813,11 +3835,14 @@ export class GameState {
 
     if (finishedAll) {
       const grossTotal = customer.pendingTotal;
-      if (!customer.isOjol && !customer.isQRIS) {
-        // Realistic cash change check: if buyer pays with 50rb/100rb note and drawer has <30rb cash!
-        const noteBill = grossTotal <= 50000 ? 50000 : 100000;
+      if (!customer.isOjol && !customer.isHomeDelivery && !customer.isQRIS) {
+        // Realistic cash change check scaled to active country's currency (e.g., 50rb/100rb in ID, €20/€50 in EU)
+        const noteSmall = this.getScaledCost(50000, 'local');
+        const noteBig = this.getScaledCost(100000, 'local');
+        const minChangeCheck = this.getScaledCost(10000, 'local');
+        const noteBill = grossTotal <= noteSmall ? noteSmall : noteBig;
         const changeNeed = Math.max(0, noteBill - grossTotal);
-        if (changeNeed > 10000 && (this.save.cash || 0) < changeNeed) {
+        if (changeNeed > minChangeCheck && (this.save.cash || 0) < changeNeed) {
           changeLowWarn = true;
           stars = Math.max(3.0, stars - 0.15);
         }
@@ -4113,7 +4138,10 @@ export class GameState {
     if (!this.spendMoney(fee, true, `Kontrak ${days}Hr ${loc.name}`)) return false;
     this.save.dailyStats.shopExpenses += fee;
     this.save.activeLocation = loc.id;
-    this.save.lapakContract = { locationId: loc.id, daysLeft: days };
+    const prevDays = (this.save.lapakContract?.locationId === loc.id && (this.save.lapakContract.daysLeft || 0) > 0)
+      ? this.save.lapakContract.daysLeft
+      : 0;
+    this.save.lapakContract = { locationId: loc.id, daysLeft: prevDays + days };
     this.persist();
     return true;
   }
@@ -4130,10 +4158,13 @@ export class GameState {
     if (loc.id === 'ruko_milik' && !this.save.finance.ownedRuko) return { ok: false, reason: 'Beli Ruko SHM dulu!' };
     const hasContract = this.save.lapakContract.locationId === loc.id && this.save.lapakContract.daysLeft > 0;
     const dailyFee = this.getScaledCost(loc.dailyFee, 'local');
-    if (this.mode !== 'home' && this.mode !== 'prep' && !hasContract && dailyFee > 0 && this.save.activeLocation !== loc.id) {
+    const curCycle = this.save.cycleDay || 1;
+    const lapakKey = `${curCycle}:${loc.id}`;
+    if (this.mode !== 'home' && this.mode !== 'prep' && !hasContract && dailyFee > 0 && this.save.activeLocation !== loc.id && this.save.lastLapakPaidKey !== lapakKey) {
       if (!this.spendMoney(dailyFee, false, `Sewa Harian ${loc.name}`)) {
         return { ok: false, reason: `Butuh Tunai ${this.fmt(dailyFee)} untuk sewa harian` };
       }
+      this.save.lastLapakPaidKey = lapakKey;
       this.save.dailyStats.transportLapakCost += dailyFee;
       if (this.shiftStats) this.shiftStats.transportLapakCost += dailyFee;
     }
@@ -4198,7 +4229,7 @@ export class GameState {
   }
 
   buyFuel(fuelId) {
-    if (!this.hasMotor()) return false;
+    if (!this.ownsMotor()) return false;
     const fuel = FUEL_OPTIONS.find((f) => f.id === fuelId);
     if (!fuel || this.save.fuelPct >= 99) return false;
     const price = this.getScaledCost(fuel.price, 'local');
@@ -4211,7 +4242,7 @@ export class GameState {
   }
 
   serviceEngineOil() {
-    if (!this.hasMotor() || this.save.oilPct >= 95) return false;
+    if (!this.ownsMotor() || this.save.oilPct >= 95) return false;
     const cost = this.getScaledCost(65000, 'local');
     if (!this.spendMoney(cost, false, 'Ganti Oli Kendaraan')) return false;
     this.save.dailyStats.shopExpenses += cost;
@@ -4221,7 +4252,7 @@ export class GameState {
   }
 
   serviceVehicle(serviceId = 'servis_ringan') {
-    if (!this.hasMotor()) return { ok: false, reason: 'Belum punya kendaraan!' };
+    if (!this.ownsMotor()) return { ok: false, reason: 'Belum punya kendaraan!' };
     const opt = SERVICE_OPTIONS.find((s) => s.id === serviceId) || SERVICE_OPTIONS[0];
     if ((this.save.servicePct ?? 100) >= 95 && (this.save.oilPct ?? 100) >= 95) {
       return { ok: false, reason: 'Mesin kendaraan masih prima!' };
@@ -4612,7 +4643,8 @@ export class GameState {
     }
     const veh = VEHICLES.find((v) => v.id === vehId);
     if (!veh || !veh.price) return { ok: false, reason: 'Tidak bisa digadai' };
-    const loanCash = Math.round(veh.price * 0.65);
+    const appraisal = this.getScaledCost(veh.price, 'global');
+    const loanCash = Math.round(appraisal * 0.65);
     const redeemCost = Math.round(loanCash * 1.06);
     this.save.ownedVehicles = this.save.ownedVehicles.filter((v) => v !== vehId);
     if (this.save.activeVehicle === vehId) this.save.activeVehicle = this.save.ownedVehicles[0] || 'jalan_kaki';

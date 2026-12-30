@@ -78,24 +78,24 @@ export class GameRenderer {
       ? Math.max(30, Math.min(42, Math.round(w * 0.048)))
       : Math.max(26, Math.min(34, Math.round(w * 0.080)));
     const streetTop = 0;
-    const safeTop = Math.max(26, Math.min(138, Math.round(this.safeTop || (isLand ? 34 : 66))));
+    const safeTop = Math.max(24, Math.min(isLand ? 54 : 138, Math.round(this.safeTop || (isLand ? 32 : 66))));
     const eaveY = isLand
-      ? Math.max(Math.round(h * 0.125), safeTop + 13)
+      ? Math.min(Math.round(h * 0.18), Math.max(Math.round(h * 0.11), safeTop + 6))
       : Math.max(Math.round(h * 0.115), safeTop + 16);
     const streetH = isLand
-      ? Math.max(Math.round(h * 0.34), eaveY + 72)
+      ? Math.min(Math.round(h * 0.30), Math.max(Math.round(h * 0.25), eaveY + 42))
       : Math.max(Math.round(h * 0.305), eaveY + 104);
 
     // ==================== 2 PURPOSEFUL FRONT CONDIMENT ROWS ====================
-    // Row 0: 6 Isian Kocokan Gelas (🥩Sapi | D.Bwg | Bombay | B.Kari | Rawit | 🧀Keju)
-    // Row 1: 4 Pelengkap Packing Dus (🥒Acar | 🥣Cuko | 🍯Kecap | 🌶️Sambal) + "PACKING DUS" badge!
+    // Row 0: 4 Isian Kocokan Gelas (🥩Sapi | 🧅B.Grg | 🥬D.Bwg | 🌶️Rawit)
+    // Row 1: 3 Pelengkap Packing Dus (🥒Acar | 🍯Kecap | 🌶️Sambal) + "PACKING DUS" badge!
     const counterTop = streetH;
     const trayZoneH = isLand
-      ? Math.max(66, Math.min(86, Math.round(h * 0.21)))
+      ? Math.max(52, Math.min(72, Math.round(h * 0.165)))
       : Math.max(88, Math.min(126, Math.round(h * 0.148)));
 
     const workTop = counterTop + trayZoneH;
-    const workH = Math.max(180, h - workTop);
+    const workH = isLand ? Math.max(120, h - workTop) : Math.max(180, h - workTop);
 
     const trayMarginL = sideRailW + pad + 4;
     const trayMarginR = pad + 3;
@@ -139,16 +139,17 @@ export class GameRenderer {
     const lightSwitch = { x: 5, y: eaveY + 6, w: 28, h: 36 };
 
     const plateTopPad = 16;
-    const bottomPad = isLand ? Math.max(5, (this.safeBottom || 0) + 3) : Math.max(38, (this.safeBottom || 0) + 32);
+    const bottomPad = isLand ? Math.max(4, (this.safeBottom || 0) + 2) : Math.max(38, (this.safeBottom || 0) + 32);
     const stoveGap = 4;
     const stoveBayH = isLand
-      ? Math.max(32, Math.min(44, Math.round(workH * 0.21)))
+      ? Math.max(30, Math.min(40, Math.round(workH * 0.20)))
       : Math.max(46, Math.min(58, Math.round(workH * 0.165)));
 
     const plateX = pad + sideRailW + 4;
     const plateY = workTop + plateTopPad;
     const plateW = w - plateX - pad;
-    const plateH = Math.max(138, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
+    const availPlateH = workH - plateTopPad - stoveBayH - stoveGap - bottomPad;
+    const plateH = isLand ? Math.max(92, availPlateH) : Math.max(138, availPlateH);
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
 
     const oilBottles = {
@@ -183,7 +184,7 @@ export class GameRenderer {
     const innerH = plateH - 8;
     const gap = 4;
 
-    const dispH = Math.max(24, Math.min(32, Math.round(innerH * 0.135)));
+    const dispH = Math.max(isLand ? 18 : 24, Math.min(32, Math.round(innerH * 0.14)));
     const displayRack = {
       x: innerX,
       y: innerY,
@@ -198,8 +199,8 @@ export class GameRenderer {
     const displayRacks = { beef: displayRack, chicken: displayRack, lamb: displayRack };
 
     const bodyY = displayRack.y + dispH + gap;
-    const bodyH = Math.max(96, innerH - dispH - gap);
-    const upperH = Math.round((bodyH - gap) * 0.54);
+    const bodyH = Math.max(isLand ? 60 : 96, innerH - dispH - gap);
+    const upperH = Math.round((bodyH - gap) * 0.52);
     const lowerH = bodyH - gap - upperH;
     const lowerY = bodyY + upperH + gap;
 
@@ -241,20 +242,21 @@ export class GameRenderer {
     const rightW = innerW - gap * 2 - leftW - midW;
 
     const leftZone = { x: innerX, y: lowerY, w: leftW, h: lowerH };
-    const eggBtnH = Math.max(19, Math.min(25, Math.round(lowerH * 0.25)));
+    const eggBtnH = Math.max(14, Math.min(25, Math.round(lowerH * 0.28)));
+    const cupH = Math.max(18, lowerH - eggBtnH - 3);
     const cupZone = {
       x: innerX,
       y: lowerY,
       w: leftW,
-      h: Math.max(36, lowerH - eggBtnH - 3),
+      h: cupH,
       cx: innerX + leftW / 2,
-      cy: lowerY + Math.max(36, lowerH - eggBtnH - 3) / 2
+      cy: lowerY + cupH / 2
     };
     const addChickenEggBtn = {
       x: innerX,
       y: cupZone.y + cupZone.h + 3,
       w: leftW,
-      h: eggBtnH
+      h: Math.max(14, lowerH - cupH - 3)
     };
     const addDuckEggBtn = null; // Belum menjual telur bebek!
 
@@ -276,20 +278,21 @@ export class GameRenderer {
     };
 
     const rightX = cutX + midW + gap;
-    const trashH = Math.max(18, Math.min(24, Math.round(lowerH * 0.24)));
+    const trashH = Math.max(14, Math.min(24, Math.round(lowerH * 0.27)));
+    const boxH = Math.max(18, lowerH - trashH - 3);
     const boxZone = {
       x: rightX,
       y: lowerY,
       w: rightW,
-      h: Math.max(36, lowerH - trashH - 3),
+      h: boxH,
       cx: rightX + rightW / 2,
-      cy: lowerY + Math.max(36, lowerH - trashH - 3) / 2
+      cy: lowerY + boxH / 2
     };
     const trashBtn = {
       x: rightX,
       y: boxZone.y + boxZone.h + 3,
       w: rightW,
-      h: trashH
+      h: Math.max(14, lowerH - boxH - 3)
     };
 
     const addCheeseBtn = null;
