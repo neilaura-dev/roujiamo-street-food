@@ -575,6 +575,7 @@ export class GameState {
 
   // ALL purchases & expenses MUST be paid in CASH (Tunai)! Money in DANA / Bank must be withdrawn first.
   spendMoney(amount, _preferDana = false, label = '') {
+    if (!Number.isFinite(amount) || amount < 0) return false;
     const cost = Math.round(amount);
     if (cost <= 0) return true;
     if ((this.save.cash || 0) < cost) return false;
@@ -596,6 +597,7 @@ export class GameState {
   }
 
   withdrawDanaToCash(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal tarik tidak valid' };
     const req = Math.min(this.save.dana || 0, Math.round(amount));
     const fee = this.getDanaWithdrawFee();
     const econ = this.getEconomy();
@@ -610,6 +612,7 @@ export class GameState {
   }
 
   depositCashToDana(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal setor tidak valid' };
     const econ = this.getEconomy();
     const minAmt = this.getScaledCost(10000, 'local');
     const amt = Math.min(this.save.cash || 0, Math.round(amount));
@@ -4406,6 +4409,7 @@ export class GameState {
   }
 
   buyGold(grams = 1) {
+    if (!Number.isFinite(grams) || grams <= 0) return false;
     const cost = this.getTodayGoldPrice() * grams;
     if (!this.spendMoney(cost, true, `Beli Emas Antam ${grams}g`)) return false;
     this.save.finance.goldGrams = Number(((this.save.finance.goldGrams || 0) + grams).toFixed(2));
@@ -4414,6 +4418,7 @@ export class GameState {
   }
 
   sellGold(grams = 1) {
+    if (!Number.isFinite(grams) || grams <= 0) return false;
     if ((this.save.finance.goldGrams || 0) < grams) return false;
     const gain = Math.round(this.getTodayGoldPrice() * grams * 0.97); // 3% realistic buyback spread
     this.save.finance.goldGrams = Number((this.save.finance.goldGrams - grams).toFixed(2));
@@ -4443,6 +4448,7 @@ export class GameState {
   }
 
   repayKurLoan(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
     const debt = this.save.finance.loanDebt || 0;
     const pay = Math.min(debt, Math.round(amount), this.save.cash);
     if (pay <= 0) return false;
@@ -4471,6 +4477,7 @@ export class GameState {
   }
 
   depositToMainBank(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal setor tidak valid' };
     const amt = Math.min(this.save.cash || 0, Math.round(amount));
     if (amt <= 0) return { ok: false, reason: 'Uang tunai kosong' };
     if (!this.spendMoney(amt, false, `Setor ATM ${this.getActiveBankName()}`)) return { ok: false, reason: 'Tunai kurang' };
@@ -4481,6 +4488,7 @@ export class GameState {
   }
 
   withdrawFromMainBank(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal tarik tidak valid' };
     const bal = this.save.finance.bankBalance || 0;
     const amt = Math.min(bal, Math.round(amount));
     if (amt <= 0) return { ok: false, reason: 'Saldo rekening bank kosong' };
@@ -4493,6 +4501,7 @@ export class GameState {
   }
 
   transferEwalletToMainBank(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal transfer tidak valid' };
     const amt = Math.min(this.save.dana || 0, Math.round(amount));
     if (amt <= 0) return { ok: false, reason: `Saldo ${this.getEconomy().ewalletName} kosong` };
     this.save.dana -= amt;
@@ -4504,6 +4513,7 @@ export class GameState {
   }
 
   moveToTabunganKhusus(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal tidak valid' };
     const amt = Math.min(this.save.finance.bankBalance || 0, Math.round(amount));
     if (amt <= 0) return { ok: false, reason: 'Setor dulu ke Rekening Bank utama!' };
     this.save.finance.bankBalance -= amt;
@@ -4514,6 +4524,7 @@ export class GameState {
   }
 
   takeFromTabunganKhusus(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal tidak valid' };
     const amt = Math.min(this.save.finance.tabunganKhusus || 0, Math.round(amount));
     if (amt <= 0) return { ok: false, reason: 'Tabungan Khusus kosong' };
     this.save.finance.tabunganKhusus -= amt;
@@ -4545,6 +4556,7 @@ export class GameState {
   }
 
   drawCreditCardCash(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal tidak valid' };
     const cc = this.save.finance.creditCard;
     if (!cc || !cc.active) return { ok: false, reason: 'Aktifkan Kartu Kredit / PayLater dulu!' };
     if ((this.save.finance.slikKol || 1) >= 4) return { ok: false, reason: 'Limit dibekukan (SLIK Kol 4-5)!' };
@@ -4561,6 +4573,7 @@ export class GameState {
   }
 
   repayCreditCard(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'Nominal tidak valid' };
     const cc = this.save.finance.creditCard;
     if (!cc || !cc.used) return { ok: false, reason: 'Tidak ada tagihan Kartu Kredit' };
     const pay = Math.min(cc.used, Math.round(amount), this.save.cash);
@@ -4602,7 +4615,7 @@ export class GameState {
 
   buyValas(code, units) {
     const item = VALAS_CATALOG.find((v) => v.code === code);
-    if (!item || units <= 0) return { ok: false, reason: 'Valas tidak ditemukan' };
+    if (!item || !Number.isFinite(units) || units <= 0) return { ok: false, reason: 'Valas tidak ditemukan' };
     const rate = this.getValasRate(code);
     const costIdr = Math.round(units * rate * (1 + this.getValasSpread()));
     if (!this.spendMoney(costIdr, false, `Beli Valas ${item.symbol}${units} ${code}`)) {
@@ -4615,6 +4628,7 @@ export class GameState {
   }
 
   sellValas(code, units) {
+    if (!Number.isFinite(units) || units <= 0) return { ok: false, reason: 'Nominal valas tidak valid' };
     const item = VALAS_CATALOG.find((v) => v.code === code);
     const cur = (this.save.finance.valas && this.save.finance.valas[code]) || 0;
     const sellAmt = Math.min(cur, units);
@@ -4630,6 +4644,7 @@ export class GameState {
 
   // Pegadaian Resmi (Gadai Emas Antam atau Yamaha RX-King untuk cairkan tunai cepat!)
   pawnGold(grams = 1) {
+    if (!Number.isFinite(grams) || grams <= 0) return { ok: false, reason: 'Nominal gram tidak valid!' };
     if ((this.save.finance.goldGrams || 0) < grams) return { ok: false, reason: 'Emas Antam tidak cukup untuk digadai!' };
     const appraisal = this.getTodayGoldPrice() * grams;
     const loanCash = Math.round(appraisal * 0.78);
@@ -4742,6 +4757,7 @@ export class GameState {
   }
 
   depositToBank(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
     const amt = Math.min(Math.round(amount), this.save.cash);
     if (amt <= 0) return false;
     if (!this.spendMoney(amt, true, 'Setor Deposito Bank')) return false;
@@ -4751,6 +4767,7 @@ export class GameState {
   }
 
   withdrawFromBank(amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return false;
     const bal = this.save.finance.depositBalance || 0;
     const amt = Math.min(bal, Math.round(amount));
     if (amt <= 0) return false;
