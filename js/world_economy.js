@@ -344,10 +344,10 @@ const LOCAL_FINANCE_BRAND = {
 };
 
 export const INDONESIAN_BANKS = [
-  { id: 'bca', name: 'Bank BCA', color: '#1d4ed8', desc: 'ATM tersebar luas, gratis tarik tunai & QRIS instan' },
-  { id: 'bri', name: 'Bank BRI', color: '#0369a1', desc: 'Jaringan luas sampai pelosok & akses KUR Mikro mudah' },
-  { id: 'mandiri', name: 'Bank Mandiri', color: '#b45309', desc: 'Bunga Deposito kompetitif & layanan valas internasional' },
-  { id: 'jago', name: 'Bank Jago Digital', color: '#7c3aed', desc: 'Kantong Tabungan Khusus & bunga tabungan ekstra' }
+  { id: 'bca', name: 'Bank BCA', color: '#1d4ed8', desc: 'Tarik tunai DANA/ATM selalu GRATIS Rp 0 & QRIS instan' },
+  { id: 'bri', name: 'Bank BRI', color: '#0369a1', desc: 'Diskon bunga KUR -2% & akses KUR Mikro longgar s.d. SLIK Kol 3' },
+  { id: 'mandiri', name: 'Bank Mandiri', color: '#b45309', desc: 'Bunga Deposito tinggi (0,35%/hari) & spread Valas hemat (0,8%)' },
+  { id: 'jago', name: 'Bank Jago Digital', color: '#7c3aed', desc: 'Kantong Tabungan Khusus otomatis berbunga +0,18%/hari' }
 ];
 
 export const VALAS_CATALOG = [

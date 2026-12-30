@@ -211,7 +211,7 @@ export const UPGRADES = [
     icon: '💡',
     maxLevel: 10,
     costs: [200000, 440000, 900000, 1750000, 3200000, 5900000, 10500000, 18500000, 32000000],
-    desc: 'Hemat listrik gerobak, sedot asap gorengan & stamina penjual lebih awet (Lv 1–10)'
+    desc: 'Hemat listrik gerobak, kipas sedot asap (Lv 3+), kanopi anti bias hujan (Lv 6+) & stamina penjual lebih awet (Lv 1–10)'
   },
   {
     id: 'kulkas_freezer',
@@ -225,12 +225,12 @@ export const UPGRADES = [
 
 export const LOCATIONS = [
   { id: 'gang', name: 'Pinggir Gang Kontrakan', requiresVehicle: false, fuelCostPct: 0, dailyFee: 5000, weeklyFee: 30000, monthlyFee: 110000, retribusi: 5000, crowdMult: 1.0, ojolBonus: 0, rainShield: false, isTrotoarLiar: true, desc: 'Retribusi murah • Rawan razia jika belum punya NIB' },
-  { id: 'teras_mini', name: 'Sewa Teras Minimarket', requiresVehicle: false, fuelCostPct: 8, dailyFee: 35000, weeklyFee: 210000, monthlyFee: 780000, retribusi: 10000, crowdMult: 1.34, ojolBonus: 0.08, rainShield: false, isTrotoarLiar: false, desc: 'Resmi & aman • Ramai pembeli pulang kerja (+34%)' },
-  { id: 'kampus', name: 'Sewa Lapak Depan Kampus', requiresVehicle: false, fuelCostPct: 12, dailyFee: 50000, weeklyFee: 300000, monthlyFee: 1100000, retribusi: 12000, crowdMult: 1.52, ojolBonus: 0.14, rainShield: false, isTrotoarLiar: false, desc: 'Mahasiswa & anak kos doyan Martabak malam (+52%)' },
-  { id: 'alunalun', name: 'Sentra Kuliner Alun-Alun', requiresVehicle: true, fuelCostPct: 20, dailyFee: 75000, weeklyFee: 450000, monthlyFee: 1650000, retribusi: 15000, crowdMult: 1.72, ojolBonus: 0.18, rainShield: false, isTrotoarLiar: false, desc: 'Butuh Motor/Pick-Up • Ramai wisata kuliner & banjir Delivery!' },
-  { id: 'foodcourt', name: 'Sewa Booth Foodcourt Mall', requiresVehicle: false, fuelCostPct: 14, dailyFee: 120000, weeklyFee: 720000, monthlyFee: 2650000, retribusi: 20000, crowdMult: 1.94, ojolBonus: 0.22, rainShield: true, isTrotoarLiar: false, desc: 'Ber-AC, anti hujan & prestisius (+94%)' },
-  { id: 'ruko_sewa', name: 'Sewa Kios Ruko Strategis', requiresVehicle: false, fuelCostPct: 12, dailyFee: 165000, weeklyFee: 980000, monthlyFee: 3600000, retribusi: 25000, crowdMult: 2.15, ojolBonus: 0.25, rainShield: true, isTrotoarLiar: false, desc: 'Pinggir jalan utama, resmi & terlindung hujan!' },
-  { id: 'ruko_milik', name: 'Ruko Milik Sendiri (SHM)', requiresVehicle: false, fuelCostPct: 8, dailyFee: 0, weeklyFee: 0, monthlyFee: 0, buyPrice: 650000000, retribusi: 15000, crowdMult: 2.55, ojolBonus: 0.30, rainShield: true, isTrotoarLiar: false, desc: 'Beli SHM — BEBAS sewa tempat selamanya!' }
+  { id: 'teras_mini', name: 'Sewa Teras Minimarket', requiresVehicle: false, fuelCostPct: 8, dailyFee: 35000, weeklyFee: 210000, monthlyFee: 780000, retribusi: 10000, crowdMult: 1.34, ojolBonus: 0.08, rainShield: false, isTrotoarLiar: false, desc: 'Resmi & aman • +34% pembeli & harga wajar +Rp 1rb' },
+  { id: 'kampus', name: 'Sewa Lapak Depan Kampus', requiresVehicle: false, fuelCostPct: 12, dailyFee: 50000, weeklyFee: 300000, monthlyFee: 1100000, retribusi: 12000, crowdMult: 1.52, ojolBonus: 0.14, rainShield: false, isTrotoarLiar: false, desc: 'Mahasiswa & anak kos • +52% pembeli, +14% Delivery & harga wajar +Rp 1,5rb' },
+  { id: 'alunalun', name: 'Sentra Kuliner Alun-Alun', requiresVehicle: true, fuelCostPct: 20, dailyFee: 75000, weeklyFee: 450000, monthlyFee: 1650000, retribusi: 15000, crowdMult: 1.72, ojolBonus: 0.18, rainShield: false, isTrotoarLiar: false, desc: 'Butuh Motor/Pick-Up • +72% pembeli, +18% Delivery & harga wajar +Rp 2rb!' },
+  { id: 'foodcourt', name: 'Sewa Booth Foodcourt Mall', requiresVehicle: false, fuelCostPct: 14, dailyFee: 120000, weeklyFee: 720000, monthlyFee: 2650000, retribusi: 20000, crowdMult: 1.94, ojolBonus: 0.22, rainShield: true, isTrotoarLiar: false, desc: 'Indoor Ber-AC, anti hujan, +94% pembeli & harga wajar +Rp 3,5rb!' },
+  { id: 'ruko_sewa', name: 'Sewa Kios Ruko Strategis', requiresVehicle: false, fuelCostPct: 12, dailyFee: 165000, weeklyFee: 980000, monthlyFee: 3600000, retribusi: 25000, crowdMult: 2.15, ojolBonus: 0.25, rainShield: true, isTrotoarLiar: false, desc: 'Kios pinggir jalan utama, anti hujan, +115% pembeli & harga wajar +Rp 4rb!' },
+  { id: 'ruko_milik', name: 'Ruko Milik Sendiri (SHM)', requiresVehicle: false, fuelCostPct: 8, dailyFee: 0, weeklyFee: 0, monthlyFee: 0, buyPrice: 650000000, retribusi: 15000, crowdMult: 2.55, ojolBonus: 0.30, rainShield: true, isTrotoarLiar: false, desc: 'Beli SHM — BEBAS sewa selamanya, anti hujan, +155% pembeli & harga wajar +Rp 5rb!' }
 ];
 
 export const PROMO_CAMPAIGNS = [
@@ -261,8 +261,8 @@ export const HOMES = [
 
 export const PHONES = [
   { id: 'hp_kentang', name: 'HP Jadul 4G', price: 0, ojolBonus: 0, crowdBonus: 0, desc: 'HP standar untuk terima notif pembayaran digital' },
-  { id: 'hp_android', name: 'HP Android 5G', price: 3200000, ojolBonus: 0.15, crowdBonus: 0.14, desc: 'Sinyal 5G kencang, orderan Delivery lebih deras!' },
-  { id: 'hp_flagship', name: 'HP Flagship Kamera Pro', price: 14500000, ojolBonus: 0.25, crowdBonus: 0.32, desc: 'Rekam konten banting kulit viral (+32% pembeli & Delivery!)' }
+  { id: 'hp_android', name: 'HP Android 5G', price: 3200000, ojolBonus: 0.15, crowdBonus: 0.14, desc: 'Sinyal 5G kencang (+15% orderan Online & +14% minat pembeli!)' },
+  { id: 'hp_flagship', name: 'HP Flagship Kamera Pro', price: 14500000, ojolBonus: 0.25, crowdBonus: 0.32, desc: 'Rekam konten banting kulit viral (+32% pembeli & +25% Delivery!)' }
 ];
 
 export const HOUSEHOLD_ITEMS = [
@@ -324,9 +324,9 @@ export const DATA_PLANS = [
 ];
 
 export const EMPLOYEE_CANDIDATES = [
-  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Sigap potong Kape, kemas dus Martabak & langsung antar saat pesanan lengkap!' },
-  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Teliti racik Acar/Kecap/Sambal dus, sigap cegah gosong di wajan & bersihkan minyak' },
-  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Cekatan bantu antrean ramai & tetap masak-jual real-time saat kamu tutup HP!' }
+  { id: 'rian', name: 'Mas Rian', avatar: '🧑‍🍳', trait: 'Spesialis Dapur (+15% lebih cepat potong Kape, kemas dus & antar pesanan!)' },
+  { id: 'dewi', name: 'Mbak Dewi', avatar: '👩‍🍳', trait: 'Spesialis Anti-Gosong & Kebersihan (angkat/balik lebih sigap & bersihkan wajan +35% cepat!)' },
+  { id: 'fajar', name: 'Bang Fajar', avatar: '👨‍🍳', trait: 'Spesialis Jaga Offline (+20% lebih banyak porsi terjual saat kamu tutup HP!)' }
 ];
 
 // Regional Adaptive Customer Pools — Real Names & Outfits per Region Worldwide!

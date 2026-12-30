@@ -978,11 +978,11 @@ function renderPrepModal() {
   }
 
   prepVeggiesBtn.classList.toggle('done', state.prepTasks.veggies);
-  prepVeggiesBtn.textContent = state.prepTasks.veggies ? '✓ Kulit Direndam' : '⚪ Rendam Kulit';
+  prepVeggiesBtn.textContent = state.prepTasks.veggies ? '✓ Kulit Lentur (-1 Banting)' : '⚪ Rendam Kulit (-1 Banting)';
   prepBrothBtn.classList.toggle('done', state.prepTasks.broth);
-  prepBrothBtn.textContent = state.prepTasks.broth ? '✓ D.Bawang Siap' : '🔪 Rajang D.Bawang';
+  prepBrothBtn.textContent = state.prepTasks.broth ? '✓ D.Bwg Siap (+20% Kocok)' : '🔪 Rajang D.Bwg (+20% Kocok)';
   prepChiliBtn.classList.toggle('done', state.prepTasks.chili);
-  prepChiliBtn.textContent = state.prepTasks.chili ? '✓ Bwg Grg Siap' : '🧅 Siapkan Bwg Grg';
+  prepChiliBtn.textContent = state.prepTasks.chili ? '✓ Bwg Grg Siap (+Kualitas★)' : '🧅 Bwg Goreng (+Kualitas★)';
 
   renderShopTabInto(prepShopContent, currentPrepTab, () => renderPrepModal(), true);
 }
@@ -1067,7 +1067,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       `;
       container.appendChild(wNotice);
     } else {
-      const cycleKey = `${state.rt.dateKey}#c${state.save.cycleDay || 1}`;
+      const cycleKey = state.getCycleKey();
       const hasWholesale = state.save.wholesalePassDate === cycleKey;
       const info = document.createElement('div');
       info.className = 'shop-item';
@@ -1082,7 +1082,11 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       `;
       info.querySelector('button').addEventListener('click', () => {
         const r = state.visitPasarInduk();
-        if (r.ok) { sound.playUpgrade(); showToast('🏪 Diskon Grosir Pasar Induk -16% aktif!'); onRefresh(); updateHud(); }
+        if (r.ok) {
+          sound.playUpgrade();
+          showToast(r.rainedOn ? '🏪 Grosir -16% aktif! (⚠️ Kehujanan -6% sehat, beli Jas Hujan di Motor)' : '🏪 Diskon Grosir Pasar Induk -16% aktif!', 3000);
+          onRefresh(); updateHud();
+        }
         else { sound.playError(); showToast(r.reason); }
       });
       container.appendChild(info);
@@ -1336,7 +1340,11 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         </button>
       `;
       card.querySelector('button').addEventListener('click', () => {
-        if (state.buyOrEquipPackaging(pk.id)) { sound.playUpgrade(); showToast(`📦 ${pk.name} aktif!`); onRefresh(); updateHud(); }
+        if (state.buyOrEquipPackaging(pk.id)) {
+          sound.playUpgrade();
+          showToast(`📦 ${pk.name} aktif! Harga wajar naik jadi ~${fmt(state.getFairRoujiamoPrice('beef'))} (bisa dinaikkan di atas)`, 3200);
+          onRefresh(); updateHud();
+        }
       });
       container.appendChild(card);
     });
@@ -1356,7 +1364,11 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         </button>
       `;
       card.querySelector('button').addEventListener('click', () => {
-        if (state.buySecretRecipe(rec.id)) { sound.playUpgrade(); showToast(`${rec.icon} ${rec.name} dikuasai!`); onRefresh(); updateHud(); }
+        if (state.buySecretRecipe(rec.id)) {
+          sound.playUpgrade();
+          showToast(`${rec.icon} ${rec.name} dikuasai! +Kualitas/★ & Harga wajar naik jadi ~${fmt(state.getFairRoujiamoPrice('beef'))}!`, 3200);
+          onRefresh(); updateHud();
+        }
       });
       container.appendChild(card);
     });
@@ -1962,18 +1974,20 @@ function renderEmpireModal() {
   const totalWallet = state.save.cash || 0;
 
   if (currentEmpireTab === 'branches') {
-    // 1. Pre-Order Bukber / Borongan Katering 15 porsi!
+    // 1. Pre-Order Bukber / Borongan Katering 15 porsi (Acak 3–4× per minggu game!)
+    const catAvailToday = state.isCateringAvailableToday();
     const catDone = f.lastCateringDate === state.getCycleKey();
     const catLabel = state.rt.events.isRamadhan ? '🌙 Pre-Order Bukber (15 Porsi)' : '📦 Borongan Katering Kantor (15 Porsi)';
     const catCard = document.createElement('div');
     catCard.className = 'shop-item';
-    catCard.style.borderColor = 'rgba(253,224,71,0.5)';
+    catCard.style.borderColor = catAvailToday ? 'rgba(253,224,71,0.55)' : 'rgba(148,163,184,0.35)';
+    if (!catAvailToday && !catDone) catCard.style.opacity = '0.72';
     catCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">${catLabel}</div>
-        <div class="shop-item-desc">Pakai 15 kulit, 30 telur, 15 daging sapi, 10 minyak &amp; 15 dus → bayar langsung +15% ke ${econ.ewalletName}!</div>
+        <div class="shop-item-title">${catLabel} ${catAvailToday && !catDone ? '<span class="green-text">• MASUK HARI INI!</span>' : ''}</div>
+        <div class="shop-item-desc">${catDone ? 'Pesanan borongan hari ini sudah selesai dikirim ✓' : catAvailToday ? `Pakai 15 kulit, 30 telur, 15 daging sapi, 10 minyak &amp; 15 dus → bayar langsung +15% ke ${econ.ewalletName}!` : 'Belum ada pesanan katering hari ini — orderan borongan masuk acak 3–4× seminggu!'}</div>
       </div>
-      <button class="shop-buy-btn ${catDone ? 'owned' : ''}" ${catDone ? 'disabled' : ''}>${catDone ? 'Selesai ✓' : 'Terima'}</button>
+      <button class="shop-buy-btn ${catDone ? 'owned' : ''}" ${catDone || !catAvailToday ? 'disabled' : ''}>${catDone ? 'Selesai ✓' : catAvailToday ? 'Terima' : 'Kosong'}</button>
     `;
     catCard.querySelector('button').addEventListener('click', () => {
       const r = state.acceptCateringOrder();
@@ -2036,10 +2050,12 @@ function renderEmpireModal() {
     const bankBtnsHtml = !econ.isInternational
       ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;">${INDONESIAN_BANKS.map((b) => `<button class="price-step-btn btn-pick-bank ${(f.bankId || 'bca') === b.id ? 'active-filter' : ''}" data-bid="${b.id}" style="font-size:10px;padding:2px 6px;">${b.name.replace('Bank ', '')}</button>`).join('')}</div>`
       : '';
+    const activeBankObj = !econ.isInternational ? (INDONESIAN_BANKS.find((b) => b.id === (f.bankId || 'bca')) || INDONESIAN_BANKS[0]) : null;
+    const bankPerkTxt = activeBankObj ? activeBankObj.desc : `Partner lokal ${state.save.geo.country} • Gratis Tarik ATM`;
     mainBankCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🏦 ${bankName}: <strong class="dana-text">${fmt(f.bankBalance || 0)}</strong></div>
-        <div class="shop-item-desc">Tarik/Setor ATM <strong>GRATIS Admin</strong> &amp; aman dari copet! ${econ.isInternational ? `(Partner lokal ${state.save.geo.country})` : ''}</div>
+        <div class="shop-item-desc">${bankPerkTxt} • Aman dari copet!</div>
         ${bankBtnsHtml}
       </div>
       <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
@@ -2069,10 +2085,11 @@ function renderEmpireModal() {
     const tkCard = document.createElement('div');
     tkCard.className = 'shop-item';
     tkCard.style.borderColor = 'rgba(74,222,128,0.45)';
+    const isJago = !econ.isInternational && (f.bankId || 'bca') === 'jago';
     tkCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🔒 Tabungan Khusus: <strong class="green-text">${fmt(f.tabunganKhusus || 0)}</strong></div>
-        <div class="shop-item-desc">Dana darurat/modal Ruko &amp; LN — <strong>AMAN</strong>, tidak pernah terpotong tagihan otomatis!</div>
+        <div class="shop-item-desc">Dana darurat/modal Ruko &amp; LN — <strong>AMAN</strong>, tidak pernah terpotong tagihan otomatis!${isJago ? ' <strong class="green-text">(Bank Jago: +0.18% bunga/hari!)</strong>' : ''}</div>
       </div>
       <div class="price-ctrl">
         <button class="price-step-btn btn-tk-in" ${(f.bankBalance || 0) <= 0 ? 'disabled' : ''}>Kunci</button>
@@ -2093,10 +2110,11 @@ function renderEmpireModal() {
     const depStep = state.getScaledCost(500000, 'local');
     const dCard = document.createElement('div');
     dCard.className = 'shop-item';
+    const isMandiri = !econ.isInternational && (f.bankId || 'bca') === 'mandiri';
     dCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">📈 Deposito Berjangka: <strong class="gold-text">${fmt(f.depositBalance || 0)}</strong></div>
-        <div class="shop-item-desc">Bunga 0.25% tiap siklus (~7.5%/bln) + bebas biaya tarik ATM!</div>
+        <div class="shop-item-desc">Bunga ${isMandiri ? '<strong class="green-text">0.35%/hari (Mandiri!)</strong>' : '0.25%/hari'} + bebas biaya tarik ATM!</div>
       </div>
       <div class="price-ctrl">
         <button class="price-step-btn btn-dep" ${totalWallet < depStep ? 'disabled' : ''}>+${fmtShort(depStep)}</button>
@@ -2221,7 +2239,7 @@ function renderEmpireModal() {
     VALAS_CATALOG.forEach((vc) => {
       const rate = state.getValasRate(vc.code);
       const held = (f.valas && f.valas[vc.code]) || 0;
-      const lotCost = Math.round(vc.lot * rate * 1.015);
+      const lotCost = Math.round(vc.lot * rate * (1 + state.getValasSpread()));
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
@@ -2932,7 +2950,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=39').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=40').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

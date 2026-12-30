@@ -449,9 +449,47 @@ export class GameRenderer {
       }
     }
 
-    // ==================== REGIONAL STREET VIEW ENGINE (Unique front view per map/country!) ====================
-    const biome = resolveStreetBiome(state.save.geo, state.rt?.month || 12, state.weather);
+    // ==================== REGIONAL STREET VIEW ENGINE + ACTIVE SEWA LAPAK VENUE! ====================
+    const activeLoc = state.getActiveLocationObj ? state.getActiveLocationObj() : { id: 'gang', name: 'Pinggir Gang', rainShield: false };
+    const biome = resolveStreetBiome({ ...(state.save.geo || {}), spotType: activeLoc.id }, state.rt?.month || 12, state.weather);
+    const isIndoorFoodcourt = activeLoc.id === 'foodcourt';
+    const isRukoVenue = activeLoc.id === 'ruko_sewa' || activeLoc.id === 'ruko_milik';
 
+    if (isIndoorFoodcourt) {
+      // Bright Air-Conditioned Mall Foodcourt Interior (Warm Ceiling Panels, Pendant Lights, Clean Tiled Floor, Zero Rain!)
+      const fcBg = ctx.createLinearGradient(0, eaveY, 0, streetH);
+      fcBg.addColorStop(0, '#1e293b');
+      fcBg.addColorStop(0.28, '#334155');
+      fcBg.addColorStop(0.74, '#475569');
+      fcBg.addColorStop(1, '#334155');
+      ctx.fillStyle = fcBg;
+      ctx.fillRect(0, eaveY, w, streetH - eaveY);
+      // Warm foodcourt hanging mall lamps & neighboring clean booths
+      for (let i = 0; i < 4; i++) {
+        const lx = w * (0.14 + i * 0.24);
+        const lg = ctx.createRadialGradient(lx, eaveY + 18, 2, lx, eaveY + 34, 48);
+        lg.addColorStop(0, 'rgba(255, 245, 210, 0.55)');
+        lg.addColorStop(1, 'rgba(255, 245, 210, 0)');
+        ctx.fillStyle = lg;
+        ctx.fillRect(lx - 48, eaveY, 96, streetH - eaveY);
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath(); ctx.ellipse(lx, eaveY + 14, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Clean polished mall floor tiles
+      const groundY = streetH * 0.84;
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(0, groundY, w, streetH - groundY);
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 1;
+      for (let tx = 0; tx < w; tx += 36) {
+        ctx.beginPath(); ctx.moveTo(tx, groundY); ctx.lineTo(tx - 12, streetH); ctx.stroke();
+      }
+      // Subtle mall badge
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.beginPath(); ctx.roundRect(14, eaveY + 6, 98, 15, 4); ctx.fill();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, '❄️ FOODCOURT AC', 63, eaveY + 13.5, 90, 7.6, 5.8, 800);
+    } else {
     // 1. Distant Iconic Mountain / Horizon Layer (Fuji, Alps, Table Mountain, Tropical Mountain)
     if (biome.mountain) {
       const mImg = sprites.getScenery(biome.mountain);
@@ -496,12 +534,43 @@ export class GameRenderer {
     ctx.restore();
 
     const lit = isNight || isSunset || isDawn;
-    if (biome.neighborStyle === 'indo') {
+    if (activeLoc.id === 'teras_mini') {
+      // Bright Minimarket storefront fascia stripe (red-blue-yellow Indonesian minimarket terrace!)
+      ctx.save();
+      ctx.fillStyle = '#1d4ed8'; ctx.fillRect(w * 0.04, streetH * 0.46, w * 0.92, 6);
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(w * 0.04, streetH * 0.46 + 6, w * 0.92, 5);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(w * 0.04, streetH * 0.46 + 11, w * 0.92, 3.5);
+      ctx.restore();
+    } else if (activeLoc.id === 'alunalun') {
+      // Alun-Alun culinary plaza warm festoon lanterns across street!
+      ctx.save();
+      for (let i = 0; i < 7; i++) {
+        const lx = w * (0.08 + i * 0.14);
+        const ly = streetH * 0.40 + Math.sin(i * 0.9) * 4;
+        ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#fb923c';
+        ctx.beginPath(); ctx.arc(lx, ly, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    } else if (isRukoVenue) {
+      // Permanent Kios/Ruko sheltered glass-pillar frame & badge!
+      ctx.save();
+      ctx.fillStyle = activeLoc.id === 'ruko_milik' ? 'rgba(120, 53, 15, 0.85)' : 'rgba(15, 23, 42, 0.80)';
+      ctx.strokeStyle = activeLoc.id === 'ruko_milik' ? '#fbbf24' : '#94a3b8';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(14, eaveY + 6, 102, 15, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = activeLoc.id === 'ruko_milik' ? '#fef08a' : '#e2e8f0';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, activeLoc.id === 'ruko_milik' ? '👑 RUKO SHM' : '🏢 KIOS RUKO', 65, eaveY + 13.5, 94, 7.6, 5.8, 800);
+      ctx.restore();
+    }
+
+    if (biome.neighborStyle === 'indo' && !isRukoVenue) {
       this._drawNeighborPecelLele(ctx, w * 0.01, streetH * 0.56, w * 0.25, streetH * 0.34, lit, isRain);
       this._drawNeighborBaksoCart(ctx, w * 0.74, streetH * 0.54, w * 0.25, streetH * 0.36, lit, isRain);
-    } else {
+    } else if (!isRukoVenue) {
       this._drawRegionalNeighborStalls(ctx, w, streetH, biome, lit, isRain);
     }
+    } // end non-foodcourt outdoor street layer
 
     // Location Road Sign is drawn on the front cart frame in _drawSlopedCartRoofAndProps so customers never cover it!
 
@@ -516,6 +585,7 @@ export class GameRenderer {
     }
 
     const groundY = streetH * 0.86;
+    if (!isIndoorFoodcourt) {
     const roadGrad = ctx.createLinearGradient(0, groundY, 0, streetH);
     roadGrad.addColorStop(0, isSnow ? '#cbd5e1' : isRain ? '#151a24' : (isDay || isAfternoon ? biome.roadTint : '#1b1616'));
     roadGrad.addColorStop(1, isSnow ? '#94a3b8' : '#0d0b0c');
@@ -605,8 +675,9 @@ export class GameRenderer {
       }
       ctx.globalAlpha = 1;
     }
+    } // end outdoor road & traffic
 
-    if (state.hasMotor() && !state.employeeDelivery) {
+    if (state.hasMotor() && !state.employeeDelivery && !isIndoorFoodcourt) {
       const isPickup = state.hasPickup && state.hasPickup();
       const vehImg = sprites.get(isPickup ? 'pickup' : 'rxking') || sprites.get('rxking');
       if (vehImg) {
@@ -669,10 +740,13 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  _drawLocationRoadSign(ctx, w, eaveY, streetH, geo, biome) {
+  _drawLocationRoadSign(ctx, w, eaveY, streetH, geo, biome, activeLoc = null) {
     if (!geo) return;
     const label = `${geo.district || geo.city || 'Jakarta'}`;
-    const sub = geo.countryCode === 'id' ? (geo.province || 'Indonesia') : (geo.country || '');
+    const shortLoc = activeLoc && activeLoc.id !== 'gang'
+      ? activeLoc.name.replace(/^Sewa\s+/i, '').slice(0, 18)
+      : (geo.countryCode === 'id' ? (geo.province || 'Indonesia') : (geo.country || ''));
+    const sub = shortLoc;
     ctx.save();
     ctx.font = '800 8px -apple-system, sans-serif';
     const textW = Math.min(126, Math.max(66, ctx.measureText(label).width + 14));
@@ -934,8 +1008,9 @@ export class GameRenderer {
     ctx.fillText('💡', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + lightSwitch.h * 0.36);
     this._drawFitText(ctx, state.cartLightOn ? 'ON' : 'OFF', lightSwitch.x + lightSwitch.w / 2, lightSwitch.y + lightSwitch.h * 0.78, lightSwitch.w - 4, 7.8, 6.2, 800);
     // Draw authentic Location Road Plaque on the front cart frame (ALWAYS above customers & glass — never covered!)
-    const biome = resolveStreetBiome(state.save.geo, state.rt?.month || 12, state.weather);
-    this._drawLocationRoadSign(ctx, w, eaveY, streetH, state.save.geo, biome);
+    const activeLoc = state.getActiveLocationObj ? state.getActiveLocationObj() : null;
+    const biome = resolveStreetBiome({ ...(state.save.geo || {}), spotType: activeLoc?.id }, state.rt?.month || 12, state.weather);
+    this._drawLocationRoadSign(ctx, w, eaveY, streetH, state.save.geo, biome, activeLoc);
 
     ctx.restore();
   }
@@ -1330,7 +1405,8 @@ export class GameRenderer {
       ctx.beginPath(); ctx.roundRect(paneX + 8, handleY - 12, 6, 24, 3); ctx.fill(); ctx.stroke();
     }
 
-    const needCloseWarn = isRain && !state.getActiveLocationObj().rainShield && state.glass.userTarget > 0.45;
+    const hasCanopy = (state.save.upgrades.lampu_kipas || 1) >= 6;
+    const needCloseWarn = isRain && !state.getActiveLocationObj().rainShield && !hasCanopy && state.glass.userTarget > 0.45;
     ctx.fillStyle = needCloseWarn ? 'rgba(185, 38, 28, 0.92)' : 'rgba(18, 26, 36, 0.82)';
     ctx.strokeStyle = needCloseWarn ? '#ffd54f' : 'rgba(180, 220, 255, 0.5)';
     ctx.lineWidth = needCloseWarn ? 1.8 : 1.1;
@@ -2539,6 +2615,10 @@ export class GameRenderer {
     } else if (cb.stage === 'boxed') {
       const bob = Math.sin(this.time * 6) * 2;
       this._drawFit(ctx, sprites.get('martabakBoxOpen') || sprites.get('martabakBoxClosed'), z.cx, cy + bob, z.w * 0.88, imgAreaH * 0.94);
+      if (state.save.packagingId === 'box_premium') {
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.roundRect(z.cx - z.w * 0.38, cy - imgAreaH * 0.34 + bob, z.w * 0.76, imgAreaH * 0.68, 5); ctx.stroke();
+      }
     }
 
     if (cb.stage !== 'none' && cb.stage !== 'delivering' && tier.total > 0) {
@@ -2592,12 +2672,21 @@ export class GameRenderer {
     ctx.lineWidth = (needBox || allStagedReady) ? 2.2 : 1.1;
     ctx.beginPath(); ctx.roundRect(wRect.x, wRect.y, wRect.w, wRect.h, 8); ctx.fill(); ctx.stroke();
 
+    const isPremiumBox = state.save.packagingId === 'box_premium';
     const boxImg = sprites.get('martabakBoxClosed') || sprites.get('wrapper');
     if (boxImg && ((state.save.stock.wrappers || 0) > 0 || stagedCount > 0)) {
       const sw = Math.min(wRect.w * 0.80, (wRect.h - 14) * 1.15);
       const sh = Math.min(wRect.h - 16, sw * 0.78);
       for (let i = 2; i >= 0; i--) {
         this._drawFit(ctx, boxImg, wRect.cx + i * 1.5, wRect.y + (wRect.h - 14) * 0.5 - i * 2.2, sw, sh);
+      }
+      if (isPremiumBox) {
+        ctx.fillStyle = 'rgba(180, 83, 9, 0.94)';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(wRect.cx - sw * 0.42, wRect.y + (wRect.h - 14) * 0.44, sw * 0.84, 10, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fef08a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        this._drawFitText(ctx, '★ PREMIUM', wRect.cx, wRect.y + (wRect.h - 14) * 0.44 + 5.2, sw * 0.78, 6.4, 4.8, 900);
       }
     }
 
