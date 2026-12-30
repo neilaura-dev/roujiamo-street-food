@@ -758,19 +758,16 @@ export class GameState {
     if (!c) return c;
     const baseOrder = c.order || this._generateCustomerOrder(c.qtyWanted || 1, !!c.isRegular, !!c.isOjol);
     if (!Array.isArray(baseOrder.items) || !baseOrder.items.length) {
+      const cnt = Math.max(2, baseOrder.eggCount || 2);
+      const tName = this._getOrderTierName(cnt);
       baseOrder.items = Array.from({ length: Math.max(1, c.qtyWanted || 1) }, () => ({
         eggKind: 'chicken',
-        eggCount: baseOrder.eggCount || 2,
-        wantScallion: baseOrder.wantScallion !== false,
-        wantFriedOnion: !!(baseOrder.wantFriedOnion || baseOrder.wantBombay),
-        wantChili: !!baseOrder.wantChili,
-        wantAcar: baseOrder.wantAcar !== false,
-        wantKecap: baseOrder.wantKecap !== false,
-        wantSambal: baseOrder.wantSambal !== false,
-        eggLabel: baseOrder.eggLabel || `🥚${baseOrder.eggCount || 2} Ayam`,
-        cupText: baseOrder.cupText || '🥚2 Ayam • 🥩Sapi • 🥬D.Bwg',
-        boxText: baseOrder.boxText || 'Dus: 🥒Acar 🍯Kecap 🌶️Smb',
-        shortText: baseOrder.shortText || '🥚2 Ayam 🥩Sapi',
+        eggCount: cnt,
+        tierName: tName,
+        eggLabel: `🥚${cnt}T ${tName}`,
+        cupText: `${tName} (🥚${cnt} Telur)`,
+        boxText: 'Racikan Original Gerobak',
+        shortText: `${tName} (🥚${cnt}T)`,
         fulfilled: false
       }));
     }
@@ -2246,57 +2243,39 @@ export class GameState {
     return base * this.rt.events.crowdMult * this.getPriceDemandFactor();
   }
 
+  _getOrderTierName(eggCount) {
+    const n = Math.max(1, Math.round(eggCount || 2));
+    if (n <= 1) return 'Mini';
+    if (n === 2) return 'Reguler';
+    if (n === 3) return 'Spesial';
+    if (n === 4) return 'Istimewa';
+    return 'Jumbo';
+  }
+
   _generateSingleOrderItem(isRegular = false, forceDifferentFrom = null) {
-    // 100% Autentik Martabak Telor Sapi Kaki Lima: Telur Ayam + Sapi + Bawang Goreng + Daun Bawang + Rawit (opsional) | Dus: Acar + Kecap + Sambal!
+    // NO REQUEST BUMBU! Pelanggan hanya memesan varian jumlah telur (Reguler 2T / Spesial 3T / Istimewa 4T / Jumbo 5T).
+    // Isian & pelengkap sepenuhnya pakai racikan original gerobak kita!
     const roll = Math.random();
     let eggCount = 2;
-    if (roll < 0.14) eggCount = 1;
-    else if (roll < 0.54) eggCount = 2;
-    else if (roll < 0.80) eggCount = 3;
-    else if (roll < 0.94) eggCount = 4;
-    else eggCount = isRegular ? 5 : 4;
+    if (roll < 0.48) eggCount = 2;       // Reguler (2 Telur)
+    else if (roll < 0.80) eggCount = 3;  // Spesial (3 Telur)
+    else if (roll < 0.94) eggCount = 4;  // Istimewa (4 Telur)
+    else eggCount = isRegular ? 5 : 4;   // Super Jumbo (5 Telur)
 
-    let wantScallion = Math.random() < 0.88;
-    let wantFriedOnion = Math.random() < 0.72;
-    let wantChili = Math.random() < 0.38;
-
-    // If generating a mixed variant inside a multi-box order, guarantee distinct spec!
     if (forceDifferentFrom) {
-      if (Math.random() < 0.55) {
-        wantChili = !forceDifferentFrom.wantChili;
-      } else {
-        eggCount = forceDifferentFrom.eggCount === 2 ? 3 : 2;
-      }
+      const options = [2, 3, 4].filter((x) => x !== forceDifferentFrom.eggCount);
+      eggCount = options[Math.floor(Math.random() * options.length)] || 3;
     }
 
-    const wantAcar = Math.random() < 0.72;
-    const wantKecap = Math.random() < 0.78;
-    const wantSambal = Math.random() < 0.74;
-
-    const eggLabel = `🥚${eggCount}T`;
-    const cupParts = [eggLabel, '🥩Sapi'];
-    if (wantFriedOnion) cupParts.push('🧅BwgGrg');
-    if (wantScallion) cupParts.push('🥬D.Bwg');
-    if (wantChili) cupParts.push('🌶️Rawit');
-
-    const boxParts = [];
-    if (wantAcar) boxParts.push('🥒Acar');
-    if (wantKecap) boxParts.push('🍯Kecap');
-    if (wantSambal) boxParts.push('🌶️Smb');
-
+    const tierName = this._getOrderTierName(eggCount);
     return {
       eggKind: 'chicken',
       eggCount,
-      wantScallion,
-      wantFriedOnion,
-      wantChili,
-      wantAcar,
-      wantKecap,
-      wantSambal,
-      eggLabel,
-      cupText: cupParts.join(' • '),
-      boxText: boxParts.length ? `Dus: ${boxParts.join(' ')}` : 'Dus Polos',
-      shortText: `${cupParts.join(' ')}${boxParts.length ? ` | ${boxParts.join(' ')}` : ''}`,
+      tierName,
+      eggLabel: `🥚${eggCount}T ${tierName}`,
+      cupText: `${tierName} (🥚${eggCount} Telur)`,
+      boxText: 'Racikan Original Gerobak',
+      shortText: `${tierName} (🥚${eggCount}T)`,
       fulfilled: false
     };
   }
@@ -2305,17 +2284,14 @@ export class GameState {
     const qty = Math.max(1, Math.min(3, qtyWanted || 1));
     const items = [];
     const first = this._generateSingleOrderItem(isRegular, null);
-    // Keep same-spec batch orders cleanly splittable (cap single item egg count at 3 when ordering 2-3 identical boxes!)
-    const isSameSpec = qty === 1 || Math.random() < 0.52;
-    if (qty >= 2 && isSameSpec && first.eggCount > 3) {
+    const isSameSpec = qty === 1 || Math.random() < 0.58;
+    // Keep 3-box same-tier orders cleanly manageable (2T Reguler or 3T Spesial!)
+    if (qty >= 3 && isSameSpec && first.eggCount > 3) {
       first.eggCount = 2;
-      first.eggLabel = '🥚2T';
-      const cp = ['🥚2T', '🥩Sapi'];
-      if (first.wantFriedOnion) cp.push('🧅BwgGrg');
-      if (first.wantScallion) cp.push('🥬D.Bwg');
-      if (first.wantChili) cp.push('🌶️Rawit');
-      first.cupText = cp.join(' • ');
-      first.shortText = `${cp.join(' ')} | ${first.boxText}`;
+      first.tierName = 'Reguler';
+      first.eggLabel = '🥚2T Reguler';
+      first.cupText = 'Reguler (🥚2 Telur)';
+      first.shortText = 'Reguler (🥚2T)';
     }
     items.push(first);
     for (let i = 1; i < qty; i++) {
@@ -2325,12 +2301,11 @@ export class GameState {
         items.push(this._generateSingleOrderItem(isRegular, first));
       }
     }
-    const order = {
+    return {
       ...first,
       items,
       isSameSpec
     };
-    return order;
   }
 
   _syncCustomerOrderSummary(customer) {
@@ -2339,15 +2314,10 @@ export class GameState {
     if (!nextItem) return;
     customer.order.eggKind = 'chicken';
     customer.order.eggCount = nextItem.eggCount;
-    customer.order.wantScallion = nextItem.wantScallion;
-    customer.order.wantFriedOnion = nextItem.wantFriedOnion;
-    customer.order.wantChili = nextItem.wantChili;
-    customer.order.wantAcar = nextItem.wantAcar;
-    customer.order.wantKecap = nextItem.wantKecap;
-    customer.order.wantSambal = nextItem.wantSambal;
+    customer.order.tierName = nextItem.tierName || this._getOrderTierName(nextItem.eggCount);
     customer.order.eggLabel = nextItem.eggLabel;
     customer.order.cupText = nextItem.cupText;
-    customer.order.boxText = nextItem.boxText;
+    customer.order.boxText = nextItem.boxText || 'Racikan Original Gerobak';
     customer.order.shortText = nextItem.shortText;
   }
 
@@ -2372,28 +2342,35 @@ export class GameState {
     return unfulfilledFront[0] ? { customer: front, item: unfulfilledFront[0], isNextCustomer: false, index: 1, total: front.qtyWanted } : null;
   }
 
+  // NO REQUEST INGREDIENTS:
+  // Only egg count / menu tier (Reguler 2T, Spesial 3T, Istimewa 4T, Jumbo 5T) is checked!
+  // Using our own original ingredients (Bawang Goreng, Daun Bawang, Rawit) & complimentary packing (Acar, Kecap, Sambal) ONLY adds bonus quality/rating!
   evaluateOrderMatch(order, cb) {
-    if (!order || !cb) return { exactMatch: true, packedMatch: true, penalty: 0, note: '' };
+    if (!order || !cb) return { exactMatch: true, packedMatch: true, penalty: 0, recipeBonus: 0, note: '' };
     const totalEggs = (cb.chickenEggs || 0) + (cb.duckEggs || 0);
+    const wantedEggs = order.eggCount || 2;
+    const tierName = order.tierName || this._getOrderTierName(wantedEggs);
+
     let penalty = 0;
-    const missing = [];
-    if (totalEggs < (order.eggCount || 1)) {
-      penalty += 0.35;
-      missing.push(`telur (${totalEggs}/${order.eggCount})`);
+    let note = '🎯 Pas Pesanan!';
+    if (totalEggs < wantedEggs) {
+      penalty = Math.min(0.65, (wantedEggs - totalEggs) * 0.28);
+      note = `Pesan ${tierName} (${wantedEggs}T), dapat ${totalEggs}T`;
     }
-    if (order.wantFriedOnion && !cb.hasFriedOnion) { penalty += 0.12; missing.push('bwg goreng'); }
-    if (order.wantScallion && !cb.hasScallion) { penalty += 0.10; missing.push('d.bawang'); }
-    if (order.wantChili && !cb.hasChili) { penalty += 0.12; missing.push('rawit'); }
-    const boxMissing = [];
-    if (order.wantAcar && !cb.hasAcar) { penalty += 0.10; boxMissing.push('acar'); }
-    if (order.wantKecap && !cb.hasKecap) { penalty += 0.12; boxMissing.push('kecap'); }
-    if (order.wantSambal && !cb.hasSambal) { penalty += 0.12; boxMissing.push('sambal'); }
-    const allMiss = [...missing, ...boxMissing];
+
+    // Original signature recipe bonus (zero penalty if omitted — pure reward for authentic craft!)
+    let recipeBonus = 0;
+    if (cb.hasScallion) recipeBonus += 0.05;
+    if (cb.hasFriedOnion) recipeBonus += 0.05;
+    if (cb.hasAcar) recipeBonus += 0.04;
+    if (cb.hasKecap || cb.hasSambal) recipeBonus += 0.04;
+
     return {
-      exactMatch: allMiss.length === 0,
-      packedMatch: boxMissing.length === 0 && (cb.hasKecap || cb.hasSambal || cb.hasAcar),
-      penalty: Math.min(0.85, penalty),
-      note: allMiss.length ? `Kurang: ${allMiss.slice(0, 2).join(', ')}` : '🎯 Pas Pesanan!'
+      exactMatch: totalEggs >= wantedEggs,
+      packedMatch: !!(cb.hasKecap || cb.hasSambal || cb.hasAcar),
+      penalty,
+      recipeBonus,
+      note
     };
   }
 
@@ -2913,15 +2890,14 @@ export class GameState {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
           this.employeeServeTimer = 1.0;
-          const ord = (front?.order?.items || []).find((it) => !it.fulfilled) || front?.order;
-          if (ord) {
-            if (ord.wantAcar && !this.cutBoard.hasAcar && (this.save.stock.veggies || 0) > 0) this.cutBoard.hasAcar = true;
-            if (ord.wantKecap && !this.cutBoard.hasKecap && (this.save.stock.spices || 0) > 0) this.cutBoard.hasKecap = true;
-            if (ord.wantSambal && !this.cutBoard.hasSambal && (this.save.stock.spices || 0) > 0) this.cutBoard.hasSambal = true;
-          }
+          // Auto-add our original complimentary packing sides (Acar, Kecap, Sambal) if in stock!
+          const needQty = Math.max(1, this.cutBoard.splitCount || 1);
+          if (!this.cutBoard.hasAcar && (this.save.stock.veggies || 0) >= needQty) this.cutBoard.hasAcar = true;
+          if (!this.cutBoard.hasKecap && (this.save.stock.spices || 0) >= needQty) this.cutBoard.hasKecap = true;
+          if (!this.cutBoard.hasSambal && (this.save.stock.spices || 0) >= needQty * 2) this.cutBoard.hasSambal = true;
           const bRes = this.boxCutBoard();
           if (bRes.ok) {
-            this.employeeBubble = { text: '📦 Packing Dus + Bumbu!', timer: 1.6 };
+            this.employeeBubble = { text: '📦 Packing Dus Original!', timer: 1.6 };
           }
         }
       } else if (this.cutBoard.stage === 'boxed' && front) {
@@ -3147,6 +3123,7 @@ export class GameState {
     const boxes = bundle.boxes || [];
     let allExact = true;
     let avgPenalty = 0;
+    let avgRecipeBonus = 0;
     let avgTemp = 92;
     let avgQuality = 90;
     let bestTier = null;
@@ -3163,6 +3140,7 @@ export class GameState {
       customer.qtyReceived++;
       customer.pendingTotal += portionPrice;
       avgPenalty += match.penalty;
+      avgRecipeBonus += (match.recipeBonus || 0);
       avgTemp = Math.min(avgTemp, box.serveTemp || 90);
       avgQuality = Math.min(avgQuality, box.quality || 85);
 
@@ -3185,7 +3163,7 @@ export class GameState {
     if (notes.length) {
       callbacks.onToast?.(`💬 ${customer.style.name}: "${notes[0]}"`, 2200);
     }
-    const pen = boxes.length ? avgPenalty / boxes.length : 0;
+    const pen = boxes.length ? Math.max(0, (avgPenalty - avgRecipeBonus) / boxes.length) : 0;
     this._checkCustomerOrderComplete(customer, avgTemp >= 68, avgQuality >= 68, callbacks, false, allExact, bestTier, pen);
   }
 

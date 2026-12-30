@@ -1101,18 +1101,24 @@ export class GameRenderer {
       this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 5.0, 76, 7.6, 5.8, 800);
     }
 
-    // Multi-item order clarity: show "3x Sama (Bisa 1 Besar!)" or distinct variant summary!
+    // NO REQUEST INGREDIENTS: Show clean Tier / Egg-Count order ONLY (Reguler 2T / Spesial 3T / Istimewa 4T / Jumbo 5T)!
     const items = customer.order?.items || [];
     const activeItem = items.find((it) => !it.fulfilled) || customer.order;
-    const cupTxt = customer.qtyWanted > 1 && customer.order?.isSameSpec
-      ? `${customer.qtyWanted}× ${activeItem?.cupText || '🥚2T • 🥩Sapi'}`
-      : (customer.qtyWanted > 1 ? `(${readyCount + 1}/${customer.qtyWanted}) ${activeItem?.cupText || ''}` : (activeItem?.cupText || '🥚2T • 🥩Sapi'));
-    const boxTxt = activeItem?.boxText || 'Dus: 🥒Acar 🍯Kecap 🌶️Smb';
+    let mainOrderTxt = activeItem?.cupText || 'Reguler (🥚2 Telur)';
+    let subOrderTxt = '✨ Racikan Original Gerobak';
+    if (customer.qtyWanted > 1 && customer.order?.isSameSpec) {
+      const eachEggs = activeItem?.eggCount || 2;
+      mainOrderTxt = `${customer.qtyWanted}× ${activeItem?.tierName || 'Reguler'} (🥚${eachEggs}T)`;
+      subOrderTxt = `💡 Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs} Telur)`;
+    } else if (customer.qtyWanted > 1) {
+      mainOrderTxt = items.map((it) => `${it.fulfilled ? '✓' : ''}${it.tierName || 'Reg'} ${it.eggCount}T`).join(' + ');
+      subOrderTxt = '✨ Racikan Original (Campur Ukuran)';
+    }
     ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, cupTxt, bx + bw / 2, by + 24.5, bw - 10, 8.4, 5.8, 900);
+    this._drawFitText(ctx, mainOrderTxt, bx + bw / 2, by + 24.5, bw - 10, 8.8, 6.0, 900);
 
     ctx.fillStyle = '#92400e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `📦 ${boxTxt}`, bx + bw / 2, by + 37.5, bw - 10, 7.5, 5.6, 800);
+    this._drawFitText(ctx, subOrderTxt, bx + bw / 2, by + 37.5, bw - 10, 7.4, 5.6, 800);
     ctx.restore();
   }
 
@@ -1597,35 +1603,44 @@ export class GameRenderer {
 
     const isPackingPhase = cb.stage === 'sliced' || cb.stage === 'boxed';
     const wokBusy = ['filled', 'frying1', 'frying2'].includes(slot.stage);
-    // Multitask Prep Hint: while wok is busy frying, show the NEXT unmade item (next portion or next customer!) so player can prep the next cup/dough right away!
     const nextPrep = wokBusy && !isPackingPhase && state.getNextPrepTarget ? state.getNextPrepTarget() : null;
-    const ord = isPackingPhase
-      ? ((front.order.items || []).find((it) => !it.fulfilled) || front.order)
-      : (nextPrep?.item || (front.order.items || []).find((it) => !it.fulfilled) || front.order);
+    const items = front.order?.items || [front.order];
 
-    const src = isPackingPhase ? cb : cup;
-    const curEggs = (src.chickenEggs || 0) + (src.duckEggs || 0);
+    // NO REQUEST INGREDIENTS: Show super-clean per-portion Egg Tier chips (Reguler 2T, Spesial 3T, Istimewa 4T, Jumbo 5T)!
     const chips = [];
     if (isPackingPhase) {
-      if (ord.wantAcar) chips.push({ label: '🥒Acar', done: !!cb.hasAcar });
-      if (ord.wantKecap) chips.push({ label: '🍯Kecap', done: !!cb.hasKecap });
-      if (ord.wantSambal) chips.push({ label: '🌶️Smb', done: !!cb.hasSambal });
-      if (!chips.length) chips.push({ label: '📦 Dus Polos', done: cb.stage === 'boxed' });
+      chips.push({ label: '🥒Acar', done: !!cb.hasAcar });
+      chips.push({ label: '🍯Kecap', done: !!cb.hasKecap });
+      chips.push({ label: '🌶️Sambal', done: !!cb.hasSambal });
+    } else if (nextPrep && wokBusy && nextPrep.isNextCustomer) {
+      const nItems = nextPrep.customer.order?.items || [nextPrep.item];
+      nItems.forEach((it, idx) => {
+        chips.push({
+          label: nItems.length > 1 ? `#${idx + 1} ${it.tierName || 'Reg'} ${it.eggCount}T` : `🥚${it.eggCount}T ${it.tierName || 'Reguler'}`,
+          done: !!it.fulfilled
+        });
+      });
+    } else if (items.length === 1) {
+      const it = items[0];
+      const curEggs = (cup.chickenEggs || 0) + (cup.duckEggs || 0);
+      chips.push({ label: `🥚${it.eggCount}T ${it.tierName || 'Reguler'}`, done: curEggs >= (it.eggCount || 2) || wokBusy });
+      chips.push({ label: '🥩 Sapi Original', done: cup.meatType === 'beef' || wokBusy });
     } else {
-      chips.push({ label: ord.eggLabel || `🥚${ord.eggCount || 2}T`, done: curEggs >= (ord.eggCount || 2) });
-      chips.push({ label: '🥩Sapi', done: src.meatType === 'beef' });
-      if (ord.wantFriedOnion) chips.push({ label: '🧅BwgG', done: !!src.hasFriedOnion });
-      if (ord.wantScallion) chips.push({ label: '🥬D.Bwg', done: !!src.hasScallion });
-      if (ord.wantChili) chips.push({ label: '🌶️Rwt', done: !!src.hasChili });
+      items.forEach((it, idx) => {
+        chips.push({
+          label: `#${idx + 1} ${it.tierName || 'Reg'} ${it.eggCount}T`,
+          done: !!it.fulfilled
+        });
+      });
     }
 
     const hdrW = Math.min(Math.round(rack.w * 0.34), 98);
     ctx.fillStyle = isPackingPhase ? '#86efac' : (nextPrep?.isNextCustomer ? '#7dd3fc' : '#fde047');
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const hdrTxt = isPackingPhase
-      ? `📦 Pack (${stagedCount}/${front.qtyWanted}):`
-      : nextPrep && wokBusy
-        ? (nextPrep.isNextCustomer ? `➡️ ${nextPrep.customer.style.name.slice(0, 7)}:` : `➡️ #${nextPrep.index}/${front.qtyWanted}:`)
+      ? `📦 Tambah Ori:`
+      : nextPrep && wokBusy && nextPrep.isNextCustomer
+        ? `➡️ ${nextPrep.customer.style.name.slice(0, 7)}:`
         : `📋 ${front.style.name.slice(0, 7)} (${stagedCount}/${front.qtyWanted})`;
     this._drawFitText(ctx, hdrTxt, rack.x + 5, rack.cy + 0.5, hdrW - 6, 7.6, 5.4, 900);
 
