@@ -251,6 +251,13 @@ export class GameRenderer {
       cx: cutX + midW / 2,
       cy: lowerY + lowerH / 2
     };
+    // Crisp clickable Split Portion badge at the top of cutZone (cycles 1 -> 2 -> 3 Dus for giant 4+ egg Martabaks!)
+    const splitBtn = {
+      x: cutX + 2,
+      y: lowerY + 2,
+      w: midW - 4,
+      h: 16
+    };
 
     const rightX = cutX + midW + gap;
     const trashH = Math.max(18, Math.min(24, Math.round(lowerH * 0.24)));
@@ -269,8 +276,7 @@ export class GameRenderer {
       h: trashH
     };
 
-    const cheeseTray = trays.find((t) => t.id === 'keju_leleh') || addChickenEggBtn;
-    const addCheeseBtn = { x: cheeseTray.x, y: cheeseTray.y, w: cheeseTray.w, h: cheeseTray.h };
+    const addCheeseBtn = null;
 
     const wokSlots = [wokZone];
     const meatZones = { beef: wokZone, chicken: wokZone, lamb: wokZone };
@@ -321,7 +327,7 @@ export class GameRenderer {
       w, h, isLand, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
       trays, packRowTag, qrisStand, lightSwitch, plate, leftZone, zincDeck, oilBottles, walletBtn, cleanBtn, tissueBox,
       displayRack, displayBeefRack, displayChickenRack, displayLambRack, displayRacks,
-      wokZone, wokSlots, doughZone, cupZone, cutZone, boxZone,
+      wokZone, wokSlots, doughZone, cupZone, cutZone, splitBtn, boxZone,
       addChickenEggBtn, addDuckEggBtn, addCheeseBtn,
       meatZone, meatZones, addBeefBtn, addChickenBtn, addLambBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
       stoveBayY, stoveBayH, lpgTank, burnerFlameZone, flameBtns, glassBtn, bagZone, storeToggleBtn
@@ -799,47 +805,49 @@ export class GameRenderer {
     const fitScale = Math.min(1.02, winH / 122);
     const chairObj = state.getActiveChairObj ? state.getActiveChairObj() : { id: 'none', seats: 0 };
 
-    // Draw realistic Waiting Chairs / Wooden Bench / Cafe Set on the right sidewalk when purchased!
+    // Draw realistic Umbrella-Shaded Waiting Chairs (Kursi Beratap Payung) on the right waiting area when purchased!
     if (chairObj && chairObj.seats > 0) {
       this._drawWaitingChairs(ctx, L, chairObj);
     }
 
+    const frontCust = state.getFrontCustomer();
+    const allReadyForFront = !!(frontCust && ((state.stagedBoxes?.length || 0) >= frontCust.qtyWanted || state.deliverBundle));
     const sorted = [...state.customers].sort((a, b) => b.slotIndex - a.slotIndex);
     for (const c of sorted) {
-      const isFront = c.slotIndex === 0 && !c.leaving;
-      const isSeated = !isFront && !c.leaving && chairObj && c.slotIndex <= chairObj.seats;
+      const isFrontAtCounter = !c.leaving && (c.visitPhase === 'ordering' || c.visitPhase === 'collecting');
+      const isSeated = !c.leaving && c.visitPhase === 'waiting_seated';
       const cx = c.visualX * w;
-      // Seated customers sit slightly lower right on top of the waiting chairs/bench!
-      const baseY = isSeated ? (streetH + 14) : (streetH + 4);
-      const scale = (isFront ? 1.0 : Math.max(0.70, 0.84 - c.slotIndex * 0.06)) * fitScale;
-      const breathe = Math.sin(this.time * 2.2 + c.id) * (isSeated ? 0.6 : 1.0);
+      // Seated customers sit comfortably underneath the umbrella-shaded waiting chairs!
+      const baseY = isSeated ? (streetH + 15) : (streetH + 4);
+      const scale = (isFrontAtCounter ? 1.0 : (isSeated ? 0.78 : Math.max(0.70, 0.82 - c.slotIndex * 0.05))) * fitScale;
+      const breathe = Math.sin(this.time * 2.2 + c.id) * (isSeated ? 0.5 : 1.0);
       ctx.save();
       ctx.translate(cx, baseY + breathe);
       ctx.scale(scale, scale);
-      if (!isFront && !c.leaving) ctx.globalAlpha = 0.92;
-      this._drawRealisticCharacter(ctx, c, isFront, state.cutBoard?.stage === 'boxed', isSeated);
+      if (!isFrontAtCounter && !c.leaving) ctx.globalAlpha = 0.94;
+      this._drawRealisticCharacter(ctx, c, isFrontAtCounter, frontCust && c.id === frontCust.id && allReadyForFront, isSeated);
       ctx.restore();
     }
   }
 
   _drawWaitingChairs(ctx, L, chairObj) {
     const { w, streetH, eaveY } = L;
-    const winH = Math.max(58, streetH - eaveY);
-    const chairH = Math.min(58, winH * 0.56);
-    const cy = streetH - chairH * 0.42;
+    const winH = Math.max(64, streetH - eaveY);
+    const chairH = Math.min(92, winH * 0.84);
+    const cy = streetH - chairH * 0.48;
     ctx.save();
     if (chairObj.id === 'kursi_plastik') {
       const img = sprites.get('realWaitingChairPlastic');
       if (img) {
-        this._drawFit(ctx, img, w * 0.64, cy, chairH * 0.88, chairH);
-        this._drawFit(ctx, img, w * 0.80, cy, chairH * 0.88, chairH);
+        this._drawFit(ctx, img, w * 0.64, cy, chairH * 0.85, chairH);
+        this._drawFit(ctx, img, w * 0.80, cy, chairH * 0.85, chairH);
       }
     } else if (chairObj.id === 'bangku_kayu') {
       const img = sprites.get('realWaitingBenchWood');
-      if (img) this._drawFit(ctx, img, w * 0.74, cy + 2, Math.min(w * 0.42, chairH * 2.3), chairH * 0.96);
+      if (img) this._drawFit(ctx, img, w * 0.74, cy + 1, Math.min(w * 0.46, chairH * 1.45), chairH * 1.02);
     } else if (chairObj.id === 'kursi_kafe') {
       const img = sprites.get('realWaitingCafeSet');
-      if (img) this._drawFit(ctx, img, w * 0.74, cy + 1, Math.min(w * 0.46, chairH * 2.4), chairH * 1.02);
+      if (img) this._drawFit(ctx, img, w * 0.74, cy, Math.min(w * 0.50, chairH * 1.55), chairH * 1.04);
     }
     ctx.restore();
   }
@@ -1032,16 +1040,20 @@ export class GameRenderer {
 
   _drawMinimalBuyerBadge(ctx, L, customer, state) {
     const { w, streetH, eaveY, glassBtn, isLand } = L;
-    const bw = isLand ? Math.min(205, Math.round(w * 0.25)) : Math.min(160, Math.round(w * 0.44));
-    const bh = 44;
-    const bx = isLand
-      ? Math.min(w - bw - 102, Math.max(customer.visualX * w + 30, w * 0.36))
-      : Math.min(w - bw - 8, Math.max(w * 0.40, customer.visualX * w + 18));
-    // Strictly below eave / Location Road Sign and strictly above counter!
+    const bw = isLand ? Math.min(205, Math.round(w * 0.25)) : Math.min(168, Math.round(w * 0.47));
+    const bh = 46;
+    const isSeatedWait = customer.visitPhase === 'waiting_seated' || customer.visitPhase === 'waiting_standing';
+    // When customer is sitting under umbrella on the right, keep order bubble neatly on the left side so it never hides the seated customer!
+    const bx = isSeatedWait
+      ? Math.max(40, Math.round(w * 0.12))
+      : isLand
+        ? Math.min(w - bw - 102, Math.max(customer.visualX * w + 30, w * 0.36))
+        : Math.min(w - bw - 8, Math.max(w * 0.38, customer.visualX * w + 16));
     const minBy = isLand ? (eaveY + 6) : (eaveY + 28);
     const maxBy = Math.max(minBy, (isLand ? (streetH - bh - 4) : (glassBtn.y - bh - 4)));
     const by = Math.max(minBy, Math.min(maxBy, Math.round(eaveY + (streetH - eaveY - bh) * 0.42)));
     const econ = (state && state.getEconomy) ? state.getEconomy() : null;
+    const readyCount = state?.stagedBoxes?.length || 0;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
@@ -1052,36 +1064,45 @@ export class GameRenderer {
     ctx.shadowBlur = 0;
 
     ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
-    ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 7, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
+    if (isSeatedWait) {
+      ctx.beginPath(); ctx.moveTo(bx + bw - 2, by + 16); ctx.lineTo(bx + bw + 7, by + 22); ctx.lineTo(bx + bw - 2, by + 28); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 7, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
+    }
 
-    const qtyTxt = `${customer.qtyReceived}/${customer.qtyWanted} dus`;
+    const phaseTag = customer.visitPhase === 'waiting_seated' ? '☂️' : customer.visitPhase === 'collecting' ? '📦' : '';
+    const qtyTxt = `${readyCount}/${customer.qtyWanted} dus`;
     if (customer.isOjol) {
       const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
       const brandName = (econ && econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
       ctx.fillStyle = customer.platform.badgeBg;
-      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 56, 13.5, 4.5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 58, 13.5, 4.5); ctx.fill();
       ctx.fillStyle = customer.platform.badgeText;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, brandName, bx + 5 + (bw - 56) / 2, by + 10.8, bw - 62, 8.4, 6.4, 800);
+      this._drawFitText(ctx, `${phaseTag}${brandName}`, bx + 5 + (bw - 58) / 2, by + 10.8, bw - 64, 8.2, 6.2, 800);
       ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 10.8, 46, 8.2, 6.4, 900);
+      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 10.8, 48, 8.2, 6.2, 900);
     } else {
-      const dispName = customer.isRegular ? `❤️${customer.style.name}` : customer.style.name;
+      const dispName = `${phaseTag}${customer.isRegular ? '❤️' : ''}${customer.style.name}`;
       ctx.fillStyle = customer.isRegular ? '#be123c' : '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 82, 8.8, 6.6, 800);
+      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 82, 8.6, 6.4, 800);
       const ewalletLbl = (econ && econ.ewalletName) || 'DANA';
       ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 5.0, 76, 7.8, 6.0, 800);
+      this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 5.0, 76, 7.6, 5.8, 800);
     }
 
-    // EXACT FRESH ORDER: Line 1 = Cup/Egg Ingredients, Line 2 = Box Packing Condiments (Kecap/Sambal/Acar/Cuko)!
-    const cupTxt = customer.order?.cupText || '🥚2 Ayam • 🥩Sapi • 🥬D.Bwg';
-    const boxTxt = customer.order?.boxText || 'Dus: 🥒Acar 🍯Kecap 🌶️Smb';
+    // Multi-item order clarity: show "3x Sama (Bisa 1 Besar!)" or distinct variant summary!
+    const items = customer.order?.items || [];
+    const activeItem = items.find((it) => !it.fulfilled) || customer.order;
+    const cupTxt = customer.qtyWanted > 1 && customer.order?.isSameSpec
+      ? `${customer.qtyWanted}× ${activeItem?.cupText || '🥚2T • 🥩Sapi'}`
+      : (customer.qtyWanted > 1 ? `(${readyCount + 1}/${customer.qtyWanted}) ${activeItem?.cupText || ''}` : (activeItem?.cupText || '🥚2T • 🥩Sapi'));
+    const boxTxt = activeItem?.boxText || 'Dus: 🥒Acar 🍯Kecap 🌶️Smb';
     ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, cupTxt, bx + bw / 2, by + 24.0, bw - 10, 8.6, 6.0, 900);
+    this._drawFitText(ctx, cupTxt, bx + bw / 2, by + 24.5, bw - 10, 8.4, 5.8, 900);
 
     ctx.fillStyle = '#92400e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `📦 ${boxTxt}`, bx + bw / 2, by + 36.2, bw - 10, 7.6, 5.6, 800);
+    this._drawFitText(ctx, `📦 ${boxTxt}`, bx + bw / 2, by + 37.5, bw - 10, 7.5, 5.6, 800);
     ctx.restore();
   }
 
@@ -1179,13 +1200,10 @@ export class GameRenderer {
 
     for (const t of trays) {
       const inCup = (t.meatKey && cup.meatType === t.meatKey)
+        || (t.id === 'bawang_goreng' && cup.hasFriedOnion)
         || (t.id === 'daun_bawang' && cup.hasScallion)
-        || (t.id === 'bawang_bombay' && cup.hasBombay)
-        || (t.id === 'bumbu_kari' && cup.hasCurry)
         || (t.id === 'cabai_rawit' && cup.hasChili)
-        || (t.id === 'keju_leleh' && cup.hasCheese)
         || (t.id === 'acar_timun' && cb.hasAcar)
-        || (t.id === 'kuah_cuko' && cb.hasCuko)
         || (t.id === 'kecap_manis' && cb.hasKecap)
         || (t.id === 'sambal_cabai' && cb.hasSambal);
       const highlightPack = t.kind === 'box_side' && isPackingNow && !inCup;
@@ -1505,35 +1523,55 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // LIVE MADE-TO-ORDER TICKET BAR ON TOP OF TALENAN SENG (Replaces pre-made Etalase — pure fresh cook to order!)
+  // LIVE MADE-TO-ORDER TICKET BAR + MULTITASK PREP + HOLD-UNTIL-COMPLETE BANNER!
   _drawRoujiamoDisplayRack(ctx, L, state) {
     const rack = L.displayRack;
     const front = state.getFrontCustomer();
     const cb = state.cutBoard || {};
     const slot = (state.wokSlots && state.wokSlots[0]) || {};
     const cup = state.mixingCup || {};
-    const readyToServe = cb.stage === 'boxed' && front && front.qtyReceived < front.qtyWanted;
+    const stagedCount = state.stagedBoxes?.length || 0;
+    const cbBoxes = cb.stage === 'boxed' ? Math.max(1, cb.splitCount || 1) : 0;
+    const totalReady = stagedCount + cbBoxes;
+    const allCompleteReady = !!(front && totalReady >= front.qtyWanted && (stagedCount >= front.qtyWanted || cb.stage === 'boxed'));
+    const needStagePartial = !!(front && cb.stage === 'boxed' && totalReady < front.qtyWanted);
     const pulse = 0.65 + Math.sin(this.time * 7.5) * 0.35;
 
     ctx.save();
-    ctx.fillStyle = readyToServe
-      ? 'rgba(21, 128, 61, 0.95)'
-      : front
-        ? 'rgba(15, 23, 42, 0.92)'
-        : 'rgba(30, 41, 59, 0.80)';
-    ctx.strokeStyle = readyToServe
+    ctx.fillStyle = allCompleteReady
+      ? 'rgba(21, 128, 61, 0.96)'
+      : needStagePartial
+        ? 'rgba(180, 83, 9, 0.94)'
+        : front
+          ? 'rgba(15, 23, 42, 0.92)'
+          : 'rgba(30, 41, 59, 0.80)';
+    ctx.strokeStyle = allCompleteReady
       ? `rgba(134, 239, 172, ${pulse})`
-      : front ? 'rgba(251, 191, 36, 0.72)' : 'rgba(148, 163, 184, 0.42)';
-    ctx.lineWidth = readyToServe ? 2.2 : 1.3;
+      : needStagePartial
+        ? `rgba(253, 224, 71, ${pulse})`
+        : front ? 'rgba(251, 191, 36, 0.72)' : 'rgba(148, 163, 184, 0.42)';
+    ctx.lineWidth = (allCompleteReady || needStagePartial) ? 2.2 : 1.3;
     ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 6); ctx.fill(); ctx.stroke();
 
-    if (readyToServe) {
+    if (allCompleteReady) {
       ctx.fillStyle = '#fef08a';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       this._drawFitText(
         ctx,
-        `📦 KETUK SERAHKAN FRESH KE ${front.style.name.toUpperCase()} (${front.qtyReceived}/${front.qtyWanted} dus)!`,
-        rack.cx, rack.cy + 0.5, rack.w - 10, 8.8, 6.2, 900
+        `📦 SEMUA SIAP (${Math.min(totalReady, front.qtyWanted)}/${front.qtyWanted} DUS) — KETUK SERAHKAN KE ${front.style.name.toUpperCase()}!`,
+        rack.cx, rack.cy + 0.5, rack.w - 10, 8.6, 6.0, 900
+      );
+      ctx.restore();
+      return;
+    }
+
+    if (needStagePartial) {
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(
+        ctx,
+        `📦 Ketuk Simpan Dus (${totalReady}/${front.qtyWanted}) • Lanjut masak ${front.qtyWanted - totalReady} dus lagi!`,
+        rack.cx, rack.cy + 0.5, rack.w - 10, 8.2, 5.8, 900
       );
       ctx.restore();
       return;
@@ -1542,46 +1580,45 @@ export class GameRenderer {
     if (!front || !front.order) {
       ctx.fillStyle = '#cbd5e1';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, '⏳ Menunggu pelanggan datang & memesan... (Masak Dadakan)', rack.cx, rack.cy + 0.5, rack.w - 10, 8.2, 6.0, 800);
+      this._drawFitText(ctx, '⏳ Menunggu pelanggan datang memesan... (Bisa beli Kursi Payung di Aset!)', rack.cx, rack.cy + 0.5, rack.w - 10, 8.0, 5.8, 800);
       ctx.restore();
       return;
     }
 
-    // Active cooking source to show live green checkmarks as player adds each ordered ingredient!
-    const src = (cb.stage === 'cooked' || cb.stage === 'sliced' || cb.stage === 'boxed')
-      ? cb
-      : (slot.stage === 'filled' || slot.stage === 'frying1' || slot.stage === 'frying2')
-        ? slot
-        : cup;
-    const curEggs = (src.chickenEggs || 0) + (src.duckEggs || 0);
-    // Show Cup checklist while mixing/frying, and switch to Box Packing checklist once sliced/boxed!
     const isPackingPhase = cb.stage === 'sliced' || cb.stage === 'boxed';
-    const ord = front.order;
+    const wokBusy = ['filled', 'frying1', 'frying2'].includes(slot.stage);
+    // Multitask Prep Hint: while wok is busy frying, show the NEXT unmade item (next portion or next customer!) so player can prep the next cup/dough right away!
+    const nextPrep = wokBusy && !isPackingPhase && state.getNextPrepTarget ? state.getNextPrepTarget() : null;
+    const ord = isPackingPhase
+      ? ((front.order.items || []).find((it) => !it.fulfilled) || front.order)
+      : (nextPrep?.item || (front.order.items || []).find((it) => !it.fulfilled) || front.order);
+
+    const src = isPackingPhase ? cb : cup;
+    const curEggs = (src.chickenEggs || 0) + (src.duckEggs || 0);
     const chips = [];
     if (isPackingPhase) {
       if (ord.wantAcar) chips.push({ label: '🥒Acar', done: !!cb.hasAcar });
-      if (ord.wantCuko) chips.push({ label: '🥣Cuko', done: !!cb.hasCuko });
       if (ord.wantKecap) chips.push({ label: '🍯Kecap', done: !!cb.hasKecap });
       if (ord.wantSambal) chips.push({ label: '🌶️Smb', done: !!cb.hasSambal });
       if (!chips.length) chips.push({ label: '📦 Dus Polos', done: cb.stage === 'boxed' });
     } else {
-      chips.push({ label: ord.eggLabel, done: curEggs >= ord.eggCount });
-      chips.push({ label: '🥩Sapi', done: src.meatType === 'beef' || cb.stage !== 'none' || (slot.stage !== 'empty' && slot.stage !== 'skin') });
+      chips.push({ label: ord.eggLabel || `🥚${ord.eggCount || 2}T`, done: curEggs >= (ord.eggCount || 2) });
+      chips.push({ label: '🥩Sapi', done: src.meatType === 'beef' });
+      if (ord.wantFriedOnion) chips.push({ label: '🧅BwgG', done: !!src.hasFriedOnion });
       if (ord.wantScallion) chips.push({ label: '🥬D.Bwg', done: !!src.hasScallion });
-      if (ord.wantBombay) chips.push({ label: '🧅Bmby', done: !!src.hasBombay });
-      if (ord.wantCurry) chips.push({ label: '🍛Kari', done: !!src.hasCurry });
       if (ord.wantChili) chips.push({ label: '🌶️Rwt', done: !!src.hasChili });
-      if (ord.wantCheese) chips.push({ label: '🧀Keju', done: !!src.hasCheese });
     }
 
-    // Left compact header: "📋 Mbak Sari (0/1)" or "📦 Packing:"
-    const hdrW = Math.min(Math.round(rack.w * 0.30), 86);
-    ctx.fillStyle = isPackingPhase ? '#86efac' : '#fde047';
+    const hdrW = Math.min(Math.round(rack.w * 0.34), 98);
+    ctx.fillStyle = isPackingPhase ? '#86efac' : (nextPrep?.isNextCustomer ? '#7dd3fc' : '#fde047');
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const hdrTxt = isPackingPhase ? `📦 Packing:` : `📋 ${front.style.name.slice(0, 8)} (${front.qtyReceived}/${front.qtyWanted})`;
-    this._drawFitText(ctx, hdrTxt, rack.x + 5, rack.cy + 0.5, hdrW - 6, 7.8, 5.6, 900);
+    const hdrTxt = isPackingPhase
+      ? `📦 Pack (${stagedCount}/${front.qtyWanted}):`
+      : nextPrep && wokBusy
+        ? (nextPrep.isNextCustomer ? `➡️ ${nextPrep.customer.style.name.slice(0, 7)}:` : `➡️ #${nextPrep.index}/${front.qtyWanted}:`)
+        : `📋 ${front.style.name.slice(0, 7)} (${stagedCount}/${front.qtyWanted})`;
+    this._drawFitText(ctx, hdrTxt, rack.x + 5, rack.cy + 0.5, hdrW - 6, 7.6, 5.4, 900);
 
-    // Live order checklist chips!
     const areaX = rack.x + hdrW + 2;
     const areaW = rack.w - hdrW - 6;
     const gap = 3;
@@ -1797,15 +1834,18 @@ export class GameRenderer {
       ctx.restore();
 
       const flName = (FLAME_LEVELS[state.griddle.flameLevel] || FLAME_LEVELS[0]).short;
+      const heatTxt = state.griddle.flameLevel === 0 && temp >= 92
+        ? `♨️Sisa ${Math.round(temp)}°`
+        : temp < 92 ? '❄️Dingin' : `🔥${flName} ${Math.round(temp)}°`;
       let txt, bg, fg;
       if (slot.stage === 'frying1') {
         if (isBurnDanger) { txt = `⚠️ BALIK! ${Math.round(cook)}% (${tier.badge})`; bg = '#b91c1c'; fg = '#fef08a'; }
         else if (isFlipReady) { txt = `🔄 KETUK BALIK! (${tier.badge})`; bg = '#15803d'; fg = '#dcfce7'; }
-        else { txt = `S1 ${Math.round(cook)}% • 🔥Api ${flName}`; bg = '#78350f'; fg = '#fde68a'; }
+        else { txt = `S1 ${Math.round(cook)}% • ${heatTxt}`; bg = '#78350f'; fg = '#fde68a'; }
       } else {
         if (isBurnDanger) { txt = `⚠️ ANGKAT SEKARANG!`; bg = '#b91c1c'; fg = '#fef08a'; }
         else if (isLiftReady) { txt = `✓ ANGKAT KE TALENAN (${tier.badge})`; bg = '#15803d'; fg = '#dcfce7'; }
-        else { txt = `S2 ${Math.round(cook)}% • 🔥Api ${flName}`; bg = '#9a3412'; fg = '#ffedd5'; }
+        else { txt = `S2 ${Math.round(cook)}% • ${heatTxt}`; bg = '#9a3412'; fg = '#ffedd5'; }
       }
       this._drawWokStatusPill(ctx, wz, txt, bg, fg);
     } else if (slot.stage === 'burnt') {
@@ -2058,18 +2098,20 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Top live egg count & tier badge (shows UNLIMITED eggs + Tier like "🥚6 Super Jumbo"!)
-    if (eggs > 0 || hasMeat || cup.hasCheese) {
+    // Top live egg count, portion scale & 1-tap ingredients badge!
+    if (eggs > 0 || hasMeat || cup.hasFriedOnion || cup.hasScallion || cup.hasChili) {
+      const pScale = state.getCupPortionScale ? state.getCupPortionScale(cup) : 1;
       const parts = [];
-      if (eggs > 0) parts.push(tier.badge);
+      if (eggs > 0) parts.push(pScale > 1 ? `${tier.badge}(${pScale}x)` : tier.badge);
       if (hasMeat) parts.push('🥩');
+      if (cup.hasFriedOnion) parts.push('🧅');
       if (cup.hasScallion) parts.push('🥬');
-      if (cup.hasCheese) parts.push('🧀');
+      if (cup.hasChili) parts.push('🌶️');
       ctx.fillStyle = tier.isViral ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.90)';
       ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 12, 4); ctx.fill();
       ctx.fillStyle = tier.isViral ? '#fef08a' : '#fde047';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, parts.join(' '), z.cx, z.y + 8.1, z.w - 6, 7.6, 5.2, 900);
+      this._drawFitText(ctx, parts.join(' '), z.cx, z.y + 8.1, z.w - 6, 7.4, 5.2, 900);
     }
 
     ctx.fillStyle = isReady ? 'rgba(21, 128, 61, 0.96)' : (canWhisk ? 'rgba(180, 83, 9, 0.96)' : 'rgba(15, 23, 42, 0.92)');
@@ -2132,54 +2174,78 @@ export class GameRenderer {
       this._drawFit(ctx, sprites.get('martabakBoxOpen') || sprites.get('martabakBoxClosed'), z.cx, cy + bob, z.w * 0.88, imgAreaH * 0.94);
     }
 
-    if (cb.stage !== 'none' && cb.stage !== 'delivering' && tier.total > 0) {
+    if ((cb.stage === 'cooked' || cb.stage === 'sliced') && (cb.maxSplit || 1) >= 2) {
+      // Interactive Giant Multi-Portion Split Toggle Button (cycles 1 -> 2 -> 3 Dus!)
+      const sp = cb.splitCount || 1;
+      ctx.fillStyle = sp > 1 ? 'rgba(2, 132, 199, 0.95)' : 'rgba(30, 41, 59, 0.92)';
+      ctx.strokeStyle = sp > 1 ? '#7dd3fc' : 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 15, 4.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = sp > 1 ? '#e0f2fe' : '#fde68a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `✂️ Bagi ${sp} Dus (Ketuk ubah)`, z.cx, z.y + 9.6, z.w - 6, 7.2, 5.2, 900);
+    } else if (cb.stage !== 'none' && cb.stage !== 'delivering' && tier.total > 0) {
       const packBadges = [];
       if (cb.hasAcar) packBadges.push('🥒');
-      if (cb.hasCuko) packBadges.push('🥣');
       if (cb.hasKecap) packBadges.push('🍯');
       if (cb.hasSambal) packBadges.push('🌶️');
-      const topTag = packBadges.length ? `${tier.badge} ${packBadges.join('')}` : `${tier.badge} ${tier.tier}`;
+      const spTag = (cb.splitCount || 1) > 1 ? `${cb.splitCount}×Dus` : tier.badge;
+      const topTag = packBadges.length ? `${spTag} ${packBadges.join('')}` : `${spTag} ${tier.tier}`;
       ctx.fillStyle = tier.isViral ? 'rgba(153, 27, 27, 0.92)' : 'rgba(15, 23, 42, 0.88)';
       ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 12, 3.5); ctx.fill();
       ctx.fillStyle = '#fef08a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       this._drawFitText(ctx, topTag, z.cx, z.y + 8.1, z.w - 6, 7.4, 5.2, 900);
     }
 
+    const frontC = state.getFrontCustomer ? state.getFrontCustomer() : null;
+    const willComplete = !!(frontC && ((state.stagedBoxes?.length || 0) + (cb.splitCount || 1)) >= frontC.qtyWanted);
     ctx.fillStyle = cb.stage === 'boxed'
-      ? 'rgba(21, 128, 61, 0.96)'
+      ? (willComplete ? 'rgba(21, 128, 61, 0.96)' : 'rgba(14, 116, 144, 0.96)')
       : cb.stage === 'sliced'
         ? 'rgba(180, 83, 9, 0.96)'
         : 'rgba(18, 10, 6, 0.90)';
     ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + z.h - 13, z.w - 4, 11.5, 4); ctx.fill();
     ctx.fillStyle = cb.stage === 'boxed' ? '#dcfce7' : (cb.stage !== 'none' ? '#fef08a' : '#f5dfc0');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const spLbl = (cb.splitCount || 1) > 1 ? ` (${cb.splitCount} Dus)` : '';
     const lbl = cb.stage === 'cooked'
-      ? `🔪 Potong ${cb.cuts}/3`
+      ? `🔪 Potong ${cb.cuts}/3${spLbl}`
       : cb.stage === 'sliced'
-        ? `📦 Masuk Dus!`
+        ? `📦 Masuk${spLbl || ' Dus'}!`
         : cb.stage === 'boxed'
-          ? '✓ Serahkan Pembeli!'
+          ? (willComplete ? '✓ Serahkan Semua!' : '📦 Simpan ke Meja Kemas')
           : '🔪 Potong Kape';
-    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.5, 5.2, 800);
+    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.4, 5.2, 800);
     ctx.restore();
   }
 
-  // ==================== STATION 4 (COL 4): TUMPUKAN DUS MARTABAK & KUAH CUKO ====================
+  // ==================== STATION 4 (COL 4): TUMPUKAN DUS & MEJA KEMAS PESANAN ====================
   _drawMartabakBoxStack(ctx, wRect, state) {
     const needBox = state.cutBoard?.stage === 'sliced';
+    const stagedCount = state.stagedBoxes?.length || 0;
+    const front = state.getFrontCustomer ? state.getFrontCustomer() : null;
+    const allStagedReady = !!(front && stagedCount >= front.qtyWanted);
     ctx.save();
-    ctx.fillStyle = 'rgba(24, 14, 10, 0.72)';
-    ctx.strokeStyle = needBox ? '#fde047' : 'rgba(245, 193, 86, 0.35)';
-    ctx.lineWidth = needBox ? 2.2 : 1.1;
+    ctx.fillStyle = allStagedReady ? 'rgba(20, 83, 45, 0.85)' : 'rgba(24, 14, 10, 0.72)';
+    ctx.strokeStyle = allStagedReady ? '#4ade80' : (needBox ? '#fde047' : 'rgba(245, 193, 86, 0.35)');
+    ctx.lineWidth = (needBox || allStagedReady) ? 2.2 : 1.1;
     ctx.beginPath(); ctx.roundRect(wRect.x, wRect.y, wRect.w, wRect.h, 8); ctx.fill(); ctx.stroke();
 
     const boxImg = sprites.get('martabakBoxClosed') || sprites.get('wrapper');
-    if (boxImg && (state.save.stock.wrappers || 0) > 0) {
+    if (boxImg && ((state.save.stock.wrappers || 0) > 0 || stagedCount > 0)) {
       const sw = Math.min(wRect.w * 0.80, (wRect.h - 14) * 1.15);
       const sh = Math.min(wRect.h - 16, sw * 0.78);
       for (let i = 2; i >= 0; i--) {
         this._drawFit(ctx, boxImg, wRect.cx + i * 1.5, wRect.y + (wRect.h - 14) * 0.5 - i * 2.2, sw, sh);
       }
+    }
+
+    if (stagedCount > 0) {
+      ctx.fillStyle = allStagedReady ? 'rgba(21, 128, 61, 0.96)' : 'rgba(14, 116, 144, 0.95)';
+      ctx.beginPath(); ctx.roundRect(wRect.x + 2, wRect.y + 2, wRect.w - 4, 13, 4); ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `Siap ${stagedCount}/${front?.qtyWanted || stagedCount}`, wRect.cx, wRect.y + 8.6, wRect.w - 6, 7.2, 5.2, 900);
     }
 
     ctx.fillStyle = needBox ? 'rgba(180, 83, 9, 0.95)' : 'rgba(20, 9, 6, 0.88)';

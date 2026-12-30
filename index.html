@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=30" />
+  <link rel="stylesheet" href="./styles.css?v=31" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -41,7 +41,7 @@
       <div class="hud-row hud-row-actions">
         <button id="btn-map" class="hud-action-btn" title="Peta Dunia &amp; Cabang" aria-label="Peta Dunia">🗺️<span>Peta</span></button>
         <button id="btn-empire" class="hud-action-btn" title="Cabang, Bank, Emas &amp; Ulasan" aria-label="Bisnis">🏢<span>Bisnis</span></button>
-        <button id="btn-shop" class="hud-action-btn" title="Pasar, Menu, Staff &amp; Lv10" aria-label="Kelola">🛒<span>Pasar</span><span id="shop-badge" class="badge hidden">!</span></button>
+        <button id="btn-shop" class="hud-action-btn" title="Warung Darurat (Telur/LPG) &amp; Kelola" aria-label="Warung">🏪<span>Warung</span><span id="shop-badge" class="badge hidden">!</span></button>
         <button id="btn-close-store" class="hud-action-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪<span>Tutup</span></button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
@@ -74,97 +74,101 @@
         <img src="./img/sprites/martabakGolden.png" alt="Martabak Telor Sapi Krispi" style="width:76px;height:70px;object-fit:contain;margin:0 auto 5px;display:block;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.6));" />
         <h1 class="game-title">MARTABAK TELOR SAPI<br/><span>Gerobak Kaki Lima Indonesia</span></h1>
         <p class="game-subtitle" id="start-rt-info">
-          <strong>Masak Dadakan Sesuai Pesanan:</strong> Pelanggan datang, pesan jumlah <strong>Telur Ayam</strong> (bebas berapapun!), daging sapi, bumbu &amp; pelengkap dus (Acar, Cuko, Kecap, Sambal), lalu sabar menunggu — bisa beli <strong>Kursi Tunggu</strong> juga!
+          <strong>Simulasi Martabak Telor Sapi Realistis:</strong> Belanja Pasar saat di Rumah, masak dadakan (api &amp; panas sisa minyak wajan!), siapkan adonan paralel, potong jadi 2–3 dus, kursi payung tunggu, dan <strong>Auto-Save Cloud Firestore</strong>!
         </p>
 
         <div class="title-actions">
-          <button id="btn-continue-play" class="btn-primary hidden">▶ Lanjut Jualan • <span id="continue-money">Rp 0</span></button>
-          <button id="btn-start-play" class="btn-primary">🔥 Buka Lapak Real-Time</button>
+          <button id="btn-continue-play" class="btn-primary hidden">▶ Lanjut Permainan • <span id="continue-money">Rp 0</span></button>
+          <button id="btn-start-play" class="btn-primary">🏠 Masuk ke Rumah &amp; Persiapan</button>
+          <button id="btn-start-cloud" class="btn-secondary" type="button">☁️ Pulihkan Save Cloud (Firestore)</button>
         </div>
       </div>
     </section>
 
-    <!-- Pre-Shift Preparation (Real-Time Calendar Date & WIB — No "Hari ke-1") -->
+    <!-- HOME / MENU HUB (Stays at Home after closing cart — Full Market Shopping ONLY unlocked at Home!) -->
     <section id="prep-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2 id="prep-date-title">🌅 Persiapan Lapak</h2>
+            <h2 id="prep-date-title">🏠 Di Rumah • Menu &amp; Pasar</h2>
             <p class="modal-sub"><span id="prep-cash-icon">💵</span> <strong class="green-text" id="prep-cash">Rp 0</strong> • <span id="prep-dana-lbl">💙 DANA</span> <strong class="dana-text" id="prep-dana">Rp 0</strong></p>
           </div>
-          <span class="prep-badge" id="prep-status-badge">0/3</span>
+          <button id="btn-prep-cloud" class="prep-badge" type="button" title="Cloud Save Firestore">☁️ Cloud</button>
         </div>
 
         <div class="prep-checklist">
           <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin-bottom:6px;">
             <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-              <span class="prep-section-title" style="margin:0;">⏰ Buka: <strong class="gold-text" id="prep-rt-clock">17.00 WIB</strong></span>
+              <span class="prep-section-title" style="margin:0;">⏰ <strong class="gold-text" id="prep-rt-clock">17.00 WIB</strong></span>
               <button id="btn-hour-minus" class="price-step-btn" style="padding:2px 6px;" title="Mundur 1 jam">-1j</button>
               <button id="btn-hour-plus" class="price-step-btn" style="padding:2px 6px;" title="Maju 1 jam">+1j</button>
               <span id="prep-rt-weather" style="font-size:11px;color:var(--muted);">☀️ 29°C</span>
             </div>
-            <div style="display:flex; gap:4px;">
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+              <button id="btn-prep-wallet" class="price-step-btn">💙 Dompet</button>
               <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
               <button id="btn-prep-empire" class="price-step-btn">🏢 Bisnis</button>
             </div>
           </div>
-          <div style="font-size:10.5px; color:var(--muted); margin-bottom:6px;">Jam usaha bebas — atur jam mulai sesukamu &amp; tutup toko kapan saja!</div>
+          <div style="font-size:10.5px; color:var(--muted); margin-bottom:5px;">
+            🏠 Kamu sedang di <strong id="prep-home-name" style="color:var(--gold-soft);">Kos Petakan</strong>. <strong>Belanja Pasar lengkap hanya di sini!</strong> (Saat jualan hanya bisa beli darurat 🥚 Telur &amp; 🟢 Gas LPG di warung).
+          </div>
           <div id="prep-event-strip" class="prep-event-strip hidden"></div>
           <div class="prep-btn-grid">
             <button id="prep-veggies" class="prep-task-btn">⚪ Rendam Kulit</button>
             <button id="prep-broth" class="prep-task-btn">🔪 Rajang D.Bawang</button>
-            <button id="prep-chili" class="prep-task-btn">🍛 Racik Cuko/Kari</button>
+            <button id="prep-chili" class="prep-task-btn">🧅 Siapkan Bwg Grg</button>
           </div>
+          <span id="prep-status-badge" class="hidden">0/3</span>
         </div>
 
         <div class="shop-tabs">
-          <button class="prep-tab-btn active" data-tab="restock">📦 Bahan</button>
+          <button class="prep-tab-btn active" data-tab="restock">🛒 Pasar</button>
           <button class="prep-tab-btn" data-tab="lapak">📍 Lapak</button>
           <button class="prep-tab-btn" data-tab="promo">📣 Promo</button>
           <button class="prep-tab-btn" data-tab="menu">🏷️ Menu</button>
           <button class="prep-tab-btn" data-tab="staff">👷 Staff</button>
           <button class="prep-tab-btn" data-tab="motor">🏍️ Motor</button>
-          <button class="prep-tab-btn" data-tab="aset">🏠 Aset</button>
+          <button class="prep-tab-btn" data-tab="aset">☂️ Aset</button>
           <button class="prep-tab-btn" data-tab="upgrades">🔧 Lv10</button>
         </div>
 
         <div id="prep-shop-content" class="shop-content"></div>
 
         <div class="modal-footer">
-          <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja</button>
-          <button id="btn-open-cart-cook" class="btn-secondary" style="width:auto;padding:10px 10px;font-size:12px;white-space:nowrap;">🍳 Masak Dulu</button>
-          <button id="btn-open-cart" class="btn-primary">🔥 Buka (<span id="btn-open-hour-txt">13.00</span>)</button>
+          <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja Pasar</button>
+          <button id="btn-open-cart" class="btn-primary">🔥 Buka Lapak (<span id="btn-open-hour-txt">17.00</span>)</button>
         </div>
       </div>
     </section>
 
-    <!-- In-Shift Management & Shop Modal -->
+    <!-- In-Shift Warung & Management Modal (ONLY Emergency Eggs & LPG purchasable while selling!) -->
     <section id="shop-modal" class="overlay hidden">
       <div class="modal-sheet">
         <div class="modal-header">
           <div>
-            <h2>🛒 Pasar, Staff &amp; Kelola</h2>
+            <h2>🏪 Warung Darurat &amp; Kelola</h2>
             <p class="modal-sub"><span id="shop-cash-icon">💵</span> <strong class="green-text" id="shop-cash">Rp 0</strong> • <span id="shop-dana-lbl">💙 DANA</span> <strong class="dana-text" id="shop-dana">Rp 0</strong></p>
           </div>
           <button id="btn-close-shop" class="btn-close" aria-label="Tutup">✕</button>
         </div>
 
         <div class="shop-tabs">
-          <button class="tab-btn active" data-tab="restock">📦 Bahan</button>
+          <button class="tab-btn active" data-tab="restock">🏪 Warung</button>
           <button class="tab-btn" data-tab="lapak">📍 Lapak</button>
           <button class="tab-btn" data-tab="promo">📣 Promo</button>
           <button class="tab-btn" data-tab="menu">🏷️ Menu</button>
           <button class="tab-btn" data-tab="staff">👷 Staff</button>
           <button class="tab-btn" data-tab="motor">🏍️ Motor</button>
-          <button class="tab-btn" data-tab="aset">🏠 Aset</button>
+          <button class="tab-btn" data-tab="aset">☂️ Aset</button>
           <button class="tab-btn" data-tab="upgrades">🔧 Lv10</button>
         </div>
 
         <div id="shop-content" class="shop-content"></div>
 
         <div class="modal-footer">
-          <button id="btn-restock-all" class="btn-accent">⚡ Restock Cepat</button>
-          <button id="btn-resume-from-shop" class="btn-primary">Lanjut</button>
+          <button id="btn-restock-all" class="btn-accent">⚡ Beli Telur/LPG</button>
+          <button id="btn-resume-from-shop" class="btn-primary">Lanjut Jualan</button>
         </div>
       </div>
     </section>
@@ -325,7 +329,46 @@
         </div>
 
         <div class="eod-actions">
-          <button id="btn-next-day" class="btn-primary">🔥 Lanjut Buka Lapak</button>
+          <button id="btn-next-day" class="btn-primary">🏠 Pulang ke Rumah / Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cloud Firestore Save & Restore Modal (Anti-Loss Cross-Device Sync!) -->
+    <section id="cloud-modal" class="overlay hidden">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h2>☁️ Cloud Save (Firestore)</h2>
+            <p class="modal-sub" id="cloud-status-sub">Menghubungkan ke Cloud Firestore...</p>
+          </div>
+          <button id="btn-close-cloud" class="btn-close" aria-label="Tutup">✕</button>
+        </div>
+        <div class="shop-content">
+          <div class="shop-item" style="border-color:rgba(74,222,128,0.52);flex-direction:column;align-items:stretch;gap:7px;">
+            <div class="shop-item-title">🔑 Kode Cloud Perangkat Ini (Simpan baik-baik!)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="cloud-my-id" type="text" readonly class="world-search-input" style="font-family:monospace;font-weight:800;letter-spacing:0.5px;" />
+              <button id="btn-copy-cloud-id" class="price-step-btn" type="button">📋 Salin</button>
+            </div>
+            <div class="shop-item-desc" id="cloud-last-sync-txt">Otomatis tersimpan ke Firebase Cloud Firestore setiap ada progres baru!</div>
+            <button id="btn-cloud-push" class="btn-primary" type="button" style="padding:9px 12px;font-size:13px;">☁️ Simpan ke Cloud Sekarang</button>
+          </div>
+
+          <div class="shop-item" style="border-color:rgba(56,189,248,0.52);flex-direction:column;align-items:stretch;gap:7px;">
+            <div class="shop-item-title">📥 Pulihkan Save dari HP / Browser Lain</div>
+            <div class="shop-item-desc">Masukkan Kode Cloud (<code>MTK-...</code>) atau Kode Backup Offline (<code>MTK1:...</code>) untuk melanjutkan permainanmu tanpa hilang!</div>
+            <div style="display:flex;gap:6px;">
+              <input id="cloud-restore-input" type="text" class="world-search-input" placeholder="Tempel MTK-... atau MTK1:..." autocomplete="off" />
+              <button id="btn-cloud-pull" class="shop-buy-btn" type="button">📥 Muat</button>
+            </div>
+          </div>
+
+          <div class="shop-item" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <div class="shop-item-title">💾 Cadangan Kode Offline (Anti-Hilang)</div>
+            <div class="shop-item-desc">Salin kode cadangan manual jika ingin simpan di catatan WA/Notes.</div>
+            <button id="btn-export-offline-code" class="btn-secondary" type="button" style="padding:8px 12px;font-size:12.5px;">📋 Salin Kode Backup Offline (MTK1)</button>
+          </div>
         </div>
       </div>
     </section>
@@ -353,12 +396,13 @@
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>1. Terima Pesanan &amp; Kursi Tunggu:</strong> Pelanggan datang memesan jumlah <strong>Telur Ayam</strong> + isian + pelengkap dus lalu sabar menunggu (bisa beli <strong>🪑 Kursi Tunggu</strong> di <strong>🛒 Pasar → Aset</strong> supaya pelanggan bisa duduk nyaman!).</li>
-            <li><strong>2. Banting Kulit &amp; Kocok Telur Ayam:</strong> Banting-putar <strong>⚪ Kulit</strong> di Talenan Seng → bentang ke <strong>1 Wajan Besi</strong>. Pecahkan <strong>+🥚 Telur Ayam</strong> (bebas berapapun!) + Baris 1 depan (<strong>🥩Sapi, D.Bawang, Bombay, B.Kari, Rawit, 🧀Keju</strong>) → kocok di Gelas → tuang ke Wajan!</li>
-            <li><strong>3. Lipat 4 Sisi Smooth &amp; Atur Api Kompor:</strong> Lipat 4 sisi kulit secara mulus → <strong>kecepatan matang ditentukan oleh besaran api LPG (Kecil/Sedang/Besar)</strong> → balik saat keemasan → angkat ke Talenan!</li>
-            <li><strong>4. Potong Kape &amp; Packing Dus (+Kecap/Sambal):</strong> Potong 3x (<em>KRESS!</em>) → masukkan <strong>📦 Dus</strong> → tambahkan pelengkap Baris 2 (<strong>🥒Acar, 🥣Cuko, 🍯Kecap, 🌶️Sambal</strong>) sesuai pesanan → serahkan hangat ke pelanggan!</li>
+            <li><strong>1. Di Rumah &amp; Pasar:</strong> Setelah tutup toko, kamu pulang ke <strong>🏠 Rumah</strong>. Belanja Pasar lengkap hanya di Rumah; saat jualan hanya bisa beli darurat <strong>🥚 Telur &amp; 🟢 Gas LPG</strong> di warung sebelah!</li>
+            <li><strong>2. Kursi Payung &amp; Multitask:</strong> Pelanggan memesan lalu langsung <strong>duduk teduh di bawah Kursi Payung</strong> (beli di <strong>☂️ Aset</strong>). Sambil goreng di Wajan, langsung putar kulit &amp; kocok gelas untuk pesanan berikutnya!</li>
+            <li><strong>3. Sekali Tekan Anti-Rugi &amp; Panas Sisa Minyak:</strong> <strong>🥩Sapi, 🧅Bwg Grg, 🥬D.Bwg, 🌶️Rawit</strong> cukup tekan 1x (otomatis hitung stok sesuai jumlah telur/porsi). Walau api LPG dimatikan, <strong>minyak yang masih panas tetap menggoreng</strong>!</li>
+            <li><strong>4. Martabak Besar Bagi 2–3 Dus &amp; Serah Lengkap:</strong> Pesanan 2–3 dus bisa dimasak 1 Martabak besar (4–6 telur) lalu ketuk <strong>✂️ Bagi 2–3 Dus</strong>. Semua dus ditahan dulu sampai lengkap sebelum diserahkan ke pelanggan!</li>
           </ol>
           <div class="help-footer-actions">
+            <button id="btn-help-cloud" class="btn-accent" type="button">☁️ Cloud Save</button>
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>
             <button id="btn-close-help-2" class="btn-primary">Tutup</button>
           </div>
@@ -367,6 +411,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=30"></script>
+  <script type="module" src="./js/game.js?v=31"></script>
 </body>
 </html>

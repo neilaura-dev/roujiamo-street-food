@@ -1,0 +1,224 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Firebase Project: rental-life-by-oneilverse
+// Database: (default) (Cloud Firestore Standard Edition)
+//
+// Security Architecture Note:
+// Both web simulator games hosted on GitHub Pages use a capability-token
+// Sync Code (`syncId`) without mandatory email/password accounts. Because
+// document access is unauthenticated capability-based by explicit design:
+//   - Collection enumeration (`list`) is STRICTLY DENIED on all collections.
+//   - Document deletion (`delete`) is STRICTLY DENIED on all collections.
+//   - All writes require strict schema, type, enum, timestamp, and size checks
+//     in BOTH `create` and `update` rules (Validator Function Pattern).
+//   - All unmatched collections and subcollections are DENIED by default.
+//
+// ---------------------------------------------------------------
+// Collection: martabak_telor_saves
+// Document ID: {syncId} — 128-bit capability Sync Code matching
+//              ^MTK-[A-Za-z0-9_-]{12,44}$ (16..48 chars)
+// Operations: get, create, update (list: DENIED, delete: DENIED)
+// Fields (strict schema — no extraneous fields allowed):
+//   - app: string (required, immutable, exact literal 'martabak-telor-kaki-lima')
+//   - schemaVersion: int (required, range 1..100)
+//   - syncId: string (required, immutable, must equal document ID {syncId})
+//   - updatedAtMs: int (required, range 1..4102444800000 — epoch ms up to year 2100)
+//   - updatedAt: timestamp (required, must equal serverTimestamp() / request.time)
+//   - payloadJson: string (required, length 2..180000 chars — serialized game save)
+//   - summary: map (required, strict keys: cash, dana, city, rating, totalServed, mode)
+//       - cash: number (required, finite range -1e15..1e15)
+//       - dana: number (required, finite range -1e15..1e15)
+//       - city: string (required, length 0..80 chars)
+//       - rating: number (required, range 0..5)
+//       - totalServed: int (required, range 0..1000000000)
+//       - mode: string (required, enum: 'home', 'playing', 'prep', 'eod')
+//
+// ---------------------------------------------------------------
+// Collection: rental_simulator_saves (Legacy compatibility for sibling app `lifegame`)
+// Document ID: {syncId} — string with length 4..40 chars
+// Operations: get, create, update (list: DENIED, delete: DENIED)
+// Fields:
+//   - Non-empty map payload (1..300 top-level keys) preserved for backward
+//     compatibility with the existing rental simulator app sharing this project.
+//     (Tighten to a strict field allowlist once legacy schema is audited.)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    // Note: Auth helpers (isAuthenticated, isOwner, uidUnchanged, uidNotModified)
+    // are omitted while this project uses unauthenticated capability Sync Codes,
+    // keeping compiler output warning-free. Add them when adopting Firebase Auth.
+
+    // Validate that all required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the incoming document contains only allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that specified immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate a string value's length within inclusive [minLen, maxLen] bounds
+    function isValidStringLength(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    // Validate that a timestamp was written via serverTimestamp()
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts == request.time;
+    }
+
+    // Validate a map contains the exact required/allowed set of keys
+    function hasExactMapKeys(mapData, allowedKeys) {
+      return mapData is map &&
+        mapData.keys().hasAll(allowedKeys) &&
+        mapData.keys().hasOnly(allowedKeys);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    // Validate Martabak Telor capability Sync Code document ID
+    function isValidMartabakSyncId(syncId) {
+      return syncId is string &&
+        syncId.matches('^MTK-[A-Za-z0-9_-]{12,44}$');
+    }
+
+    // Validate Martabak Telor `summary` nested map
+    function isValidMartabakSummary(summary) {
+      let summaryKeys = ['cash', 'dana', 'city', 'rating', 'totalServed', 'mode'];
+      let allowedModes = ['home', 'playing', 'prep', 'eod'];
+      return hasExactMapKeys(summary, summaryKeys) &&
+        summary.cash is number &&
+        summary.cash >= -1000000000000000 &&
+        summary.cash <= 1000000000000000 &&
+        summary.dana is number &&
+        summary.dana >= -1000000000000000 &&
+        summary.dana <= 1000000000000000 &&
+        isValidStringLength(summary.city, 0, 80) &&
+        summary.rating is number &&
+        summary.rating >= 0 &&
+        summary.rating <= 5 &&
+        summary.totalServed is int &&
+        summary.totalServed >= 0 &&
+        summary.totalServed <= 1000000000 &&
+        summary.mode is string &&
+        summary.mode in allowedModes;
+    }
+
+    // Validate full Martabak Telor save document payload
+    function isValidMartabakSave(data, syncId) {
+      let requiredFields = [
+        'app',
+        'schemaVersion',
+        'syncId',
+        'updatedAtMs',
+        'updatedAt',
+        'payloadJson',
+        'summary'
+      ];
+      return data is map &&
+        hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(requiredFields) &&
+        data.app is string &&
+        data.app == 'martabak-telor-kaki-lima' &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.schemaVersion <= 100 &&
+        data.syncId is string &&
+        data.syncId == syncId &&
+        data.updatedAtMs is int &&
+        data.updatedAtMs > 0 &&
+        data.updatedAtMs <= 4102444800000 &&
+        isValidServerTimestamp(data.updatedAt) &&
+        isValidStringLength(data.payloadJson, 2, 180000) &&
+        isValidMartabakSummary(data.summary);
+    }
+
+    // Enforce immutability of `app` and `syncId` across updates
+    function areMartabakImmutableFieldsUnchanged() {
+      return areImmutableFieldsUnchanged(['app', 'syncId']) &&
+        request.resource.data.app == resource.data.app &&
+        request.resource.data.syncId == resource.data.syncId;
+    }
+
+    // Validate legacy Rental Simulator (`lifegame`) syncId length
+    function isValidRentalSyncId(syncId) {
+      return syncId is string &&
+        syncId.size() >= 4 &&
+        syncId.size() <= 40;
+    }
+
+    // Validate legacy Rental Simulator save payload without breaking unknown legacy fields
+    function isValidRentalSave(data) {
+      return data is map &&
+        data.keys().size() > 0 &&
+        data.keys().size() <= 300;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Martabak Telor Street Food Simulator PWA Cloud Saves
+    match /martabak_telor_saves/{syncId} {
+      // Allow single-document fetch by exact capability Sync Code only; never allow enumeration
+      allow get: if isValidMartabakSyncId(syncId);
+      allow list: if false;
+
+      // Validate full schema, types, bounds, and serverTimestamp on create
+      allow create: if isValidMartabakSyncId(syncId) &&
+        isValidMartabakSave(request.resource.data, syncId);
+
+      // Re-run full validator on update and enforce immutable app & syncId
+      // (Non-monotonic updatedAtMs > 0 is intentionally permitted to support restoring older backups)
+      allow update: if isValidMartabakSyncId(syncId) &&
+        isValidMartabakSave(request.resource.data, syncId) &&
+        areMartabakImmutableFieldsUnchanged();
+
+      // Never allow client-side deletion of cloud saves
+      allow delete: if false;
+    }
+
+    // Legacy sibling app (`lifegame` / Rental Simulator) Cloud Saves
+    match /rental_simulator_saves/{syncId} {
+      // Preserve single-document lookup while strictly preventing collection enumeration
+      allow get: if isValidRentalSyncId(syncId);
+      allow list: if false;
+
+      // Preserve create/update compatibility with basic map validation
+      allow create: if isValidRentalSyncId(syncId) &&
+        isValidRentalSave(request.resource.data);
+      allow update: if isValidRentalSyncId(syncId) &&
+        isValidRentalSave(request.resource.data);
+
+      // Block destructive deletes
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Default Deny — Block all other collections and subcollections
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

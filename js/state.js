@@ -94,13 +94,13 @@ export function createInitialSave() {
     stock: {
       buns: 28,      // Bola Adonan Kulit Martabak (terigu + rendaman minyak)
       eggs: 54,      // Telur Ayam Segar (bisa pakai BERAPAPUN butir!)
-      beef: 28,      // Daging Sapi Cincang Kari (100% Daging Sapi!)
-      cheese: 14,    // Keju Mozzarella & Cheddar
-      veggies: 36,   // Daun Bawang, Bombay, Rawit & Acar Timun
-      spices: 44,    // Bumbu Kari, Kecap Manis, Kuah Cuko, Sambal & Minyak
-      wrappers: 32,  // Dus Batik Martabak & Plastik Kuah/Acar
+      beef: 28,      // Daging Sapi Cincang Gurih (100% Daging Sapi!)
+      veggies: 36,   // Daun Bawang, Bawang Goreng, Cabai Rawit & Acar Timun
+      spices: 44,    // Kecap Manis, Saus Sambal & Minyak Goreng
+      wrappers: 32,  // Dus Batik Martabak & Kertas Minyak
       lpg: 2
     },
+    sessionSnapshot: null, // Seamless resume state (mode, wok, dough, cup, cutBoard, stagedBoxes, customers, flame, glass!)
     chairTier: 'none',
     ownedChairs: ['none'],
     // Ready-to-serve boxed Martabak Telor Sapi on warm glass display rack (up to 70 boxes!)
@@ -209,7 +209,10 @@ export class GameState {
     this.hasSavedProgress = false;
     this.load();
 
-    this.mode = 'title'; // title | prep | playing | paused | eod
+    this.mode = 'title'; // title | home | playing | paused | eod
+    this.onPersistCallback = null; // Wired to Cloud Firestore manager in game.js!
+    this.stagedBoxes = []; // Hold completed boxes here until ALL ordered boxes for front customer are ready!
+    this.deliverBundle = null; // Active bundle handover state { customerId, boxes, anim }
     this.rt = getRealTimeInfo(new Date(), this.save.geo, this.save.gameMinutes, this.save.gameDow);
     this.rtTimer = 0;
     this.shiftOpenClock = this.rt.clockText;
@@ -296,10 +299,8 @@ export class GameState {
       chickenEggs: 0,
       duckEggs: 0,
       hasScallion: false,
-      hasBombay: false,
-      hasCurry: false,
+      hasFriedOnion: false,
       hasChili: false,
-      hasCheese: false,
       whiskProgress: 0,
       whiskCount: 0
     };
@@ -313,10 +314,9 @@ export class GameState {
       chickenEggs: 0,
       duckEggs: 0,
       hasScallion: false,
-      hasBombay: false,
-      hasCurry: false,
+      hasFriedOnion: false,
       hasChili: false,
-      hasCheese: false,
+      portionScale: 1,
       skinQuality: 100,
       folds: 0,                  // 0..4 targeted smooth folds (Atas, Bawah, Kiri, Kanan)
       foldProgress: [0, 0, 0, 0], // Smooth 60fps 0..1 animation per flap!
@@ -340,16 +340,15 @@ export class GameState {
       chickenEggs: 0,
       duckEggs: 0,
       hasScallion: false,
-      hasBombay: false,
-      hasCurry: false,
+      hasFriedOnion: false,
       hasChili: false,
-      hasCheese: false,
       extraCost: 0,
       quality: 100,
       serveTemp: 95,
       cuts: 0,       // 0..3 crispy Kape cuts -> squares!
+      splitCount: 1, // 1..3 portions when splitting a giant multi-egg Martabak!
+      maxSplit: 1,
       hasAcar: false,
-      hasCuko: false,
       hasKecap: false,
       hasSambal: false,
       deliverAnim: 0,
@@ -410,14 +409,13 @@ export class GameState {
     return this.save.countryFame[code];
   }
 
-  // Exact transparent extra cost/discount driven by unlimited egg count (chicken & duck) + cheese!
+  // Exact transparent extra cost/discount driven strictly by unlimited egg count!
   getMartabakExtraCost(obj) {
     if (!obj) return 0;
     const tier = getMartabakEggTier(obj.chickenEggs || 0, obj.duckEggs || 0);
     let delta = 0;
     if (tier.priceDeltaIdr > 0) delta += this.getScaledCost(tier.priceDeltaIdr, 'local');
     else if (tier.priceDeltaIdr < 0) delta -= this.getScaledCost(Math.abs(tier.priceDeltaIdr), 'local');
-    if (obj.hasCheese) delta += this.getScaledCost(6000, 'local');
     return delta;
   }
 
@@ -579,11 +577,81 @@ export class GameState {
     if (this.transactions.length > 35) this.transactions.pop();
   }
 
+  _migrateParsedSave(parsed) {
+    const base = createInitialSave();
+    const mergedUpgrades = { ...base.upgrades, ...(parsed.upgrades || {}) };
+    delete mergedUpgrades.cleaver; // Removed chop-speed upgrade
+    const mergedStock = { ...base.stock, ...(parsed.stock || {}) };
+    // Chicken-egg-only & beef-only v30/v31 migration: convert legacy meat/duckEggs/cheese cleanly so nothing is lost!
+    const legacyExtraMeat = Math.max(0, Math.round((parsed.stock?.chicken || 0) * 0.7 + (parsed.stock?.lamb || 0) * 1.1));
+    if (legacyExtraMeat > 0) mergedStock.beef = Math.min(95, (mergedStock.beef || 0) + legacyExtraMeat);
+    const legacyDuck = Math.max(0, Math.round(parsed.stock?.duckEggs || 0));
+    if (legacyDuck > 0) mergedStock.eggs = Math.min(180, (mergedStock.eggs || 0) + legacyDuck);
+    let cheeseRefund = 0;
+    const legacyCheese = Math.max(0, Math.round(parsed.stock?.cheese || 0));
+    if (legacyCheese > 0) cheeseRefund = legacyCheese * 3000;
+    delete mergedStock.cheese;
+    delete mergedStock.duckEggs;
+    delete mergedStock.chicken;
+    delete mergedStock.lamb;
+    delete mergedStock.squid;
+    delete mergedStock.skewers;
+    delete mergedStock.drinks;
+    const oldDispCount = Array.isArray(parsed.displayRoujiamo) ? parsed.displayRoujiamo.length : 0;
+    if (oldDispCount > 0) {
+      mergedStock.buns = (mergedStock.buns || 0) + oldDispCount;
+      mergedStock.beef = (mergedStock.beef || 0) + oldDispCount;
+      mergedStock.eggs = (mergedStock.eggs || 0) + oldDispCount * 2;
+      mergedStock.wrappers = (mergedStock.wrappers || 0) + oldDispCount;
+    }
+    const merged = {
+      ...base,
+      ...parsed,
+      cash: (Number(parsed.cash) || 0) + cheeseRefund,
+      geo: { ...base.geo, ...(parsed.geo || {}) },
+      upgrades: mergedUpgrades,
+      stock: mergedStock,
+      displayRoujiamo: [],
+      prices: {
+        beef: parsed.prices?.beef || 30000,
+        roujiamo: parsed.prices?.beef || parsed.prices?.roujiamo || 30000
+      },
+      countryFame: parsed.countryFame && typeof parsed.countryFame === 'object' ? parsed.countryFame : {},
+      regularCustomers: parsed.regularCustomers && typeof parsed.regularCustomers === 'object' ? parsed.regularCustomers : {},
+      claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
+      lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
+      employee: { ...base.employee, ...(parsed.employee || {}) },
+      finance: {
+        ...base.finance,
+        ...(parsed.finance || {}),
+        creditCard: { ...base.finance.creditCard, ...(parsed.finance?.creditCard || {}) },
+        valas: { ...base.finance.valas, ...(parsed.finance?.valas || {}) },
+        pawned: Array.isArray(parsed.finance?.pawned) ? parsed.finance.pawned : []
+      },
+      branches: Array.isArray(parsed.branches) ? parsed.branches : [],
+      reviews: Array.isArray(parsed.reviews) && parsed.reviews.length ? parsed.reviews : base.reviews,
+      dailyStats: { ...base.dailyStats, ...(parsed.dailyStats || {}) },
+      ownedHomes: Array.isArray(parsed.ownedHomes) ? parsed.ownedHomes : ['kos_petak'],
+      ownedPhones: Array.isArray(parsed.ownedPhones) ? parsed.ownedPhones : ['hp_kentang'],
+      ownedHousehold: Array.isArray(parsed.ownedHousehold) ? parsed.ownedHousehold : [],
+      ownedRecipes: Array.isArray(parsed.ownedRecipes) ? parsed.ownedRecipes : [],
+      ownedPackaging: Array.isArray(parsed.ownedPackaging) ? parsed.ownedPackaging : ['kraft'],
+      packagingId: parsed.packagingId || 'kraft',
+      ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki'],
+      chairTier: parsed.chairTier || 'none',
+      ownedChairs: Array.isArray(parsed.ownedChairs) ? parsed.ownedChairs : ['none'],
+      sessionSnapshot: parsed.sessionSnapshot && typeof parsed.sessionSnapshot === 'object' ? parsed.sessionSnapshot : null
+    };
+    if (typeof merged.gameMinutes !== 'number' || !Number.isFinite(merged.gameMinutes)) merged.gameMinutes = base.gameMinutes;
+    if (typeof merged.gameDow !== 'number' || !Number.isFinite(merged.gameDow)) merged.gameDow = base.gameDow;
+    if (typeof merged.cycleDay !== 'number' || !Number.isFinite(merged.cycleDay)) merged.cycleDay = 1;
+    return merged;
+  }
+
   load() {
     try {
       let raw = localStorage.getItem(SAVE_KEY);
       let migratedFromOld = false;
-      // Protect existing players: auto-migrate from older save keys (v5/v4) if v6 key not yet created!
       if (!raw) {
         const legacy = localStorage.getItem('roujiamo_indo_save_v5') || localStorage.getItem('roujiamo_indo_save_v4');
         if (legacy) {
@@ -594,74 +662,7 @@ export class GameState {
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.cash === 'number') {
-        const base = createInitialSave();
-        const mergedUpgrades = { ...base.upgrades, ...(parsed.upgrades || {}) };
-        delete mergedUpgrades.cleaver; // Removed chop-speed upgrade
-        const mergedStock = { ...base.stock, ...(parsed.stock || {}) };
-        // Chicken-egg-only & beef-only v30 migration: convert legacy chicken/lamb/duckEggs into beef & chicken eggs!
-        const legacyExtraMeat = Math.max(0, Math.round((parsed.stock?.chicken || 0) * 0.7 + (parsed.stock?.lamb || 0) * 1.1));
-        if (legacyExtraMeat > 0) mergedStock.beef = Math.min(95, (mergedStock.beef || 0) + legacyExtraMeat);
-        const legacyDuck = Math.max(0, Math.round(parsed.stock?.duckEggs || 0));
-        if (legacyDuck > 0) mergedStock.eggs = Math.min(180, (mergedStock.eggs || 0) + legacyDuck);
-        delete mergedStock.duckEggs;
-        delete mergedStock.chicken;
-        delete mergedStock.lamb;
-        delete mergedStock.squid;
-        delete mergedStock.skewers;
-        delete mergedStock.drinks;
-        // Made-to-order v29 migration: refund any old pre-cooked display boxes back into raw ingredients so nothing is lost!
-        const oldDispCount = Array.isArray(parsed.displayRoujiamo) ? parsed.displayRoujiamo.length : 0;
-        if (oldDispCount > 0) {
-          mergedStock.buns = (mergedStock.buns || 0) + oldDispCount;
-          mergedStock.beef = (mergedStock.beef || 0) + oldDispCount;
-          mergedStock.eggs = (mergedStock.eggs || 0) + oldDispCount * 2;
-          mergedStock.wrappers = (mergedStock.wrappers || 0) + oldDispCount;
-        }
-        this.save = {
-          ...base,
-          ...parsed,
-          geo: { ...base.geo, ...(parsed.geo || {}) },
-          upgrades: mergedUpgrades,
-          stock: mergedStock,
-          displayRoujiamo: [],
-          prices: {
-            beef: parsed.prices?.beef || 30000,
-            roujiamo: parsed.prices?.beef || parsed.prices?.roujiamo || 30000
-          },
-          countryFame: parsed.countryFame && typeof parsed.countryFame === 'object' ? parsed.countryFame : {},
-          regularCustomers: parsed.regularCustomers && typeof parsed.regularCustomers === 'object' ? parsed.regularCustomers : {},
-          claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
-          lapakContract: { ...base.lapakContract, ...(parsed.lapakContract || {}) },
-          employee: { ...base.employee, ...(parsed.employee || {}) },
-          finance: {
-            ...base.finance,
-            ...(parsed.finance || {}),
-            creditCard: { ...base.finance.creditCard, ...(parsed.finance?.creditCard || {}) },
-            valas: { ...base.finance.valas, ...(parsed.finance?.valas || {}) },
-            pawned: Array.isArray(parsed.finance?.pawned) ? parsed.finance.pawned : []
-          },
-          branches: Array.isArray(parsed.branches) ? parsed.branches : [],
-          reviews: Array.isArray(parsed.reviews) && parsed.reviews.length ? parsed.reviews : base.reviews,
-          dailyStats: { ...base.dailyStats, ...(parsed.dailyStats || {}) },
-          ownedHomes: Array.isArray(parsed.ownedHomes) ? parsed.ownedHomes : ['kos_petak'],
-          ownedPhones: Array.isArray(parsed.ownedPhones) ? parsed.ownedPhones : ['hp_kentang'],
-          ownedHousehold: Array.isArray(parsed.ownedHousehold) ? parsed.ownedHousehold : [],
-          ownedRecipes: Array.isArray(parsed.ownedRecipes) ? parsed.ownedRecipes : [],
-          ownedPackaging: Array.isArray(parsed.ownedPackaging) ? parsed.ownedPackaging : ['kraft'],
-          packagingId: parsed.packagingId || 'kraft',
-          ownedVehicles: Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : ['jalan_kaki'],
-          chairTier: parsed.chairTier || 'none',
-          ownedChairs: Array.isArray(parsed.ownedChairs) ? parsed.ownedChairs : ['none']
-        };
-        if (typeof this.save.gameMinutes !== 'number' || !Number.isFinite(this.save.gameMinutes)) {
-          this.save.gameMinutes = base.gameMinutes;
-        }
-        if (typeof this.save.gameDow !== 'number' || !Number.isFinite(this.save.gameDow)) {
-          this.save.gameDow = base.gameDow;
-        }
-        if (typeof this.save.cycleDay !== 'number' || !Number.isFinite(this.save.cycleDay)) {
-          this.save.cycleDay = 1;
-        }
+        this.save = this._migrateParsedSave(parsed);
         this.hasSavedProgress = true;
         if (migratedFromOld) this.persist();
       }
@@ -670,11 +671,122 @@ export class GameState {
     }
   }
 
-  persist() {
+  applyExternalSave(rawSave) {
+    if (!rawSave || typeof rawSave.cash !== 'number') return false;
+    this.save = this._migrateParsedSave(rawSave);
+    this.hasSavedProgress = true;
+    this.refreshRealTime();
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.save));
+    } catch { /* ignore */ }
+    return true;
+  }
+
+  captureSessionSnapshot() {
+    if (this.mode === 'title') return;
+    const savedMode = this.mode === 'paused' ? 'playing' : (this.mode === 'prep' ? 'home' : this.mode);
+    const clone = (o) => {
+      try { return JSON.parse(JSON.stringify(o)); } catch { return null; }
+    };
+    this.save.sessionSnapshot = {
+      mode: savedMode,
+      savedAtMs: Date.now(),
+      shiftOpenClock: this.shiftOpenClock,
+      storeOpen: this.storeOpen,
+      closingQueueMode: this.closingQueueMode,
+      weather: this.weather,
+      weatherTimer: this.weatherTimer,
+      cartLightOn: this.cartLightOn,
+      griddle: clone(this.griddle),
+      glass: { userTarget: this.glass.userTarget, target: this.glass.target, pos: this.glass.pos },
+      doughWork: clone(this.doughWork),
+      mixingCup: clone(this.mixingCup),
+      wokSlots: clone(this.wokSlots),
+      cutBoard: clone(this.cutBoard),
+      stagedBoxes: clone(this.stagedBoxes || []),
+      customers: clone((this.customers || []).filter((c) => !c.leaving)),
+      customerIdSeq: this.customerIdSeq,
+      spawnTimer: this.spawnTimer
+    };
+  }
+
+  restoreSessionSnapshot() {
+    const snap = this.save?.sessionSnapshot;
+    if (!snap || typeof snap !== 'object') return { ok: false, mode: 'home' };
+    this.refreshRealTime();
+    if (snap.weather) {
+      this.weather = snap.weather;
+      this.liveWeather = generateDynamicWeather(this.save.geo, this.rt.month, this.rt.hourFloat, null);
+      this.liveWeather.condition = snap.weather;
+    }
+    if (typeof snap.weatherTimer === 'number') this.weatherTimer = snap.weatherTimer;
+    if (typeof snap.cartLightOn === 'boolean') this.cartLightOn = snap.cartLightOn;
+    if (snap.mode === 'playing') {
+      this.mode = 'playing';
+      this.shiftOpenClock = snap.shiftOpenClock || this.rt.clockText;
+      this.storeOpen = snap.storeOpen !== false;
+      this.closingQueueMode = !!snap.closingQueueMode;
+      this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145, ...(snap.griddle || {}) };
+      this.glass = { userTarget: 1.0, target: 1.0, pos: 1.0, autoReturn: false, ...(snap.glass || {}) };
+      this.doughWork = { ...this._emptyDoughWork(), ...(snap.doughWork || {}) };
+      this.mixingCup = { ...this._emptyMixingCup(), ...(snap.mixingCup || {}) };
+      this.wokSlots = Array.isArray(snap.wokSlots) && snap.wokSlots.length
+        ? [{ ...this._emptyWokSlot(0), ...snap.wokSlots[0] }]
+        : [this._emptyWokSlot(0)];
+      this.cutBoard = { ...this._emptyCutBoard(), ...(snap.cutBoard || {}) };
+      if (this.cutBoard.stage === 'delivering') this.cutBoard.stage = 'boxed';
+      this.stagedBoxes = Array.isArray(snap.stagedBoxes) ? snap.stagedBoxes : [];
+      this.deliverBundle = null;
+      this.customers = Array.isArray(snap.customers) ? snap.customers.map((c) => this._hydrateCustomer(c)) : [];
+      this.customerIdSeq = Math.max(snap.customerIdSeq || 1, this.customers.reduce((m, c) => Math.max(m, (c.id || 0) + 1), 1));
+      this.spawnTimer = typeof snap.spawnTimer === 'number' ? Math.max(1.5, snap.spawnTimer) : 5.0;
+      return { ok: true, mode: 'playing' };
+    }
+    this.mode = 'home';
+    this.stagedBoxes = [];
+    this.deliverBundle = null;
+    this.customers = [];
+    return { ok: true, mode: 'home' };
+  }
+
+  _hydrateCustomer(c) {
+    if (!c) return c;
+    const baseOrder = c.order || this._generateCustomerOrder(c.qtyWanted || 1, !!c.isRegular, !!c.isOjol);
+    if (!Array.isArray(baseOrder.items) || !baseOrder.items.length) {
+      baseOrder.items = Array.from({ length: Math.max(1, c.qtyWanted || 1) }, () => ({
+        eggKind: 'chicken',
+        eggCount: baseOrder.eggCount || 2,
+        wantScallion: baseOrder.wantScallion !== false,
+        wantFriedOnion: !!(baseOrder.wantFriedOnion || baseOrder.wantBombay),
+        wantChili: !!baseOrder.wantChili,
+        wantAcar: baseOrder.wantAcar !== false,
+        wantKecap: baseOrder.wantKecap !== false,
+        wantSambal: baseOrder.wantSambal !== false,
+        eggLabel: baseOrder.eggLabel || `🥚${baseOrder.eggCount || 2} Ayam`,
+        cupText: baseOrder.cupText || '🥚2 Ayam • 🥩Sapi • 🥬D.Bwg',
+        boxText: baseOrder.boxText || 'Dus: 🥒Acar 🍯Kecap 🌶️Smb',
+        shortText: baseOrder.shortText || '🥚2 Ayam 🥩Sapi',
+        fulfilled: false
+      }));
+    }
+    return {
+      visitPhase: c.visitPhase || 'waiting_standing',
+      orderTimer: typeof c.orderTimer === 'number' ? c.orderTimer : 0,
+      seatSlot: typeof c.seatSlot === 'number' ? c.seatSlot : -1,
+      ...c,
+      order: baseOrder
+    };
+  }
+
+  persist(forceCloud = false) {
     try {
       this.save.lastActiveMs = Date.now();
+      this.captureSessionSnapshot();
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save));
       this.hasSavedProgress = true;
+      if (typeof this.onPersistCallback === 'function') {
+        this.onPersistCallback(this.save, !!forceCloud);
+      }
     } catch { /* ignore */ }
   }
 
@@ -685,8 +797,27 @@ export class GameState {
     this.offlineReport = null;
     this.spoilageNotice = null;
     this.transactions = [];
+    this.stagedBoxes = [];
+    this.deliverBundle = null;
+    this.customers = [];
     this.refreshRealTime();
-    this.enterPrepPhase();
+    this.enterHomePhase();
+  }
+
+  isAtCart() {
+    return this.mode === 'playing' || this.mode === 'paused';
+  }
+
+  canBuyStockNow(stockId) {
+    const item = STOCK_ITEMS.find((s) => s.id === stockId);
+    if (!item) return { allowed: false, isWarung: false, reason: 'Barang tidak ditemukan' };
+    if (!this.isAtCart()) return { allowed: true, isWarung: false };
+    if (item.warungAvailable) return { allowed: true, isWarung: true };
+    return {
+      allowed: false,
+      isWarung: false,
+      reason: '🏠 Belanja Pasar hanya bisa saat di Rumah / lapak tutup! Saat jualan hanya bisa beli Telur & Gas LPG di warung.'
+    };
   }
 
   adjustStartHour(deltaHours) {
@@ -799,20 +930,26 @@ export class GameState {
   }
 
   // Dynamic market price (fluctuates each 24h cycle + active country's real costIndex + event multiplier + RX-King + Pasar Induk wholesale!)
+  // When selling at cart, emergency warung purchases (eggs & LPG) carry a realistic +10% convenience markup!
   getStockMarketInfo(item) {
     const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
     const mult = getDailyMarketMultiplier(cycleKey, item.id, this.rt.events.marketPriceMult);
-    const vehDisc = this.getActiveVehicleObj().marketDiscount || 0;
-    const wholesaleDisc = this.save.wholesalePassDate === cycleKey ? 0.16 : 0;
+    const atCartWarung = this.isAtCart() && !!item.warungAvailable;
+    const vehDisc = atCartWarung ? 0 : (this.getActiveVehicleObj().marketDiscount || 0);
+    const wholesaleDisc = (!atCartWarung && this.save.wholesalePassDate === cycleKey) ? 0.16 : 0;
     const totalDisc = Math.min(0.36, vehDisc + wholesaleDisc);
+    const warungMarkup = atCartWarung ? 1.10 : 1.0;
     const countryBase = item.packCost * this.getCostIndex();
-    const finalCost = snapToLocalPriceIdr(countryBase * mult * (1 - totalDisc), this.save.geo);
+    const finalCost = snapToLocalPriceIdr(countryBase * mult * (1 - totalDisc) * warungMarkup, this.save.geo);
     const trend = mult >= 1.10 ? 'up' : mult <= 0.93 ? 'down' : 'flat';
-    return { cost: Math.max(2000, finalCost), mult, trend, isWholesale: wholesaleDisc > 0 };
+    return { cost: Math.max(2000, finalCost), mult, trend, isWholesale: wholesaleDisc > 0, isWarung: atCartWarung };
   }
 
-  // Visit Pasar Induk using RX-King fuel or transport fare to unlock wholesale discount for current cycle!
+  // Visit Pasar Induk using RX-King fuel or transport fare to unlock wholesale discount (ONLY when at Home / cart closed!)
   visitPasarInduk() {
+    if (this.isAtCart()) {
+      return { ok: false, reason: '🏠 Pasar Induk hanya bisa dikunjungi saat di Rumah / lapak tutup!' };
+    }
     const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
     if (this.save.wholesalePassDate === cycleKey) {
       return { ok: false, reason: 'Diskon Grosir Pasar Induk sudah aktif!' };
@@ -1143,18 +1280,17 @@ export class GameState {
         }
       }
 
-      const hasProtein = this.save.stock.beef > 0 || this.save.stock.chicken > 0;
+      const hasProtein = (this.save.stock.beef || 0) > 0;
       if (usePreMade || (this.save.stock.buns > 0 && hasProtein && this.save.stock.wrappers > 0)) {
         let price;
         if (usePreMade) {
           const item = this.save.displayRoujiamo.shift();
-          price = item.price || this.getBaseMenuPrice(item.variant || 'beef');
+          price = item.price || this.getBaseMenuPrice('beef');
           soldDisplay++;
         } else {
           this.save.stock.buns--;
           this.save.stock.wrappers--;
-          if (this.save.stock.chicken >= this.save.stock.beef && this.save.stock.chicken > 0) this.save.stock.chicken--;
-          else this.save.stock.beef--;
+          this.save.stock.beef = Math.max(0, (this.save.stock.beef || 0) - 1);
           if ((this.save.stock.eggs || 0) > 0) this.save.stock.eggs--;
           if (this.save.stock.veggies > 0) this.save.stock.veggies--;
           if (this.save.stock.spices > 0) this.save.stock.spices--;
@@ -1243,16 +1379,27 @@ export class GameState {
     return this.offlineReport;
   }
 
-  enterPrepPhase() {
-    this.mode = 'prep';
+  enterHomePhase() {
+    this.mode = 'home';
     this.refreshRealTime();
     this.checkCalendarDayRollover();
     this.prepTasks = { veggies: false, broth: false, chili: false };
+    this.customers = [];
+    this.stagedBoxes = [];
+    this.deliverBundle = null;
+    this.cutBoard = this._emptyCutBoard();
+    this.doughWork = this._emptyDoughWork();
+    this.mixingCup = this._emptyMixingCup();
+    this.wokSlots = [this._emptyWokSlot(0)];
     if (!this.hasMotor() && this.getActiveLocationObj().requiresVehicle) {
       this.save.activeLocation = 'gang';
     }
     this.syncLiveWeather(false);
-    this.persist();
+    this.persist(true);
+  }
+
+  enterPrepPhase() {
+    this.enterHomePhase();
   }
 
   isPrepAllDone() {
@@ -1313,6 +1460,8 @@ export class GameState {
     this.wokSlots = [this._emptyWokSlot(0)];
     this.activeWokSlot = 0;
     this.cutBoard = this._emptyCutBoard();
+    this.stagedBoxes = [];
+    this.deliverBundle = null;
     this.activeMeat = 'beef';
     this.batches = {
       beef: this._emptyMeatPan('beef'),
@@ -1370,7 +1519,7 @@ export class GameState {
 
   hasLowStock() {
     const s = this.save.stock;
-    return s.buns <= 5 || (s.eggs + (s.duckEggs || 0)) <= 8 || (s.beef + s.chicken) <= 6 || s.wrappers <= 5 || (this.save.lpgPercent <= 20 && s.lpg === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
+    return (s.buns || 0) <= 5 || (s.eggs || 0) <= 8 || (s.beef || 0) <= 6 || (s.wrappers || 0) <= 5 || (this.save.lpgPercent <= 20 && (s.lpg || 0) === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
   // Player-adjustable selling prices for Martabak Sapi, Ayam & Kambing (scaled to active country's currency!)
@@ -1494,53 +1643,69 @@ export class GameState {
     return { ok: true, kind: 'chicken', totalEggs, chickenEggs: cup.chickenEggs, duckEggs: 0, tier };
   }
 
+  // Portion multiplier based on eggs in the mixing cup (1-2T=1x, 3-4T=2x, 5-6T=3x, etc.)!
+  getCupPortionScale(cup = null) {
+    const c = cup || this.mixingCup;
+    const total = Math.max(1, (c?.chickenEggs || 0) + (c?.duckEggs || 0));
+    return Math.max(1, Math.ceil(total / 2));
+  }
+
   addIngredientToCupOrBox(item) {
     if (!item) return { ok: false, reason: 'Bahan tidak valid' };
     const sk = item.stockKey;
-    if ((this.save.stock[sk] || 0) <= 0) return { ok: false, reason: `${item.name} habis! Belanja di 🛒` };
 
-    // Pelengkap Packing Dus (Acar, Cuko, Kecap Manis, Sambal) HANYA ditambahkan saat packing ke dus (sliced / boxed)!
+    // Pelengkap Packing Dus (Acar Timun, Kecap Manis, Saus Sambal) — 1x tekan saja (anti dobel/rugi), stok dikurangi sesuai jumlah dus saat kemas!
     if (item.kind === 'box_side') {
       if (this.cutBoard.stage === 'sliced' || this.cutBoard.stage === 'boxed') {
-        this.save.stock[sk]--;
+        if (item.id === 'acar_timun' && this.cutBoard.hasAcar) return { ok: false, reason: '🥒 Acar sudah masuk dus!' };
+        if (item.id === 'kecap_manis' && this.cutBoard.hasKecap) return { ok: false, reason: '🍯 Kecap sudah masuk dus!' };
+        if (item.id === 'sambal_cabai' && this.cutBoard.hasSambal) return { ok: false, reason: '🌶️ Sambal sudah masuk dus!' };
+        const needQty = Math.max(1, this.cutBoard.splitCount || 1);
+        if ((this.save.stock[sk] || 0) < needQty) {
+          return { ok: false, reason: `${item.name} kurang (butuh ${needQty})!` };
+        }
         if (item.id === 'acar_timun') this.cutBoard.hasAcar = true;
-        else if (item.id === 'kuah_cuko') this.cutBoard.hasCuko = true;
         else if (item.id === 'kecap_manis') this.cutBoard.hasKecap = true;
         else if (item.id === 'sambal_cabai') this.cutBoard.hasSambal = true;
-        return { ok: true, target: 'box', label: `+${item.short} ke Dus!` };
+        return { ok: true, target: 'box', label: `+${item.short} (${needQty} dus) ✓` };
       }
-      return { ok: false, reason: 'Potong & packing ke Dus dulu baru kasih Acar/Cuko/Kecap/Sambal!' };
+      return { ok: false, reason: 'Potong & packing ke Dus dulu baru kasih Acar/Kecap/Sambal!' };
     }
 
+    // Baris 1 (Daging Sapi, Bawang Goreng, Daun Bawang, Rawit) — 1x tekan saja (anti dobel/rugi!), stok otomatis menyesuaikan ukuran porsi saat tuang!
     const cup = this.mixingCup;
     if (item.meatKey || item.id === 'daging_sapi') {
-      this.save.stock.beef--;
+      if (cup.meatType === 'beef') {
+        return { ok: false, reason: '🥩 Daging Sapi sudah masuk! (Otomatis menyesuaikan porsi)' };
+      }
+      if ((this.save.stock.beef || 0) <= 0) return { ok: false, reason: 'Daging Sapi habis! Belanja di Pasar (Rumah)' };
       cup.meatType = 'beef';
       cup.whiskProgress = Math.max(0, Math.round(cup.whiskProgress * 0.78));
-      return { ok: true, target: 'cup', label: '+🥩 Daging Sapi' };
+      return { ok: true, target: 'cup', label: '+🥩 Daging Sapi ✓' };
     }
 
-    this.save.stock[sk]--;
-    if (item.id === 'daun_bawang') cup.hasScallion = true;
-    else if (item.id === 'bawang_bombay') cup.hasBombay = true;
-    else if (item.id === 'bumbu_kari') cup.hasCurry = true;
+    if (item.id === 'bawang_goreng' && cup.hasFriedOnion) return { ok: false, reason: '🧅 Bawang Goreng sudah masuk!' };
+    if (item.id === 'daun_bawang' && cup.hasScallion) return { ok: false, reason: '🥬 Daun Bawang sudah masuk!' };
+    if (item.id === 'cabai_rawit' && cup.hasChili) return { ok: false, reason: '🌶️ Rawit sudah masuk!' };
+    if ((this.save.stock[sk] || 0) <= 0) return { ok: false, reason: `${item.name} habis! Belanja di Pasar (Rumah)` };
+
+    if (item.id === 'bawang_goreng') cup.hasFriedOnion = true;
+    else if (item.id === 'daun_bawang') cup.hasScallion = true;
     else if (item.id === 'cabai_rawit') cup.hasChili = true;
-    else if (item.id === 'keju_leleh') cup.hasCheese = true;
     cup.whiskProgress = Math.max(0, Math.round(cup.whiskProgress * 0.82));
-    return { ok: true, target: 'cup', label: `+${item.short}` };
+    return { ok: true, target: 'cup', label: `+${item.short} ✓` };
   }
 
   whiskMixingCup() {
     const cup = this.mixingCup;
     const totalEggs = (cup.chickenEggs || 0) + (cup.duckEggs || 0);
-    if (totalEggs <= 0) return { ok: false, reason: 'Pecahkan +🥚 T.Ayam atau +🦆 T.Bebek dulu!' };
+    if (totalEggs <= 0) return { ok: false, reason: 'Pecahkan +🥚 Telur Ayam dulu!' };
     if (!cup.meatType) return { ok: false, reason: 'Tambahkan 🥩 Daging Sapi di baris depan dulu!' };
 
     if (cup.whiskProgress >= 100) {
       return this.pourCupToWok(0);
     }
     cup.whiskCount++;
-    // Heavier multi-egg mixtures feel slightly richer to whisk!
     const step = totalEggs >= 8 ? 22 : totalEggs >= 5 ? 27 : 34;
     cup.whiskProgress = Math.min(100, cup.whiskProgress + step);
     this.save.hunger = Math.max(0, this.save.hunger - 0.08);
@@ -1548,6 +1713,7 @@ export class GameState {
   }
 
   // STAGE 3: Tuang Kocokan Telur (Berapapun!) & Daging Sapi ke Kulit Tipis di Wajan Kanan!
+  // Auto-deducts exact scaled Beef & Veggies matching portion size (1-2T=1x, 3-4T=2x, 5-6T=3x)!
   pourCupToWok(preferredSlotIdx = 0) {
     const cup = this.mixingCup;
     const totalEggs = (cup.chickenEggs || 0) + (cup.duckEggs || 0);
@@ -1557,15 +1723,27 @@ export class GameState {
     const slot = this.wokSlots[0];
     if (!slot || slot.stage !== 'skin') return { ok: false, reason: 'Bentangkan kulit tipis ke Wajan Kanan dulu!' };
 
+    const scale = this.getCupPortionScale(cup);
+    if ((this.save.stock.beef || 0) < scale) {
+      return { ok: false, reason: `🥩 Daging Sapi kurang untuk adonan ${scale} porsi (butuh ${scale}, sisa ${this.save.stock.beef || 0})!` };
+    }
+    const vegCount = (cup.hasScallion ? 1 : 0) + (cup.hasFriedOnion ? 1 : 0) + (cup.hasChili ? 1 : 0);
+    if (vegCount > 0 && (this.save.stock.veggies || 0) < vegCount * scale) {
+      // Allow pouring if at least 1 veggie remains, deducting what's available cleanly
+      this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - Math.min(this.save.stock.veggies || 0, vegCount * scale));
+    } else if (vegCount > 0) {
+      this.save.stock.veggies -= vegCount * scale;
+    }
+    this.save.stock.beef -= scale;
+
     slot.stage = 'filled';
     slot.meatType = 'beef';
     slot.chickenEggs = cup.chickenEggs;
     slot.duckEggs = cup.duckEggs;
     slot.hasScallion = cup.hasScallion;
-    slot.hasBombay = cup.hasBombay;
-    slot.hasCurry = cup.hasCurry;
+    slot.hasFriedOnion = cup.hasFriedOnion;
     slot.hasChili = cup.hasChili;
-    slot.hasCheese = cup.hasCheese;
+    slot.portionScale = scale;
     slot.folds = 0;
     slot.foldProgress = [0, 0, 0, 0];
     slot.foldTarget = [0, 0, 0, 0];
@@ -1574,7 +1752,7 @@ export class GameState {
     this.activeWokSlot = 0;
     this.mixingCup = this._emptyMixingCup();
     this.save.hygiene = Math.max(0, this.save.hygiene - 0.35);
-    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
+    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, portionScale: scale, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
   }
 
   // STAGE 4 & 5: Interaksi 1 Wajan Datar Kanan (Lipat 4 Sisi SMOOTH -> Siram Minyak -> Balik 3D -> Angkat!)
@@ -1609,22 +1787,22 @@ export class GameState {
         slot.flipAnim = 0.01;
         return { ok: true, action: 'flip', slotIndex: 0 };
       }
-      if (this.griddle.flameLevel === 0 || this.griddle.temp < 92) {
-        return { ok: false, reason: 'Nyalakan api kompor LPG (Kecil/Sedang/Besar)!' };
+      if (this.griddle.temp < 92) {
+        return { ok: false, reason: 'Minyak dingin (<92°C)! Nyalakan api kompor LPG!' };
       }
-      // Cooking speed is strictly controlled by LPG burner flame size (NO artificial oil-baste cook speed skip!)
+      // Cooking speed is strictly controlled by actual wok oil temperature (even on residual heat when stove is OFF!)
       slot.oilWave = 0.65;
-      return { ok: true, action: 'wait_cook', slotIndex: 0, cook: Math.round(slot.side1Cook), flameLevel: this.griddle.flameLevel };
+      return { ok: true, action: 'wait_cook', slotIndex: 0, cook: Math.round(slot.side1Cook), oilTemp: Math.round(this.griddle.temp), flameLevel: this.griddle.flameLevel };
     }
     if (slot.stage === 'frying2') {
       if (slot.side2Cook >= 78) {
         return this.liftFromWokToBoard(0);
       }
-      if (this.griddle.flameLevel === 0 || this.griddle.temp < 92) {
-        return { ok: false, reason: 'Nyalakan api kompor LPG (Kecil/Sedang/Besar)!' };
+      if (this.griddle.temp < 92) {
+        return { ok: false, reason: 'Minyak dingin (<92°C)! Nyalakan api kompor LPG!' };
       }
       slot.oilWave = 0.65;
-      return { ok: true, action: 'wait_cook', slotIndex: 0, cook: Math.round(slot.side2Cook), flameLevel: this.griddle.flameLevel };
+      return { ok: true, action: 'wait_cook', slotIndex: 0, cook: Math.round(slot.side2Cook), oilTemp: Math.round(this.griddle.temp), flameLevel: this.griddle.flameLevel };
     }
     if (slot.stage === 'burnt') {
       this.wokSlots[0] = this._emptyWokSlot(0);
@@ -1633,41 +1811,54 @@ export class GameState {
     return { ok: false, reason: 'Tunggu matang' };
   }
 
-  // STAGE 6: Angkat Martabak Matang ke Talenan Seng Tengah & Potong Kotak-Kotak Pakai Kape!
+  // STAGE 6: Angkat Martabak Matang ke Talenan Potong Kape (Otomatis deteksi jika bisa dibagi jadi 2-3 porsi!)
   liftFromWokToBoard(slotIdx = 0) {
     const slot = this.wokSlots[0];
     if (!slot || slot.stage !== 'frying2' || slot.side2Cook < 78) {
       return { ok: false, reason: 'Belum matang sempurna!' };
     }
     if (this.cutBoard.stage !== 'none') {
-      return { ok: false, reason: 'Talenan Seng masih dipakai! Potong & masuk dus dulu' };
+      return { ok: false, reason: 'Talenan masih dipakai! Potong & masuk dus dulu' };
     }
     const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
     let q = 84;
     if (slot.side1Cook >= 82 && slot.side1Cook <= 122) q += 6;
     if (slot.side2Cook >= 82 && slot.side2Cook <= 122) q += 6;
     if (slot.hasScallion) q += 4;
-    if (slot.hasCurry) q += 3;
+    if (slot.hasFriedOnion) q += 4;
     if (slot.oilBasted1 > 0 || slot.oilBasted2 > 0) q += 4;
     if (tier.total === 1) q -= 6;
     else if (tier.total >= 3) q += Math.min(8, tier.total * 2);
+
+    // Giant multi-portion Martabak splitting: 4+ eggs can be sliced into 2 boxes, 6+ eggs into 3 boxes!
+    const maxSplit = Math.min(3, Math.max(1, Math.floor((slot.chickenEggs || 0) / 2)));
+    let defaultSplit = 1;
+    const front = this.getFrontCustomer();
+    if (front && maxSplit >= 2) {
+      const remNeeded = Math.max(0, front.qtyWanted - this.stagedBoxes.length);
+      const unfulfilled = (front.order?.items || []).filter((it) => !it.fulfilled);
+      // If customer wants 2+ boxes with smaller per-box egg counts (e.g., 3x 2-telur from a 6-egg giant Martabak!), default split to match!
+      const smallItems = unfulfilled.filter((it) => it.eggCount <= Math.ceil((slot.chickenEggs || 0) / 2));
+      if (remNeeded >= 2 && smallItems.length >= 2) {
+        defaultSplit = Math.min(maxSplit, remNeeded, smallItems.length);
+      }
+    }
 
     this.cutBoard = {
       stage: 'cooked',
       meatType: 'beef',
       chickenEggs: slot.chickenEggs,
-      duckEggs: slot.duckEggs,
+      duckEggs: 0,
       hasScallion: !!slot.hasScallion,
-      hasBombay: !!slot.hasBombay,
-      hasCurry: !!slot.hasCurry,
+      hasFriedOnion: !!slot.hasFriedOnion,
       hasChili: !!slot.hasChili,
-      hasCheese: !!slot.hasCheese,
       extraCost: slot.extraCost || 0,
       quality: Math.max(60, Math.min(100, q)),
       serveTemp: Math.round(Math.max(85, this.griddle.temp * 0.65)),
       cuts: 0,
+      splitCount: defaultSplit,
+      maxSplit,
       hasAcar: false,
-      hasCuko: false,
       hasKecap: false,
       hasSambal: false,
       deliverAnim: 0,
@@ -1675,7 +1866,16 @@ export class GameState {
     };
     this.wokSlots[0] = this._emptyWokSlot(0);
     this.save.hygiene = Math.max(0, this.save.hygiene - 0.35);
-    return { ok: true, action: 'lift', slotIndex: 0, meatType: 'beef', tier };
+    return { ok: true, action: 'lift', slotIndex: 0, meatType: 'beef', tier, splitCount: defaultSplit, maxSplit };
+  }
+
+  cycleCutBoardSplit() {
+    const cb = this.cutBoard;
+    if ((cb.stage !== 'cooked' && cb.stage !== 'sliced') || (cb.maxSplit || 1) < 2) {
+      return { ok: false, reason: 'Butuh minimal 4 telur untuk dibagi jadi 2–3 porsi!' };
+    }
+    cb.splitCount = ((cb.splitCount || 1) % cb.maxSplit) + 1;
+    return { ok: true, splitCount: cb.splitCount, maxSplit: cb.maxSplit, eggsEach: Math.floor(cb.chickenEggs / cb.splitCount) };
   }
 
   sliceCutBoard() {
@@ -1685,18 +1885,126 @@ export class GameState {
     this.save.hunger = Math.max(0, this.save.hunger - 0.08);
     const done = cb.cuts >= 3;
     if (done) cb.stage = 'sliced';
-    return { ok: true, cuts: cb.cuts, done };
+    return { ok: true, cuts: cb.cuts, done, splitCount: cb.splitCount || 1 };
   }
 
-  // STAGE 7: Masukkan Potongan Martabak ke Dus Batik (Acar, Cuko, Kecap & Sambal ditambahkan saat packing!)
+  // STAGE 7: Masukkan Potongan Martabak ke Dus Batik (bisa 1, 2, atau 3 dus sekaligus dari Martabak besar!)
   boxCutBoard() {
     const cb = this.cutBoard;
     if (cb.stage === 'cooked') return { ok: false, reason: `Potong kotak dulu (${cb.cuts}/3)!` };
     if (cb.stage !== 'sliced') return { ok: false, reason: 'Belum ada Martabak potong di talenan!' };
-    if ((this.save.stock.wrappers || 0) <= 0) return { ok: false, reason: 'Dus Martabak habis! Belanja di 🛒' };
-    this.save.stock.wrappers--;
+    const count = Math.max(1, cb.splitCount || 1);
+    if ((this.save.stock.wrappers || 0) < count) {
+      return { ok: false, reason: `Dus Martabak kurang (butuh ${count}, sisa ${this.save.stock.wrappers || 0})!` };
+    }
+    this.save.stock.wrappers -= count;
     cb.stage = 'boxed';
-    return { ok: true, meatType: 'beef', hasAcar: cb.hasAcar, hasCuko: cb.hasCuko, hasKecap: cb.hasKecap, hasSambal: cb.hasSambal };
+    return { ok: true, meatType: 'beef', splitCount: count, hasAcar: cb.hasAcar, hasKecap: cb.hasKecap, hasSambal: cb.hasSambal };
+  }
+
+  // Move boxed Martabak(s) into the holding tray (stagedBoxes) — ONLY deliver when ALL ordered boxes for front customer are ready!
+  stageCutBoardBoxes() {
+    const cb = this.cutBoard;
+    if (cb.stage !== 'boxed') return { ok: false, reason: 'Masukkan Martabak ke Dus dulu!' };
+    const n = Math.max(1, cb.splitCount || 1);
+
+    // Deduct packing box condiments cleanly once, scaled by number of split boxes!
+    if (cb.hasAcar) this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - n);
+    if (cb.hasKecap) this.save.stock.spices = Math.max(0, (this.save.stock.spices || 0) - n);
+    if (cb.hasSambal) this.save.stock.spices = Math.max(0, (this.save.stock.spices || 0) - n);
+
+    const baseEggs = Math.max(1, Math.floor((cb.chickenEggs || 2) / n));
+    const remEggs = Math.max(0, (cb.chickenEggs || 2) - baseEggs * n);
+
+    const front = this.getFrontCustomer();
+    const createdBoxes = [];
+    for (let i = 0; i < n; i++) {
+      const boxEggs = baseEggs + (i < remEggs ? 1 : 0);
+      const boxObj = {
+        meatType: 'beef',
+        chickenEggs: boxEggs,
+        duckEggs: 0,
+        hasScallion: !!cb.hasScallion,
+        hasFriedOnion: !!cb.hasFriedOnion,
+        hasChili: !!cb.hasChili,
+        hasAcar: !!cb.hasAcar,
+        hasKecap: !!cb.hasKecap,
+        hasSambal: !!cb.hasSambal,
+        quality: cb.quality || 90,
+        serveTemp: cb.serveTemp || 92,
+        extraCost: this.getMartabakExtraCost({ chickenEggs: boxEggs, duckEggs: 0 }),
+        matchedItemIdx: -1
+      };
+      // Match to best unfulfilled item in front customer's order!
+      if (front && Array.isArray(front.order?.items)) {
+        const bestIdx = this._findBestUnfulfilledItemIndex(front.order.items, boxObj);
+        if (bestIdx >= 0) {
+          front.order.items[bestIdx].fulfilled = true;
+          boxObj.matchedItemIdx = bestIdx;
+        }
+        this._syncCustomerOrderSummary(front);
+      }
+      this.stagedBoxes.push(boxObj);
+      createdBoxes.push(boxObj);
+    }
+
+    this.cutBoard = this._emptyCutBoard();
+    const wanted = front ? front.qtyWanted : 1;
+    const readyCount = this.stagedBoxes.length;
+    const canDeliverAll = !!front && readyCount >= wanted;
+    if (canDeliverAll && front) {
+      front.visitPhase = 'collecting';
+    }
+    this.persist();
+    return { ok: true, createdCount: n, readyCount, wanted, canDeliverAll, createdBoxes };
+  }
+
+  _findBestUnfulfilledItemIndex(items, boxObj) {
+    let bestIdx = -1;
+    let bestPenalty = Infinity;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].fulfilled) continue;
+      const ev = this.evaluateOrderMatch(items[i], boxObj);
+      if (ev.penalty < bestPenalty) {
+        bestPenalty = ev.penalty;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  canDeliverCompleteOrder() {
+    const front = this.getFrontCustomer();
+    if (!front) return false;
+    const pendingBoxCount = this.cutBoard.stage === 'boxed' ? Math.max(1, this.cutBoard.splitCount || 1) : 0;
+    return (this.stagedBoxes.length + pendingBoxCount) >= front.qtyWanted;
+  }
+
+  startCompleteOrderDelivery() {
+    const front = this.getFrontCustomer();
+    if (!front) return { ok: false, reason: 'Belum ada pembeli!' };
+    // If a finished box is still sitting on cutBoard, stage it first!
+    if (this.cutBoard.stage === 'boxed') {
+      this.stageCutBoardBoxes();
+    }
+    if (this.stagedBoxes.length < front.qtyWanted) {
+      return {
+        ok: false,
+        held: true,
+        readyCount: this.stagedBoxes.length,
+        wanted: front.qtyWanted,
+        reason: `⏳ Disimpan dulu (${this.stagedBoxes.length}/${front.qtyWanted} dus)! Selesaikan semua pesanan sebelum diberikan.`
+      };
+    }
+    if (this.deliverBundle) return { ok: false, reason: 'Sedang menyerahkan pesanan...' };
+    const bundleBoxes = this.stagedBoxes.splice(0, front.qtyWanted);
+    front.visitPhase = 'collecting';
+    this.deliverBundle = {
+      customerId: front.id,
+      boxes: bundleBoxes,
+      anim: 0
+    };
+    return { ok: true, count: bundleBoxes.length, customer: front };
   }
 
   // Waiting Chairs management (so waiting customers can sit comfortably instead of holding bags!)
@@ -1895,41 +2203,41 @@ export class GameState {
     return base * this.rt.events.crowdMult * this.getPriceDemandFactor();
   }
 
-  _generateCustomerOrder(isRegular = false, isOjol = false) {
-    // Saat ini HANYA Telur Ayam (belum ada telur bebek!), jumlah telur bebas 1..6!
+  _generateSingleOrderItem(isRegular = false, forceDifferentFrom = null) {
+    // 100% Autentik Martabak Telor Sapi Kaki Lima: Telur Ayam + Sapi + Bawang Goreng + Daun Bawang + Rawit (opsional) | Dus: Acar + Kecap + Sambal!
     const roll = Math.random();
     let eggCount = 2;
-    if (roll < 0.12) eggCount = 1;
-    else if (roll < 0.46) eggCount = 2;
-    else if (roll < 0.74) eggCount = 3;
-    else if (roll < 0.90) eggCount = 4;
-    else if (roll < 0.97) eggCount = 5;
-    else eggCount = isRegular ? 6 : 5;
+    if (roll < 0.14) eggCount = 1;
+    else if (roll < 0.54) eggCount = 2;
+    else if (roll < 0.80) eggCount = 3;
+    else if (roll < 0.94) eggCount = 4;
+    else eggCount = isRegular ? 5 : 4;
 
-    // Baris 1 (Isian Gelas Kocokan)
-    const wantScallion = Math.random() < 0.85;
-    const wantBombay = Math.random() < 0.34;
-    const wantCurry = Math.random() < 0.65;
-    const wantChili = Math.random() < 0.35;
-    const wantCheese = Math.random() < (isRegular ? 0.38 : 0.24);
+    let wantScallion = Math.random() < 0.88;
+    let wantFriedOnion = Math.random() < 0.72;
+    let wantChili = Math.random() < 0.38;
 
-    // Baris 2 (Pelengkap Packing Dus: Acar, Cuko, Kecap Manis, Sambal!)
-    const wantAcar = Math.random() < 0.68;
-    const wantCuko = Math.random() < 0.64;
-    const wantKecap = Math.random() < 0.72;
-    const wantSambal = Math.random() < 0.70;
+    // If generating a mixed variant inside a multi-box order, guarantee distinct spec!
+    if (forceDifferentFrom) {
+      if (Math.random() < 0.55) {
+        wantChili = !forceDifferentFrom.wantChili;
+      } else {
+        eggCount = forceDifferentFrom.eggCount === 2 ? 3 : 2;
+      }
+    }
 
-    const eggLabel = `🥚${eggCount} Ayam`;
+    const wantAcar = Math.random() < 0.72;
+    const wantKecap = Math.random() < 0.78;
+    const wantSambal = Math.random() < 0.74;
+
+    const eggLabel = `🥚${eggCount}T`;
     const cupParts = [eggLabel, '🥩Sapi'];
+    if (wantFriedOnion) cupParts.push('🧅BwgGrg');
     if (wantScallion) cupParts.push('🥬D.Bwg');
-    if (wantBombay) cupParts.push('🧅Bmby');
-    if (wantCurry) cupParts.push('🍛Kari');
-    if (wantChili) cupParts.push('🌶️Rwt');
-    if (wantCheese) cupParts.push('🧀Keju');
+    if (wantChili) cupParts.push('🌶️Rawit');
 
     const boxParts = [];
     if (wantAcar) boxParts.push('🥒Acar');
-    if (wantCuko) boxParts.push('🥣Cuko');
     if (wantKecap) boxParts.push('🍯Kecap');
     if (wantSambal) boxParts.push('🌶️Smb');
 
@@ -1937,19 +2245,88 @@ export class GameState {
       eggKind: 'chicken',
       eggCount,
       wantScallion,
-      wantBombay,
-      wantCurry,
+      wantFriedOnion,
       wantChili,
-      wantCheese,
       wantAcar,
-      wantCuko,
       wantKecap,
       wantSambal,
       eggLabel,
       cupText: cupParts.join(' • '),
       boxText: boxParts.length ? `Dus: ${boxParts.join(' ')}` : 'Dus Polos',
-      shortText: `${cupParts.join(' ')}${boxParts.length ? ` | ${boxParts.join(' ')}` : ''}`
+      shortText: `${cupParts.join(' ')}${boxParts.length ? ` | ${boxParts.join(' ')}` : ''}`,
+      fulfilled: false
     };
+  }
+
+  _generateCustomerOrder(qtyWanted = 1, isRegular = false, isOjol = false) {
+    const qty = Math.max(1, Math.min(3, qtyWanted || 1));
+    const items = [];
+    const first = this._generateSingleOrderItem(isRegular, null);
+    // Keep same-spec batch orders cleanly splittable (cap single item egg count at 3 when ordering 2-3 identical boxes!)
+    const isSameSpec = qty === 1 || Math.random() < 0.52;
+    if (qty >= 2 && isSameSpec && first.eggCount > 3) {
+      first.eggCount = 2;
+      first.eggLabel = '🥚2T';
+      const cp = ['🥚2T', '🥩Sapi'];
+      if (first.wantFriedOnion) cp.push('🧅BwgGrg');
+      if (first.wantScallion) cp.push('🥬D.Bwg');
+      if (first.wantChili) cp.push('🌶️Rawit');
+      first.cupText = cp.join(' • ');
+      first.shortText = `${cp.join(' ')} | ${first.boxText}`;
+    }
+    items.push(first);
+    for (let i = 1; i < qty; i++) {
+      if (isSameSpec) {
+        items.push({ ...first, fulfilled: false });
+      } else {
+        items.push(this._generateSingleOrderItem(isRegular, first));
+      }
+    }
+    const order = {
+      ...first,
+      items,
+      isSameSpec
+    };
+    return order;
+  }
+
+  _syncCustomerOrderSummary(customer) {
+    if (!customer || !customer.order || !Array.isArray(customer.order.items)) return;
+    const nextItem = customer.order.items.find((it) => !it.fulfilled) || customer.order.items[0];
+    if (!nextItem) return;
+    customer.order.eggKind = 'chicken';
+    customer.order.eggCount = nextItem.eggCount;
+    customer.order.wantScallion = nextItem.wantScallion;
+    customer.order.wantFriedOnion = nextItem.wantFriedOnion;
+    customer.order.wantChili = nextItem.wantChili;
+    customer.order.wantAcar = nextItem.wantAcar;
+    customer.order.wantKecap = nextItem.wantKecap;
+    customer.order.wantSambal = nextItem.wantSambal;
+    customer.order.eggLabel = nextItem.eggLabel;
+    customer.order.cupText = nextItem.cupText;
+    customer.order.boxText = nextItem.boxText;
+    customer.order.shortText = nextItem.shortText;
+  }
+
+  // Returns the NEXT unmade order item for multitasking prep while wok is currently frying!
+  getNextPrepTarget() {
+    const activeCusts = this.customers.filter((c) => !c.leaving);
+    if (!activeCusts.length) return null;
+    const front = activeCusts[0];
+    const unfulfilledFront = (front.order?.items || []).filter((it) => !it.fulfilled);
+    const wokBusy = this.wokSlots[0] && ['filled', 'frying1', 'frying2'].includes(this.wokSlots[0].stage);
+    const wokPortions = wokBusy ? Math.max(1, this.wokSlots[0].portionScale || 1) : 0;
+    const boardBusy = this.cutBoard.stage !== 'none' ? Math.max(1, this.cutBoard.splitCount || 1) : 0;
+    const inFlight = wokPortions + boardBusy;
+    if (inFlight < unfulfilledFront.length) {
+      return { customer: front, item: unfulfilledFront[inFlight], isNextCustomer: false, index: inFlight + 1, total: front.qtyWanted };
+    }
+    if (activeCusts.length >= 2) {
+      const nextC = activeCusts[1];
+      const nextItem = (nextC.order?.items || []).find((it) => !it.fulfilled) || nextC.order;
+      if (nextItem) return { customer: nextC, item: nextItem, isNextCustomer: true, index: 1, total: nextC.qtyWanted };
+    }
+    return unfulfilledFront[0] ? { customer: front, item: unfulfilledFront[0], isNextCustomer: false, index: 1, total: front.qtyWanted } : null;
   }
 
   evaluateOrderMatch(order, cb) {
@@ -1957,25 +2334,21 @@ export class GameState {
     const totalEggs = (cb.chickenEggs || 0) + (cb.duckEggs || 0);
     let penalty = 0;
     const missing = [];
-    if (totalEggs < order.eggCount) {
+    if (totalEggs < (order.eggCount || 1)) {
       penalty += 0.35;
       missing.push(`telur (${totalEggs}/${order.eggCount})`);
     }
-    if (order.wantCheese && !cb.hasCheese) { penalty += 0.20; missing.push('keju'); }
-    if (order.wantChili && !cb.hasChili) { penalty += 0.12; missing.push('rawit'); }
+    if (order.wantFriedOnion && !cb.hasFriedOnion) { penalty += 0.12; missing.push('bwg goreng'); }
     if (order.wantScallion && !cb.hasScallion) { penalty += 0.10; missing.push('d.bawang'); }
-    if (order.wantCurry && !cb.hasCurry) { penalty += 0.10; missing.push('kari'); }
-    if (order.wantBombay && !cb.hasBombay) { penalty += 0.08; missing.push('bombay'); }
-    // Evaluate box packing condiments (Acar, Cuko, Kecap, Sambal)!
+    if (order.wantChili && !cb.hasChili) { penalty += 0.12; missing.push('rawit'); }
     const boxMissing = [];
     if (order.wantAcar && !cb.hasAcar) { penalty += 0.10; boxMissing.push('acar'); }
-    if (order.wantCuko && !cb.hasCuko) { penalty += 0.10; boxMissing.push('cuko'); }
     if (order.wantKecap && !cb.hasKecap) { penalty += 0.12; boxMissing.push('kecap'); }
     if (order.wantSambal && !cb.hasSambal) { penalty += 0.12; boxMissing.push('sambal'); }
     const allMiss = [...missing, ...boxMissing];
     return {
       exactMatch: allMiss.length === 0,
-      packedMatch: boxMissing.length === 0 && (cb.hasKecap || cb.hasSambal || cb.hasCuko || cb.hasAcar),
+      packedMatch: boxMissing.length === 0 && (cb.hasKecap || cb.hasSambal || cb.hasAcar),
       penalty: Math.min(0.85, penalty),
       note: allMiss.length ? `Kurang: ${allMiss.slice(0, 2).join(', ')}` : '🎯 Pas Pesanan!'
     };
@@ -1990,15 +2363,13 @@ export class GameState {
       ? Math.min(0.55, (0.24 + (loc.ojolBonus || 0) + (phone.ojolBonus || 0)) * this.rt.events.ojolMult)
       : 0;
     const isOjol = Math.random() < ojolChance;
-
-    // 100% Martabak Telor Sapi — Made Fresh to Order!
     const wantedVariant = 'beef';
 
     if (isOjol) {
-      const qtyWanted = Math.random() < 0.65 ? 1 : 2;
+      const qtyWanted = Math.random() < 0.50 ? 1 : (Math.random() < 0.85 ? 2 : 3);
       const platform = OJOL_PLATFORMS[Math.floor(Math.random() * OJOL_PLATFORMS.length)];
       const skins = ['#d5a179', '#c9956e', '#c48f68', '#dfb08c'];
-      const order = this._generateCustomerOrder(false, true);
+      const order = this._generateCustomerOrder(qtyWanted, false, true);
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: true,
@@ -2026,6 +2397,9 @@ export class GameState {
         isQRIS: true,
         waitTime: 0,
         slotIndex: this.customers.length,
+        visitPhase: 'ordering', // ordering -> waiting_seated / waiting_standing -> collecting
+        orderTimer: 2.0,
+        seatSlot: -1,
         visualX: 1.15,
         bagBounce: 0,
         mood: 'happy',
@@ -2033,16 +2407,15 @@ export class GameState {
         leaveTimer: 0
       });
     } else {
-      // Adaptive local customer pool per world biome (Munich -> Lukas/Hannah, Tokyo -> Kenji/Yuki, Riyadh -> Tariq/Fatima, ID -> Mas Budi/Mbak Sari!)
       const biome = resolveStreetBiome(this.save.geo, this.rt.month, this.weather);
       const pool = REGIONAL_CUSTOMER_STYLES[biome.style] || CUSTOMER_STYLES;
       const style = pool[Math.floor(Math.random() * pool.length)];
       const visits = (this.save.regularCustomers && this.save.regularCustomers[style.name]) || 0;
       const isRegular = visits >= 2;
       const qtyWanted = isRegular
-        ? (Math.random() < 0.58 ? 1 : (Math.random() < 0.90 ? 2 : 3))
-        : (Math.random() < 0.78 ? 1 : 2);
-      const order = this._generateCustomerOrder(isRegular, false);
+        ? (Math.random() < 0.45 ? 1 : (Math.random() < 0.80 ? 2 : 3))
+        : (Math.random() < 0.58 ? 1 : (Math.random() < 0.86 ? 2 : 3));
+      const order = this._generateCustomerOrder(qtyWanted, isRegular, false);
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: false,
@@ -2058,6 +2431,9 @@ export class GameState {
         isQRIS: canOnline && Math.random() < 0.54,
         waitTime: 0,
         slotIndex: this.customers.length,
+        visitPhase: 'ordering',
+        orderTimer: 2.0,
+        seatSlot: -1,
         visualX: 1.15,
         bagBounce: 0,
         mood: 'happy',
@@ -2388,7 +2764,8 @@ export class GameState {
     if (this.griddle.temp < effectiveTarget) {
       this.griddle.temp = Math.min(effectiveTarget, this.griddle.temp + activeFlame.heatRate * (1 + (burnerLvl - 1) * 0.08) * dt);
     } else {
-      const coolSpeed = (this.griddle.flameLevel === 0 ? 4.8 : 2.6) * coolInsulation + (rainBlowIn ? 5.5 : 0);
+      // Residual wok oil heat cools gradually so turning off a hot burner still crisps the Martabak naturally!
+      const coolSpeed = (this.griddle.flameLevel === 0 ? 2.6 : 1.8) * coolInsulation + (rainBlowIn ? 4.5 : 0);
       this.griddle.temp = Math.max(effectiveTarget, this.griddle.temp - coolSpeed * dt);
     }
 
@@ -2432,14 +2809,16 @@ export class GameState {
           slot.side1Cook = 5;
         }
       }
-      if ((slot.stage === 'frying1' || slot.stage === 'frying2') && this.griddle.flameLevel > 0 && this.griddle.temp >= 92) {
+      // RESIDUAL OIL HEAT FRYING PHYSICS:
+      // Frying speed depends strictly on ACTUAL WOK OIL TEMPERATURE (griddle.temp >= 92°C) —
+      // turning the LPG burner OFF while oil is still hot STILL FRIES smoothly as oil cools down!
+      if ((slot.stage === 'frying1' || slot.stage === 'frying2') && this.griddle.temp >= 92) {
         const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
         const burnLimit = this.getWokBurnLimit(slot);
-        // Cooking speed strictly driven by LPG burner flame size (Kecil=3.4%/s, Sedang=7.0%/s, Besar=11.8%/s) & egg thickness!
-        const flameRates = [0, 3.4, 7.0, 11.8];
-        const baseFlameRate = flameRates[this.griddle.flameLevel] || 0;
-        const tempFactor = Math.max(0.55, Math.min(1.15, (this.griddle.temp - 80) / 85));
-        const rate = baseFlameRate * tempFactor * tier.cookRateMult;
+        // 95°C -> ~1.4%/s | 118°C (Kecil) -> ~3.0%/s | 158°C (Sedang) -> ~7.2%/s | 196°C (Besar) -> ~12.1%/s
+        const tempNorm = Math.max(0, Math.min(1.18, (this.griddle.temp - 86) / 106));
+        const oilRate = 0.8 + Math.pow(tempNorm, 1.35) * 10.8;
+        const rate = oilRate * tier.cookRateMult;
         if (slot.stage === 'frying1') {
           const prev = slot.side1Cook;
           slot.side1Cook = Math.min(burnLimit + 5, slot.side1Cook + rate * dt);
@@ -2489,28 +2868,43 @@ export class GameState {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
           this.employeeServeTimer = 1.0;
-          const ord = front?.order;
+          const ord = (front?.order?.items || []).find((it) => !it.fulfilled) || front?.order;
           if (ord) {
-            if (ord.wantAcar && !this.cutBoard.hasAcar && (this.save.stock.veggies || 0) > 0) { this.save.stock.veggies--; this.cutBoard.hasAcar = true; }
-            if (ord.wantCuko && !this.cutBoard.hasCuko && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; this.cutBoard.hasCuko = true; }
-            if (ord.wantKecap && !this.cutBoard.hasKecap && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; this.cutBoard.hasKecap = true; }
-            if (ord.wantSambal && !this.cutBoard.hasSambal && (this.save.stock.spices || 0) > 0) { this.save.stock.spices--; this.cutBoard.hasSambal = true; }
+            if (ord.wantAcar && !this.cutBoard.hasAcar && (this.save.stock.veggies || 0) > 0) this.cutBoard.hasAcar = true;
+            if (ord.wantKecap && !this.cutBoard.hasKecap && (this.save.stock.spices || 0) > 0) this.cutBoard.hasKecap = true;
+            if (ord.wantSambal && !this.cutBoard.hasSambal && (this.save.stock.spices || 0) > 0) this.cutBoard.hasSambal = true;
           }
           const bRes = this.boxCutBoard();
           if (bRes.ok) {
             this.employeeBubble = { text: '📦 Packing Dus + Bumbu!', timer: 1.6 };
           }
         }
-      } else if (this.cutBoard.stage === 'boxed' && front && front.qtyReceived < front.qtyWanted) {
+      } else if (this.cutBoard.stage === 'boxed' && front) {
         this.employeeServeTimer -= dt * speedMult;
         if (this.employeeServeTimer <= 0) {
-          this.employeeServeTimer = 1.1;
-          if (this.glass.pos < 0.82) { this.glass.target = 1.0; this.glass.autoReturn = true; }
-          this.cutBoard.stage = 'delivering';
-          this.cutBoard.deliverAnim = 0;
-          this.cutBoard.deliverTargetCustomerId = front.id;
-          this.employeeBubble = { text: '✓ Saji Fresh!', timer: 1.6 };
-          callbacks.onEmployeeAssist?.('Martabak Sapi Fresh', false);
+          this.employeeServeTimer = 1.0;
+          const stg = this.stageCutBoardBoxes();
+          if (stg.ok && stg.canDeliverAll) {
+            const delRes = this.startCompleteOrderDelivery();
+            if (delRes.ok) {
+              if (this.glass.pos < 0.82) { this.glass.target = 1.0; this.glass.autoReturn = true; }
+              this.employeeBubble = { text: `✓ Saji Lengkap (${delRes.count} dus)!`, timer: 1.8 };
+              callbacks.onEmployeeAssist?.(`${delRes.count} Dus Martabak`, false);
+            }
+          } else if (stg.ok) {
+            this.employeeBubble = { text: `📦 Siap ${stg.readyCount}/${stg.wanted} dus`, timer: 1.6 };
+          }
+        }
+      } else if (!this.deliverBundle && front && this.stagedBoxes.length >= front.qtyWanted) {
+        this.employeeServeTimer -= dt * speedMult;
+        if (this.employeeServeTimer <= 0) {
+          this.employeeServeTimer = 1.0;
+          const delRes = this.startCompleteOrderDelivery();
+          if (delRes.ok) {
+            if (this.glass.pos < 0.82) { this.glass.target = 1.0; this.glass.autoReturn = true; }
+            this.employeeBubble = { text: `✓ Saji Lengkap (${delRes.count} dus)!`, timer: 1.8 };
+            callbacks.onEmployeeAssist?.(`${delRes.count} Dus Martabak`, false);
+          }
         }
       } else {
         this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.9);
@@ -2587,7 +2981,34 @@ export class GameState {
       }
     }
 
+    // CUSTOMER MOVEMENT & UMBRELLA-CHAIR SEATING LIFECYCLE:
+    // 1. ordering (~2s at front counter 0.34) ->
+    // 2. waiting_seated (moves to umbrella waiting chairs 0.62..0.90 if owned!) OR waiting_standing (steps aside!) ->
+    // 3. collecting (steps back to counter 0.34 ONLY when ALL their ordered boxes are 100% ready!)
+    const chairSeats = this.getActiveChairObj().seats || 0;
+    const seatPositions = chairSeats === 2
+      ? [0.64, 0.80]
+      : chairSeats === 3
+        ? [0.61, 0.74, 0.87]
+        : [0.58, 0.69, 0.80, 0.90];
+    const usedSeats = new Set();
+    for (const c of this.customers) {
+      if (!c.leaving && c.visitPhase === 'waiting_seated' && c.seatSlot >= 0 && c.seatSlot < chairSeats) {
+        usedSeats.add(c.seatSlot);
+      } else if (!c.leaving && c.visitPhase === 'waiting_seated') {
+        c.seatSlot = -1;
+        c.visitPhase = 'waiting_standing';
+      }
+    }
+    const claimFreeSeat = () => {
+      for (let s = 0; s < chairSeats; s++) {
+        if (!usedSeats.has(s)) { usedSeats.add(s); return s; }
+      }
+      return -1;
+    };
+
     let queuePos = 0;
+    const frontActive = this.getFrontCustomer();
     for (let i = this.customers.length - 1; i >= 0; i--) {
       const c = this.customers[i];
       if (c.bagBounce > 0) c.bagBounce = Math.max(0, c.bagBounce - dt * 4);
@@ -2597,17 +3018,64 @@ export class GameState {
         if (c.leaveTimer > 1.15) this.customers.splice(i, 1);
         continue;
       }
-      const targetX = queuePos === 0 ? 0.34 : 0.61 + (queuePos - 1) * 0.155;
+
       c.slotIndex = queuePos;
-      c.visualX += (targetX - c.visualX) * Math.min(1, dt * 6.5);
-      if (queuePos === 0) {
+      const isFront = frontActive && c.id === frontActive.id;
+      const allReadyForFront = isFront && (this.stagedBoxes.length >= c.qtyWanted || (this.deliverBundle && this.deliverBundle.customerId === c.id));
+
+      if (allReadyForFront) {
+        c.visitPhase = 'collecting';
+        c.seatSlot = -1;
+      } else if (c.visitPhase === 'ordering') {
+        if (Math.abs(c.visualX - 0.34) < 0.08) {
+          c.orderTimer = Math.max(0, (c.orderTimer || 0) - dt);
+          if (c.orderTimer <= 0) {
+            const seat = claimFreeSeat();
+            if (seat >= 0) {
+              c.visitPhase = 'waiting_seated';
+              c.seatSlot = seat;
+            } else {
+              c.visitPhase = 'waiting_standing';
+              c.seatSlot = -1;
+            }
+          }
+        }
+      } else if (c.visitPhase === 'waiting_standing' && chairSeats > 0) {
+        const seat = claimFreeSeat();
+        if (seat >= 0) {
+          c.visitPhase = 'waiting_seated';
+          c.seatSlot = seat;
+        }
+      }
+
+      let targetX = 0.34;
+      if (c.visitPhase === 'ordering' || c.visitPhase === 'collecting') {
+        targetX = 0.34;
+      } else if (c.visitPhase === 'waiting_seated' && c.seatSlot >= 0) {
+        targetX = seatPositions[c.seatSlot] ?? (0.64 + c.seatSlot * 0.11);
+      } else {
+        targetX = 0.62 + Math.min(3, queuePos) * 0.11;
+      }
+
+      c.visualX += (targetX - c.visualX) * Math.min(1, dt * 5.2);
+      if (isFront) {
         c.waitTime += dt;
-        c.mood = c.waitTime < 38 ? 'happy' : 'calm';
+        c.mood = c.waitTime < 45 ? 'happy' : 'calm';
       }
       queuePos++;
     }
 
-    if (this.cutBoard.stage === 'delivering') {
+    if (this.deliverBundle) {
+      this.deliverBundle.anim += dt * 1.48;
+      if (this.deliverBundle.anim >= 0.72 && this.glass.autoReturn) {
+        this.glass.target = this.glass.userTarget;
+        this.glass.autoReturn = false;
+        callbacks.onGlassAutoClose?.();
+      }
+      if (this.deliverBundle.anim >= 1) {
+        this._finishBundleHandover(callbacks);
+      }
+    } else if (this.cutBoard.stage === 'delivering') {
       this.cutBoard.deliverAnim += dt * 1.48;
       if (this.cutBoard.deliverAnim >= 0.72 && this.glass.autoReturn) {
         this.glass.target = this.glass.userTarget;
@@ -2622,6 +3090,58 @@ export class GameState {
     if (this.closingQueueMode && this.customers.length === 0) {
       this.closeNow(callbacks);
     }
+  }
+
+  _finishBundleHandover(callbacks) {
+    const bundle = this.deliverBundle;
+    this.deliverBundle = null;
+    if (!bundle) return;
+    const customer = this.customers.find((c) => c.id === bundle.customerId) || this.getFrontCustomer();
+    if (!customer) return;
+
+    const boxes = bundle.boxes || [];
+    let allExact = true;
+    let avgPenalty = 0;
+    let avgTemp = 92;
+    let avgQuality = 90;
+    let bestTier = null;
+    const notes = [];
+
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      const itemOrder = (customer.order?.items && customer.order.items[box.matchedItemIdx >= 0 ? box.matchedItemIdx : i]) || customer.order;
+      const tier = getMartabakEggTier(box.chickenEggs || 0, box.duckEggs || 0);
+      if (!bestTier || tier.total > bestTier.total) bestTier = tier;
+      const match = this.evaluateOrderMatch(itemOrder, box);
+      const portionPrice = this.getMartabakTotalPrice(box);
+
+      customer.qtyReceived++;
+      customer.pendingTotal += portionPrice;
+      avgPenalty += match.penalty;
+      avgTemp = Math.min(avgTemp, box.serveTemp || 90);
+      avgQuality = Math.min(avgQuality, box.quality || 85);
+
+      if (match.exactMatch) {
+        customer.matchedCount = (customer.matchedCount || 0) + 1;
+        this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
+      } else {
+        allExact = false;
+        if (match.note) notes.push(match.note);
+      }
+      if (tier.total >= 3) this.save.dailyStats.jumboSold = (this.save.dailyStats.jumboSold || 0) + 1;
+      if (match.packedMatch) this.save.dailyStats.packedComplete = (this.save.dailyStats.packedComplete || 0) + 1;
+      if (this.save.geo?.isInternational) this.addCountryFame(Math.max(3, tier.fameBonus + (match.exactMatch ? 1 : 0)));
+      if (tier.isViral) callbacks.onToast?.(`📸 VIRAL! Martabak Sapi ${tier.total} Telur (${tier.tier}) direkam pembeli!`);
+      this.save.dailyStats.portionsSold++;
+      this.save.totalPortionsSold++;
+    }
+
+    customer.bagBounce = 1.0;
+    if (notes.length) {
+      callbacks.onToast?.(`💬 ${customer.style.name}: "${notes[0]}"`, 2200);
+    }
+    const pen = boxes.length ? avgPenalty / boxes.length : 0;
+    this._checkCustomerOrderComplete(customer, avgTemp >= 68, avgQuality >= 68, callbacks, false, allExact, bestTier, pen);
   }
 
   _finishPortionHandover(callbacks) {
@@ -2774,10 +3294,12 @@ export class GameState {
   buyStock(stockId) {
     const item = STOCK_ITEMS.find((s) => s.id === stockId);
     if (!item) return false;
+    const perm = this.canBuyStockNow(stockId);
+    if (!perm.allowed) return false;
     const maxCap = this.getStockMax(item);
     const current = this.save.stock[stockId] || 0;
     const { cost } = this.getStockMarketInfo(item);
-    if (current >= maxCap || !this.spendMoney(cost, false, `Belanja ${item.name}`)) return false;
+    if (current >= maxCap || !this.spendMoney(cost, false, perm.isWarung ? `Beli Warung: ${item.name}` : `Belanja Pasar: ${item.name}`)) return false;
 
     this.save.dailyStats.shopExpenses += cost;
     this.save.stock[stockId] = Math.min(maxCap, current + item.packQty);
@@ -2788,6 +3310,7 @@ export class GameState {
   restockAllNeeded() {
     let bought = 0;
     for (const item of STOCK_ITEMS) {
+      if (!this.canBuyStockNow(item.id).allowed) continue;
       const maxCap = this.getStockMax(item);
       const safeCap = this.getSafeColdCapacity(item);
       const targetCap = item.perishable ? Math.min(maxCap, Math.max(20, safeCap)) : maxCap;
@@ -3485,16 +4008,12 @@ export class GameState {
     if (this.save.finance.lastCateringDate === this.rt.dateKey) {
       return { ok: false, reason: 'Borongan/Pre-Order hari ini sudah selesai ✓' };
     }
-    if (this.save.stock.buns < 15 || (this.save.stock.beef + this.save.stock.chicken) < 15 || this.save.stock.wrappers < 15) {
-      return { ok: false, reason: 'Butuh minimal 15 roti, 15 daging & 15 bungkus!' };
+    if ((this.save.stock.buns || 0) < 15 || (this.save.stock.beef || 0) < 15 || (this.save.stock.wrappers || 0) < 15) {
+      return { ok: false, reason: 'Butuh minimal 15 kulit, 15 daging sapi & 15 dus!' };
     }
     this.save.stock.buns -= 15;
     this.save.stock.wrappers -= 15;
-    let left = 15;
-    const ch = Math.min(left, this.save.stock.chicken);
-    this.save.stock.chicken -= ch;
-    left -= ch;
-    this.save.stock.beef = Math.max(0, this.save.stock.beef - left);
+    this.save.stock.beef = Math.max(0, (this.save.stock.beef || 0) - 15);
 
     const perPortion = this.getBaseMenuPrice('beef');
     const totalPay = Math.round(perPortion * 15 * 1.15); // +15% paket lengkap!

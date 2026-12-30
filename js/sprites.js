@@ -101,9 +101,9 @@ class SpriteManager {
     this.proc.realWokPan = this._makeRealisticCastIronWok(340, 320);
     this.proc.realDoughStretched = this._makeRealisticStretchedDough(260, 240);
     this.proc.realKecapBasin = this._makeBasinKecapManis(128, 92);
-    this.proc.realWaitingChairPlastic = this._makeWaitingChairPlastic(88, 108);
-    this.proc.realWaitingBenchWood = this._makeWaitingBenchWood(210, 96);
-    this.proc.realWaitingCafeSet = this._makeWaitingCafeSet(230, 108);
+    this.proc.realWaitingChairPlastic = this._makeWaitingChairPlastic(140, 175);
+    this.proc.realWaitingBenchWood = this._makeWaitingBenchWood(240, 195);
+    this.proc.realWaitingCafeSet = this._makeWaitingCafeSet(265, 205);
     this.proc.realHandKneadLeft = this._makeRealisticHandSprite(180, 230, true, 'none');
     this.proc.realHandKneadRight = this._makeRealisticHandSprite(180, 230, false, 'none');
     this.proc.realHandSutil = this._makeRealisticHandSprite(200, 280, false, 'sutil');
@@ -1088,83 +1088,163 @@ class SpriteManager {
     return c;
   }
 
-  // ==================== REALISTIC WAITING CHAIR SPRITES (PLASTIC, WOOD BENCH, CAFE SET) ====================
+  // Helper: Draw a realistic striped Indonesian Street-Food Umbrella Canopy (Payung Tenda Warung)!
+  _drawUmbrellaCanopy(ctx, cx, canopyY, rx, ry, poleBottomY, colA, colB, poleColor = '#cbd5e1') {
+    // Center support pole & metal rib tips
+    ctx.fillStyle = poleColor;
+    ctx.fillRect(cx - 2.6, canopyY - 2, 5.2, Math.max(12, poleBottomY - canopyY));
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(cx + 0.5, canopyY, 2.2, Math.max(12, poleBottomY - canopyY));
+
+    // Cast warm shade shadow below umbrella onto seats
+    ctx.fillStyle = 'rgba(8, 12, 22, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(cx, canopyY + ry * 0.52, rx * 0.92, ry * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 6-panel striped dome canopy
+    const panels = 6;
+    const apexY = canopyY - ry * 0.95;
+    for (let i = 0; i < panels; i++) {
+      const t0 = i / panels;
+      const t1 = (i + 1) / panels;
+      const x0 = cx - rx + t0 * rx * 2;
+      const x1 = cx - rx + t1 * rx * 2;
+      const y0 = canopyY + Math.sin(t0 * Math.PI) * (ry * 0.26);
+      const y1 = canopyY + Math.sin(t1 * Math.PI) * (ry * 0.26);
+      ctx.fillStyle = i % 2 === 0 ? colA : colB;
+      ctx.beginPath();
+      ctx.moveTo(cx, apexY);
+      ctx.quadraticCurveTo((cx + x0) * 0.5, canopyY - ry * 0.55, x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) * 0.5, Math.max(y0, y1) + 4, x1, y1);
+      ctx.quadraticCurveTo((cx + x1) * 0.5, canopyY - ry * 0.55, cx, apexY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Scalloped hanging awning trim along lower edge
+    const trimCount = 8;
+    const tw = (rx * 2) / trimCount;
+    for (let i = 0; i < trimCount; i++) {
+      const sx = cx - rx + i * tw;
+      ctx.fillStyle = i % 2 === 0 ? colA : colB;
+      ctx.beginPath();
+      ctx.moveTo(sx, canopyY + 2);
+      ctx.lineTo(sx + tw, canopyY + 2);
+      ctx.quadraticCurveTo(sx + tw * 0.5, canopyY + 12, sx, canopyY + 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Glossy sunlit top finial cap
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(cx, apexY - 2, 4.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // ==================== REALISTIC WAITING CHAIR SPRITES WITH PAYUNG TENDA (UMBRELLA CANOPY!) ====================
   _makeWaitingChairPlastic(w, h) {
     const c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
-    // Shadow
+    const seatTop = h * 0.44;
+    // Striped red & cream Indonesian warung umbrella shading the chair!
+    this._drawUmbrellaCanopy(ctx, w * 0.5, h * 0.24, w * 0.46, h * 0.20, h * 0.90, '#dc2626', '#fef3c7', '#94a3b8');
+
+    // Chair shadow
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.92, w * 0.36, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.93, w * 0.34, h * 0.05, 0, 0, Math.PI * 2); ctx.fill();
     // Back legs & front legs (classic red Indonesian warung monobloc plastic chair!)
-    ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(w * 0.24, h * 0.54); ctx.lineTo(w * 0.18, h * 0.91);
-    ctx.moveTo(w * 0.76, h * 0.54); ctx.lineTo(w * 0.82, h * 0.91);
-    ctx.moveTo(w * 0.30, h * 0.56); ctx.lineTo(w * 0.27, h * 0.86);
-    ctx.moveTo(w * 0.70, h * 0.56); ctx.lineTo(w * 0.73, h * 0.86);
+    ctx.moveTo(w * 0.28, seatTop + h * 0.25); ctx.lineTo(w * 0.23, h * 0.92);
+    ctx.moveTo(w * 0.72, seatTop + h * 0.25); ctx.lineTo(w * 0.77, h * 0.92);
+    ctx.moveTo(w * 0.33, seatTop + h * 0.27); ctx.lineTo(w * 0.30, h * 0.88);
+    ctx.moveTo(w * 0.67, seatTop + h * 0.27); ctx.lineTo(w * 0.70, h * 0.88);
     ctx.stroke();
     // Backrest with vertical warung slats
-    const backG = ctx.createLinearGradient(0, h * 0.10, 0, h * 0.56);
+    const backG = ctx.createLinearGradient(0, seatTop, 0, seatTop + h * 0.26);
     backG.addColorStop(0, '#ef4444'); backG.addColorStop(1, '#b91c1c');
     ctx.fillStyle = backG;
-    ctx.beginPath(); ctx.roundRect(w * 0.20, h * 0.12, w * 0.60, h * 0.42, [10, 10, 3, 3]); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(w * 0.25, seatTop, w * 0.50, h * 0.25, [8, 8, 3, 3]); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     for (let i = 0; i < 4; i++) {
-      ctx.beginPath(); ctx.roundRect(w * (0.27 + i * 0.13), h * 0.19, w * 0.07, h * 0.27, 3); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(w * (0.30 + i * 0.11), seatTop + h * 0.04, w * 0.06, h * 0.16, 2); ctx.fill();
     }
     // Molded glossy seat
-    const seatG = ctx.createLinearGradient(w * 0.14, h * 0.50, w * 0.86, h * 0.62);
+    const seatG = ctx.createLinearGradient(w * 0.20, seatTop + h * 0.22, w * 0.80, seatTop + h * 0.30);
     seatG.addColorStop(0, '#f87171'); seatG.addColorStop(0.5, '#dc2626'); seatG.addColorStop(1, '#991b1b');
     ctx.fillStyle = seatG;
-    ctx.beginPath(); ctx.roundRect(w * 0.14, h * 0.50, w * 0.72, h * 0.11, 5); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(w * 0.20, seatTop + h * 0.23, w * 0.60, h * 0.08, 4); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(w * 0.20, h * 0.515, w * 0.60, 2.5);
+    ctx.fillRect(w * 0.24, seatTop + h * 0.24, w * 0.52, 2);
     return c;
   }
 
   _makeWaitingBenchWood(w, h) {
     const c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
+    const benchY = h * 0.50;
+    // Large blue & gold Indonesian street umbrella canopy over the wooden bench!
+    this._drawUmbrellaCanopy(ctx, w * 0.50, h * 0.25, w * 0.47, h * 0.21, h * 0.90, '#1d4ed8', '#fbbf24', '#78350f');
+
     ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.90, w * 0.45, h * 0.07, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(w * 0.5, h * 0.92, w * 0.44, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
     // Wooden bench legs & crossbeam
     ctx.fillStyle = '#451a03';
-    ctx.fillRect(w * 0.12, h * 0.46, 10, h * 0.44);
-    ctx.fillRect(w * 0.82, h * 0.46, 10, h * 0.44);
-    ctx.fillRect(w * 0.15, h * 0.70, w * 0.70, 7);
+    ctx.fillRect(w * 0.12, benchY + h * 0.14, 10, h * 0.28);
+    ctx.fillRect(w * 0.82, benchY + h * 0.14, 10, h * 0.28);
+    ctx.fillRect(w * 0.15, benchY + h * 0.29, w * 0.70, 6);
     // Backrest teak slat
-    const topG = ctx.createLinearGradient(0, h * 0.16, 0, h * 0.34);
+    const topG = ctx.createLinearGradient(0, benchY, 0, benchY + h * 0.12);
     topG.addColorStop(0, '#b45309'); topG.addColorStop(1, '#78350f');
     ctx.fillStyle = topG;
     ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(w * 0.06, h * 0.16, w * 0.88, h * 0.17, 5); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(w * 0.07, benchY, w * 0.86, h * 0.11, 5); ctx.fill(); ctx.stroke();
     // Seat teak plank with wood grain sheen
-    const seatG = ctx.createLinearGradient(0, h * 0.44, 0, h * 0.58);
+    const seatG = ctx.createLinearGradient(0, benchY + h * 0.14, 0, benchY + h * 0.24);
     seatG.addColorStop(0, '#d97706'); seatG.addColorStop(0.5, '#92400e'); seatG.addColorStop(1, '#5a260a');
     ctx.fillStyle = seatG;
-    ctx.beginPath(); ctx.roundRect(w * 0.04, h * 0.44, w * 0.92, h * 0.14, 5); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(w * 0.05, benchY + h * 0.14, w * 0.90, h * 0.10, 5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = 'rgba(255,235,195,0.22)';
-    ctx.fillRect(w * 0.08, h * 0.46, w * 0.84, 2.5);
+    ctx.fillRect(w * 0.09, benchY + h * 0.155, w * 0.82, 2.2);
     return c;
   }
 
   _makeWaitingCafeSet(w, h) {
     const c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
-    // Draw sleek cushioned cafe bench + small side bistro table!
-    const bench = this._makeWaitingBenchWood(w * 0.78, h);
-    ctx.drawImage(bench, 0, 0);
+    const benchY = h * 0.50;
+    // Wide luxury emerald & cream cafe patio umbrella!
+    this._drawUmbrellaCanopy(ctx, w * 0.50, h * 0.24, w * 0.48, h * 0.21, h * 0.90, '#047857', '#fef3c7', '#334155');
+
+    // Cushioned wooden cafe bench
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath(); ctx.ellipse(w * 0.46, h * 0.92, w * 0.42, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(w * 0.09, benchY + h * 0.14, 9, h * 0.28);
+    ctx.fillRect(w * 0.66, benchY + h * 0.14, 9, h * 0.28);
+    const topG = ctx.createLinearGradient(0, benchY, 0, benchY + h * 0.12);
+    topG.addColorStop(0, '#b45309'); topG.addColorStop(1, '#78350f');
+    ctx.fillStyle = topG;
+    ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(w * 0.05, benchY, w * 0.68, h * 0.11, 5); ctx.fill(); ctx.stroke();
+    const seatG = ctx.createLinearGradient(0, benchY + h * 0.14, 0, benchY + h * 0.24);
+    seatG.addColorStop(0, '#d97706'); seatG.addColorStop(1, '#5a260a');
+    ctx.fillStyle = seatG;
+    ctx.beginPath(); ctx.roundRect(w * 0.04, benchY + h * 0.14, w * 0.70, h * 0.10, 5); ctx.fill(); ctx.stroke();
     // Warm cream seat cushion
     ctx.fillStyle = '#fef3c7';
-    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(w * 0.05, h * 0.39, w * 0.68, h * 0.08, 6); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.roundRect(w * 0.06, benchY + h * 0.10, w * 0.66, h * 0.06, 5); ctx.fill(); ctx.stroke();
     // Bistro waiting side table on right
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(w * 0.86, h * 0.42, 6, h * 0.46);
-    ctx.beginPath(); ctx.ellipse(w * 0.89, h * 0.88, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(w * 0.85, benchY + h * 0.12, 6, h * 0.30);
+    ctx.beginPath(); ctx.ellipse(w * 0.88, h * 0.90, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f59e0b';
     ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(w * 0.76, h * 0.38, w * 0.22, 8, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(w * 0.76, benchY + h * 0.09, w * 0.22, 8, 4); ctx.fill(); ctx.stroke();
     return c;
   }
 

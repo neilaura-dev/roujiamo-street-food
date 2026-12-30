@@ -1,4 +1,4 @@
-const CACHE_NAME = 'martabak-telor-sim-v30';
+const CACHE_NAME = 'martabak-telor-sim-v31';
 const STATIC_IMAGES = [
   './icon.svg',
   './img/kendaraan/rxking.webp',
@@ -42,7 +42,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.hostname.includes('open-meteo.com')) return;
+  if (url.hostname.includes('open-meteo.com') || url.hostname.includes('googleapis.com') || url.hostname.includes('gstatic.com')) return;
 
   const isCodeOrPage = event.request.mode === 'navigate'
     || url.pathname.endsWith('.html')
