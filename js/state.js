@@ -94,8 +94,9 @@ export function createInitialSave() {
       buns: 28,      // Bola Adonan Kulit Martabak (terigu + rendaman minyak)
       eggs: 54,      // Telur Ayam Segar (bisa pakai BERAPAPUN butir!)
       beef: 28,      // Daging Sapi Cincang Gurih (100% Daging Sapi!)
+      oil: 32,       // Minyak Goreng Kemasan (2 Liter / 32 takaran goreng & siram wajan!)
       veggies: 36,   // Daun Bawang, Bawang Goreng, Cabai Rawit & Acar Timun
-      spices: 44,    // Kecap Manis, Saus Sambal & Minyak Goreng
+      spices: 44,    // Kecap Manis, Saus Sambal & Garam Merica
       wrappers: 32,  // Dus Batik Martabak & Kertas Minyak
       lpg: 2
     },
@@ -137,6 +138,7 @@ export function createInitialSave() {
     onlineSellingEnabled: false, // Toggleable ON/OFF Jual Online (Ojol -18% or Antar Karyawan pakai Motor 0% komisi!)
     onlineDeliveryMode: 'auto',  // 'auto' | 'employee' | 'ojol'
     bgmMuted: false,
+    lastBlackoutCycleDay: -20,   // Mati lampu bergilir PLN SANGAT JARANG (sebulan-dua bulan sekali, bukan tiap hari!)
     activeLocation: 'gang',
     lapakContract: { locationId: null, daysLeft: 0 },
     // 1 Employee with Customizable Salary vs UMR 2026 & Real-Time Offline Sales!
@@ -259,7 +261,8 @@ export class GameState {
     this.spoilageNotice = null;
 
     this.griddle = { flameLevel: 0, temp: 32, bunTemp: 30 }; // Kompor selalu mati saat mulai hari baru!
-    this.shiftMood = 'sepi'; // 'sepi' (3-4 walk-in/malam) | 'tenang' (4-6) | 'ramai' (6-9)
+    this.shiftMood = 'sedang'; // 'sepi' | 'sedang' | 'ramai' | 'ngantri'
+    this.shiftWaveTimer = 170; // Gelombang keramaian organik dalam 1 sesi
     this.shiftCrossedMidnight = false;
     this.onlineSpawnTimer = 28;
     this.employeeDelivery = null; // { customerName, km, timer, totalTime, payout, deliveryFee, boxesCount, vehicleId }
@@ -463,8 +466,8 @@ export class GameState {
     const beefUnits = Math.max(1, Math.floor(eggs / 2));
     const vegUnits = (box?.hasScallion ? beefUnits : 0) + (box?.hasFriedOnion ? beefUnits : 0) + (box?.hasChili ? beefUnits : 0) + (box?.hasAcar ? 1 : 0);
     const spiceUnits = (box?.hasKecap ? 1 : 0) + (box?.hasSambal ? 1 : 0);
-    // Realistic base HPP per sold box: Rp 1.000 kulit + Rp 1.500/telur + Rp 4.000/sapi + Rp 400/sayur + Rp 400/bumbu + Rp 600 dus + ~Rp 600 LPG!
-    const baseIdr = 1000 + eggs * 1500 + beefUnits * 4000 + vegUnits * 400 + spiceUnits * 400 + 600 + 600;
+    // Realistic base HPP per sold box: Rp 1.000 kulit + Rp 1.500/telur + Rp 4.000/sapi + Rp 1.000 minyak goreng + Rp 400/sayur + Rp 400/bumbu + Rp 600 dus + ~Rp 600 LPG!
+    const baseIdr = 1000 + eggs * 1500 + beefUnits * 4000 + 1000 + vegUnits * 400 + spiceUnits * 400 + 600 + 600;
     return Math.round(baseIdr * ci);
   }
 
@@ -692,6 +695,8 @@ export class GameState {
     if (typeof merged.onlineSellingEnabled !== 'boolean') merged.onlineSellingEnabled = false;
     if (!['auto', 'employee', 'ojol'].includes(merged.onlineDeliveryMode)) merged.onlineDeliveryMode = 'auto';
     if (typeof merged.bgmMuted !== 'boolean') merged.bgmMuted = false;
+    if (typeof merged.lastBlackoutCycleDay !== 'number' || !Number.isFinite(merged.lastBlackoutCycleDay)) merged.lastBlackoutCycleDay = -20;
+    if (typeof merged.stock.oil !== 'number' || !Number.isFinite(merged.stock.oil)) merged.stock.oil = 32;
     return merged;
   }
 
@@ -1005,9 +1010,49 @@ export class GameState {
   }
 
   getShiftMoodLabel() {
-    if (this.shiftMood === 'sepi') return '🌙 Suasana Sepi / Tenang';
-    if (this.shiftMood === 'ramai') return '🔥 Suasana Cukup Ramai';
-    return '✨ Suasana Normal';
+    if (this.shiftMood === 'sepi') return '🌙 Suasana Sepi / Lengang';
+    if (this.shiftMood === 'ngantri') return '🔥 Ramai Ngantri!';
+    if (this.shiftMood === 'ramai') return '✨ Ramai Lancar';
+    return '🌤️ Suasana Santai / Sedang';
+  }
+
+  // Organic crowd mood roll: Jumat sore (≥16:00) – Minggu malam paling sering ramai/ngantri,
+  // tapi hari lain (Senin–Kamis) juga bisa sepi, sedang, ramai, atau mendadak ngantri!
+  rollShiftCrowdMood(dow = null, hourFloat = null) {
+    const d = dow ?? this.rt?.dow ?? 1;
+    const h = hourFloat ?? this.rt?.hourFloat ?? 17;
+    const isPeakWeekend = (d === 5 && h >= 16.0) || d === 6 || d === 0;
+    const r = Math.random();
+    if (isPeakWeekend) {
+      // Jumat sore – Minggu malam: ~42% ngantri, ~36% ramai, ~16% sedang, ~6% sepi
+      if (r < 0.06) return 'sepi';
+      if (r < 0.22) return 'sedang';
+      if (r < 0.58) return 'ramai';
+      return 'ngantri';
+    }
+    // Senin – Jumat siang: variatif alami (~26% sepi, ~34% sedang, ~26% ramai, ~14% ngantri!)
+    if (r < 0.26) return 'sepi';
+    if (r < 0.60) return 'sedang';
+    if (r < 0.86) return 'ramai';
+    return 'ngantri';
+  }
+
+  // Drizzle real Minyak Goreng from bottle onto the flat wok (consumes 1 oil stock, boosts oil crispness & cleanliness!)
+  drizzleWokOil() {
+    if ((this.save.stock.oil || 0) <= 0) {
+      return { ok: false, reason: '🛢️ Minyak Goreng habis! Beli di Warung (🏪) atau Pasar!' };
+    }
+    this.save.stock.oil--;
+    this.oilDrizzleAnim = 1.0;
+    this.save.hygiene = Math.min(100, (this.save.hygiene || 80) + 4);
+    const slot = this.wokSlots && this.wokSlots[0];
+    if (slot && (slot.stage === 'frying1' || slot.stage === 'frying2')) {
+      slot.oilWave = 1.0;
+      if (slot.stage === 'frying1') slot.oilBasted1++;
+      else slot.oilBasted2++;
+    }
+    this.persist();
+    return { ok: true, remaining: this.save.stock.oil };
   }
 
   getHomeObj() {
@@ -1397,6 +1442,7 @@ export class GameState {
       const canCookFresh = (this.save.stock.buns || 0) >= 1
         && (this.save.stock.eggs || 0) >= 2
         && (this.save.stock.beef || 0) >= 1
+        && (this.save.stock.oil || 0) >= 1
         && (this.save.stock.wrappers || 0) >= 1;
 
       if (canCookFresh) {
@@ -1405,6 +1451,7 @@ export class GameState {
         this.save.stock.buns--;
         this.save.stock.eggs -= wantEggs;
         this.save.stock.beef--;
+        this.save.stock.oil--;
         this.save.stock.wrappers--;
         if ((this.save.stock.veggies || 0) > 0) this.save.stock.veggies = Math.max(0, this.save.stock.veggies - 2);
         if ((this.save.stock.spices || 0) > 0) this.save.stock.spices = Math.max(0, this.save.stock.spices - 1);
@@ -1428,7 +1475,7 @@ export class GameState {
         }
         soldPortions++;
       } else {
-        stopReason = 'Stok bola kulit / telur / daging sapi / dus habis saat offline';
+        stopReason = 'Stok bola kulit / telur / daging sapi / minyak goreng / dus habis saat offline';
         break;
       }
     }
@@ -1611,14 +1658,15 @@ export class GameState {
     this.prepTasks = { veggies: true, broth: true, chili: true };
     this.customers = [];
 
-    // Realistic evening crowd mood: sering ada hari sepi/tenang (~3-4 walk-in jam 17-24) sehingga Jual Online sangat terasa gunanya!
-    const moodRoll = Math.random();
-    const isWeekend = this.rt.dow === 0 || this.rt.dow === 6;
-    if (moodRoll < (isWeekend ? 0.35 : 0.56)) this.shiftMood = 'sepi';
-    else if (moodRoll < (isWeekend ? 0.72 : 0.86)) this.shiftMood = 'tenang';
-    else this.shiftMood = 'ramai';
+    // Varied organic crowd mood: bisa sepi, sedang, ramai, atau ngantri (Jumat sore–Minggu malam paling ramai, hari lain juga bisa ramai!)
+    this.shiftMood = this.rollShiftCrowdMood(this.rt.dow, this.rt.hourFloat);
+    this.shiftWaveTimer = 150 + Math.random() * 90;
     // Natural unhurried first arrival so player can turn on the LPG stove & warm the oil first!
-    this.spawnTimer = 16 + Math.random() * 14;
+    this.spawnTimer = this.shiftMood === 'ngantri'
+      ? (10 + Math.random() * 8)
+      : this.shiftMood === 'ramai'
+        ? (13 + Math.random() * 10)
+        : (16 + Math.random() * 14);
     this.onlineSpawnTimer = 22 + Math.random() * 16;
 
     const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
@@ -1670,7 +1718,7 @@ export class GameState {
 
   hasLowStock() {
     const s = this.save.stock;
-    return (s.buns || 0) <= 5 || (s.eggs || 0) <= 8 || (s.beef || 0) <= 6 || (s.wrappers || 0) <= 5 || (this.save.lpgPercent <= 20 && (s.lpg || 0) === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
+    return (s.buns || 0) <= 5 || (s.eggs || 0) <= 8 || (s.beef || 0) <= 6 || (s.oil || 0) <= 5 || (s.wrappers || 0) <= 5 || (this.save.lpgPercent <= 20 && (s.lpg || 0) === 0) || this.save.homeKwh <= 2.5 || this.save.dataGb <= 0.5;
   }
 
   // Player-adjustable selling prices for Martabak Sapi, Ayam & Kambing (scaled to active country's currency!)
@@ -1920,6 +1968,9 @@ export class GameState {
     if ((this.save.stock.beef || 0) < scale) {
       return { ok: false, reason: `🥩 Daging Sapi kurang untuk ${batchN} Porsi / ${totalEggs}T (butuh ${scale}, sisa ${this.save.stock.beef || 0})!` };
     }
+    if ((this.save.stock.oil || 0) < batchN) {
+      return { ok: false, reason: `🛢️ Minyak Goreng kurang untuk ${batchN} Porsi (butuh ${batchN}, sisa ${this.save.stock.oil || 0})! Beli di Warung (🏪) / Pasar` };
+    }
     const vegCount = (cup.hasScallion ? 1 : 0) + (cup.hasFriedOnion ? 1 : 0) + (cup.hasChili ? 1 : 0);
     if (vegCount > 0 && (this.save.stock.veggies || 0) < vegCount * scale) {
       this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - Math.min(this.save.stock.veggies || 0, vegCount * scale));
@@ -1927,6 +1978,7 @@ export class GameState {
       this.save.stock.veggies -= vegCount * scale;
     }
     this.save.stock.beef -= scale;
+    this.save.stock.oil -= batchN;
 
     slot.stage = 'filled';
     slot.meatType = 'beef';
@@ -3172,19 +3224,25 @@ export class GameState {
       }
     }
 
-    // Dynamic World Events: PLN Blackout, Satpol PP (only on illegal sidewalk 'gang'), Food Vlogger!
+    // Dynamic World Events:
+    // - PLN rolling blackout ("pemadaman bergilir") is GENUINELY RARE: max once every ~30-60 in-game days (sebulan-dua bulan sekali), NEVER every night!
+    // - Satpol PP only on illegal sidewalk 'gang'; occasional Food Vlogger boost!
     this.worldEventTimer -= dt;
     if (this.worldEventTimer <= 0) {
-      this.worldEventTimer = 260 + Math.random() * 200;
+      this.worldEventTimer = 320 + Math.random() * 260;
       const roll = Math.random();
-      if (roll < 0.34 && this.rt.sun.isDark) {
+      const curCycle = this.save.cycleDay || 1;
+      const daysSinceBlackout = curCycle - (this.save.lastBlackoutCycleDay ?? -20);
+      const canRollingBlackout = this.rt.sun.isDark && curCycle >= 15 && daysSinceBlackout >= 28;
+      if (canRollingBlackout && roll < 0.045) {
+        this.save.lastBlackoutCycleDay = curCycle;
         this.blackoutTimer = 28;
         if (this.save.ownedHousehold.includes('genset')) {
-          callbacks.onToast?.('🔋 Mati lampu PLN! Gensetmu menyala terang — pembeli merapat!', 3600);
+          callbacks.onToast?.('🔋 Pemadaman bergilir PLN! Gensetmu menyala terang — jualan tetap lancar!', 3600);
         } else {
-          callbacks.onToast?.('⚡ Mati lampu PLN 28 detik! Beli Genset di Aset biar tetap terang', 3600);
+          callbacks.onToast?.('⚡ Pemadaman bergilir PLN sesaat! Beli Genset di Aset buat jaga-jaga', 3600);
         }
-      } else if (roll < 0.56 && loc.isTrotoarLiar) {
+      } else if (roll < 0.24 && loc.isTrotoarLiar) {
         const cashRiskLimit = this.getScaledCost(2000000, 'local');
         if (this.save.cash > cashRiskLimit && Math.random() < 0.55) {
           if (this.save.ownedHousehold.includes('cctv')) {
@@ -3207,14 +3265,27 @@ export class GameState {
           }
           callbacks.onToast?.('🚨 Teguran trotoar (-Rp 15rb)! Daftar NIB OSS di Bank atau sewa lapak resmi biar bebas penertiban!', 3800);
         }
-      } else {
+      } else if (roll > 0.72) {
         this.vloggerBoostTimer = 75;
-        this._pushReview('Food Vlogger Lokal', 'TikTok / Maps', 5, `Lagi viral di ${this.save.geo.district || this.save.geo.city}! Daging cincangnya juara!`);
+        this._pushReview('Food Vlogger Lokal', 'TikTok / Maps', 5, `Lagi viral di ${this.save.geo.district || this.save.geo.city}! Martabak Telor Sapi-nya juara!`);
         callbacks.onToast?.('🎥 Food Vlogger mampir review! Antrean makin ramai!', 3500);
       }
     }
 
-    // REALISTIC WALK-IN PACING WITH QUIET LULLS (~3-4 walk-ins in 17:00-24:00 on quiet nights!)
+    // Organic mid-shift crowd waves (e.g., quiet afternoon -> busy dinner rush -> calm late night!)
+    if (this.storeOpen && !this.closingQueueMode) {
+      this.shiftWaveTimer = (this.shiftWaveTimer ?? 180) - dt;
+      if (this.shiftWaveTimer <= 0) {
+        this.shiftWaveTimer = 175 + Math.random() * 110;
+        const nextMood = this.rollShiftCrowdMood(this.rt.dow, this.rt.hourFloat);
+        if (nextMood !== this.shiftMood) {
+          this.shiftMood = nextMood;
+          if (nextMood === 'ngantri') callbacks.onToast?.('🔥 Pembeli mulai berdatangan ramai & mengantri!', 2600);
+        }
+      }
+    }
+
+    // REALISTIC ORGANIC WALK-IN PACING (sepi / sedang / ramai / ngantri)
     // + SEPARATE TOGGLEABLE ONLINE ORDER CHANNEL (Antar Karyawan pakai Motor 0% komisi OR Ojol -18%!)
     const activeCustomers = this.customers.filter((c) => !c.leaving);
     if (this.storeOpen && !this.closingQueueMode && activeCustomers.length < 4) {
@@ -3222,23 +3293,34 @@ export class GameState {
       if (this.spawnTimer <= 0) {
         this.spawnCustomer('walkin');
         const isBlackoutDark = this.blackoutTimer > 0 && !this.save.ownedHousehold.includes('genset');
-        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.55 : 1.0;
+        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.50 : 1.0;
         const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.04;
         const hygieneMult = this.save.hygiene < 30 ? 0.72 : 1.0;
-        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.45 : 1.0;
+        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.50 : 1.0;
         const promoMult = this.activePromo ? (this.activePromo.crowdMult || 1.0) : 1.0;
         const posMult = this.save.ownedHousehold.includes('pos_kasir') ? 1.08 : 1.0;
         const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.70 : 1.0;
         const fameMult = this.save.geo?.isInternational ? (0.85 + (this.getCountryFame() / 100) * 0.40) : 1.0;
         const chairMult = 1 + (this.getActiveChairObj().crowdBonus || 0) * 0.65;
-        const moodBase = this.shiftMood === 'sepi'
-          ? (110 + Math.random() * 42)   // ~3-4 walk-in customers across 17:00-24:00 (420 min)!
-          : this.shiftMood === 'tenang'
-            ? (76 + Math.random() * 34)  // ~4-6 walk-in customers
-            : (52 + Math.random() * 26); // ~6-9 walk-in customers
-        const rawDemand = Math.min(1.65, this.getHourlyDemandMult() * 0.75) * Math.min(1.65, loc.crowdMult) * spandukBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult * fameMult * chairMult;
+        let moodBase;
+        let minFloor = 38.0;
+        if (this.shiftMood === 'sepi') {
+          moodBase = 110 + Math.random() * 42;     // ~3-4 pembeli / 7 jam
+          minFloor = 45.0;
+        } else if (this.shiftMood === 'sedang' || this.shiftMood === 'tenang') {
+          moodBase = 62 + Math.random() * 32;      // ~5-8 pembeli / 7 jam
+          minFloor = 28.0;
+        } else if (this.shiftMood === 'ramai') {
+          moodBase = 36 + Math.random() * 20;      // ~9-13 pembeli / 7 jam
+          minFloor = 18.0;
+        } else {
+          // 'ngantri' — realistic queue bursts where 2-3 buyers line up together!
+          moodBase = 17 + Math.random() * 15;
+          minFloor = 10.0;
+        }
+        const rawDemand = Math.min(1.65, this.getHourlyDemandMult() * 0.78) * Math.min(1.65, loc.crowdMult) * spandukBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult * fameMult * chairMult;
         const demand = Math.max(0.55, Math.min(2.1, rawDemand));
-        this.spawnTimer = Math.max(38.0, (moodBase * darkPenalty) / demand);
+        this.spawnTimer = Math.max(minFloor, (moodBase * darkPenalty) / demand);
       }
 
       // Independent Online Order Channel (ONLY when player toggles Jual Online ON & has internet quota!)

@@ -463,12 +463,18 @@ function actionToggleCartLight() {
 
 function actionDrizzleOil() {
   const L = renderer.layout;
-  state.oilDrizzleAnim = 1.0;
-  sound.playOilSplash(1.0);
   const target = L.wokZone || L.meatZone;
+  const res = state.drizzleWokOil();
+  if (!res.ok) {
+    sound.playError();
+    particles.spawnPopup(target.cx, target.cy - 8, res.reason, '#fca5a5', 10.5);
+    return;
+  }
+  sound.playOilSplash(1.0);
   particles.spawnSizzleSparks(target.cx, target.cy, 12);
   particles.spawnSteam(target.cx, target.cy - 6, 5, 1.0, 0.28);
-  particles.spawnPopup(target.cx, target.cy - 8, '🛢️ Tambah Minyak Panas!', '#fde047', 11);
+  particles.spawnPopup(target.cx, target.cy - 8, `🛢️ Siram Minyak (Sisa ${res.remaining})`, '#fde047', 11);
+  updateHud();
 }
 
 function actionCleanGriddle() {
@@ -1097,7 +1103,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       wNotice.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">🏪 Mode Warung Darurat (Saat Jualan)</div>
-          <div class="shop-item-desc">Saat gerobak buka, hanya <strong>🥚 Telur Ayam</strong> &amp; <strong>🟢 Gas LPG</strong> (+10% harga warung) yang bisa dibeli darurat. <strong>Tutup toko &amp; pulang ke Rumah</strong> untuk belanja Pasar lengkap!</div>
+          <div class="shop-item-desc">Saat gerobak buka, hanya <strong>🥚 Telur Ayam</strong>, <strong>🛢️ Minyak Goreng</strong> &amp; <strong>🟢 Gas LPG</strong> (+10% harga warung) yang bisa dibeli darurat. <strong>Tutup toko &amp; pulang ke Rumah</strong> untuk belanja Pasar lengkap!</div>
         </div>
       `;
       container.appendChild(wNotice);
@@ -2422,8 +2428,8 @@ tabBtns.forEach((btn) => {
 });
 btnRestockAll.addEventListener('click', () => {
   const n = state.restockAllNeeded();
-  if (n > 0) { sound.playUpgrade(); showToast(`🏪 Beli ${n} paket Telur/LPG di Warung!`); }
-  else { sound.playError(); showToast('🏠 Stok Telur/LPG cukup! Bahan Pasar lain beli saat di Rumah.'); }
+  if (n > 0) { sound.playUpgrade(); showToast(`🏪 Beli ${n} paket Telur/Minyak/LPG di Warung!`); }
+  else { sound.playError(); showToast('🏠 Stok Telur/Minyak/LPG cukup! Bahan Pasar lain beli saat di Rumah.'); }
   renderInShiftShop();
   updateHud();
 });
@@ -2947,7 +2953,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=36').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=37').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

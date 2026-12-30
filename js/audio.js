@@ -32,36 +32,73 @@ class SoundEngine {
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
+    // 4x Loudness Master Bus with Studio DynamicsCompressor + Tanh Soft-Clip Limiter (ZERO clipping / pecah!)
+    this.MASTER_VOL = 2.85; // ~4x perceived boost vs old 0.74, protected by clean brickwall limiter!
+    this.BGM_VOL = 0.56;
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.74;
-    this.master.connect(this.ctx.destination);
+    this.master.gain.value = this.muted ? 0 : this.MASTER_VOL;
 
-    // Warm, velvety Backsound (BGM) Bus with soft low-pass warmth & dreamy echo!
+    const compressor = this.ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-12, this.ctx.currentTime);
+    compressor.knee.setValueAtTime(14, this.ctx.currentTime);
+    compressor.ratio.setValueAtTime(6.5, this.ctx.currentTime);
+    compressor.attack.setValueAtTime(0.0025, this.ctx.currentTime);
+    compressor.release.setValueAtTime(0.14, this.ctx.currentTime);
+
+    // Smooth hyperbolic-tangent soft limiter guarantees signal stays strictly within [-0.94, +0.94] -> NEVER distorts/crackles!
+    const softLimiter = this.ctx.createWaveShaper();
+    const curveLen = 2048;
+    const curve = new Float32Array(curveLen);
+    for (let i = 0; i < curveLen; i++) {
+      const x = (i * 2) / (curveLen - 1) - 1;
+      curve[i] = Math.tanh(x * 1.15) * 0.94;
+    }
+    softLimiter.curve = curve;
+    softLimiter.oversample = '2x';
+
+    this.master.connect(compressor);
+    compressor.connect(softLimiter);
+    softLimiter.connect(this.ctx.destination);
+
+    // TRUE WIDE STEREO Backsound (BGM) Bus: Dry Stereo Field + Ping-Pong Left/Right Echo Hall!
     this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.value = this.bgmMuted ? 0 : 0.32;
+    this.bgmGain.gain.value = this.bgmMuted ? 0 : this.BGM_VOL;
     const bgmWarmLP = this.ctx.createBiquadFilter();
     bgmWarmLP.type = 'lowpass';
-    bgmWarmLP.frequency.value = 2800;
-    bgmWarmLP.Q.value = 0.6;
+    bgmWarmLP.frequency.value = 3400;
+    bgmWarmLP.Q.value = 0.55;
 
-    const echoDelay = this.ctx.createDelay(1.0);
-    echoDelay.delayTime.value = 0.34;
-    const echoFeedback = this.ctx.createGain();
-    echoFeedback.gain.value = 0.26;
-    const echoWet = this.ctx.createGain();
-    echoWet.gain.value = 0.22;
-    const echoLP = this.ctx.createBiquadFilter();
-    echoLP.type = 'lowpass';
-    echoLP.frequency.value = 1800;
+    // Stereo Ping-Pong Delay Network (Left 0.28s <-> Right 0.42s cross-feedback!)
+    const splitter = this.ctx.createChannelSplitter(2);
+    const merger = this.ctx.createChannelMerger(2);
+    const delayL = this.ctx.createDelay(1.0);
+    const delayR = this.ctx.createDelay(1.0);
+    delayL.delayTime.value = 0.28;
+    delayR.delayTime.value = 0.42;
+    const fbL = this.ctx.createGain();
+    const fbR = this.ctx.createGain();
+    fbL.gain.value = 0.27;
+    fbR.gain.value = 0.27;
+    const lpL = this.ctx.createBiquadFilter(); lpL.type = 'lowpass'; lpL.frequency.value = 2100;
+    const lpR = this.ctx.createBiquadFilter(); lpR.type = 'lowpass'; lpR.frequency.value = 2100;
+    const wetGain = this.ctx.createGain();
+    wetGain.gain.value = 0.26;
 
     this.bgmGain.connect(bgmWarmLP);
     bgmWarmLP.connect(this.master);
-    bgmWarmLP.connect(echoDelay);
-    echoDelay.connect(echoLP);
-    echoLP.connect(echoFeedback);
-    echoFeedback.connect(echoDelay);
-    echoLP.connect(echoWet);
-    echoWet.connect(this.master);
+
+    bgmWarmLP.connect(splitter);
+    splitter.connect(delayL, 0);
+    splitter.connect(delayR, 1);
+    delayL.connect(lpL);
+    delayR.connect(lpR);
+    // Cross-feed Left -> Right & Right -> Left for true expansive stereo imaging!
+    lpL.connect(fbL); fbL.connect(delayR);
+    lpR.connect(fbR); fbR.connect(delayL);
+    lpL.connect(merger, 0, 0);
+    lpR.connect(merger, 0, 1);
+    merger.connect(wetGain);
+    wetGain.connect(this.master);
 
     const sampleRate = this.ctx.sampleRate;
     const len = sampleRate * 2;
@@ -76,10 +113,23 @@ class SoundEngine {
     this.started = true;
   }
 
+  _connectStereo(node, pan = 0, dest = null) {
+    const target = dest || this.bgmGain;
+    if (!this.ctx || !target) return;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(panner);
+      panner.connect(target);
+    } else {
+      node.connect(target);
+    }
+  }
+
   setBgmMuted(flag) {
     this.bgmMuted = !!flag;
     if (this.bgmGain && this.ctx) {
-      this.bgmGain.gain.setTargetAtTime(this.bgmMuted ? 0 : 0.32, this.ctx.currentTime, 0.08);
+      this.bgmGain.gain.setTargetAtTime(this.bgmMuted ? 0 : (this.BGM_VOL || 0.56), this.ctx.currentTime, 0.08);
     }
   }
 
@@ -93,7 +143,7 @@ class SoundEngine {
 
   pauseBgm(paused) {
     if (!this.bgmGain || !this.ctx) return;
-    const target = (paused || this.bgmMuted) ? 0 : 0.32;
+    const target = (paused || this.bgmMuted) ? 0 : (this.BGM_VOL || 0.56);
     this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
   }
 
@@ -101,37 +151,45 @@ class SoundEngine {
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  _playWarmPadChord(time, midiNotes, dur, vol = 0.075) {
+  // Lush Wide Stereo Pad Chords (alternating Left/Right voice spread + subtle stereo chorus detune!)
+  _playWarmPadChord(time, midiNotes, dur, vol = 0.085) {
     if (!this.ctx || !this.bgmGain) return;
-    for (const m of midiNotes) {
+    const count = midiNotes.length;
+    midiNotes.forEach((m, idx) => {
       const freq = this._midiToHz(m);
-      const osc = this.ctx.createOscillator();
-      const osc2 = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, time);
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(freq * 1.0018, time); // Gentle warm chorus detune
+      const pan = count <= 1 ? 0 : (-0.52 + (idx / Math.max(1, count - 1)) * 1.04);
+      const oscL = this.ctx.createOscillator();
+      const oscR = this.ctx.createOscillator();
+      const gL = this.ctx.createGain();
+      const gR = this.ctx.createGain();
 
-      const g2 = this.ctx.createGain();
-      g2.gain.value = 0.22;
-      osc2.connect(g2);
-      g2.connect(g);
-      osc.connect(g);
+      oscL.type = 'sine';
+      oscL.frequency.setValueAtTime(freq * 0.9986, time);
+      oscR.type = 'triangle';
+      oscR.frequency.setValueAtTime(freq * 1.0018, time);
 
-      g.gain.setValueAtTime(0.0001, time);
-      g.gain.linearRampToValueAtTime(vol / Math.max(1, Math.sqrt(midiNotes.length)), time + 0.14);
-      g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
-      g.connect(this.bgmGain);
-      osc.start(time);
-      osc2.start(time);
-      osc.stop(time + dur + 0.05);
-      osc2.stop(time + dur + 0.05);
-    }
+      const voiceVol = vol / Math.max(1, Math.sqrt(count));
+      gL.gain.setValueAtTime(0.0001, time);
+      gL.gain.linearRampToValueAtTime(voiceVol, time + 0.13);
+      gL.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+
+      gR.gain.setValueAtTime(0.0001, time);
+      gR.gain.linearRampToValueAtTime(voiceVol * 0.36, time + 0.16);
+      gR.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+
+      oscL.connect(gL);
+      oscR.connect(gR);
+      this._connectStereo(gL, pan);
+      this._connectStereo(gR, -pan * 0.7);
+      oscL.start(time);
+      oscR.start(time);
+      oscL.stop(time + dur + 0.05);
+      oscR.stop(time + dur + 0.05);
+    });
   }
 
-  // Soft wooden kalimba / acoustic nylon evening pluck (for cozy Nusantara theme!)
-  _playCozyPluck(time, midi, dur = 1.15, vol = 0.14) {
+  // Soft wooden kalimba / acoustic nylon evening pluck in Stereo!
+  _playCozyPluck(time, midi, dur = 1.15, vol = 0.15, pan = 0) {
     if (!this.ctx || !this.bgmGain || !midi) return;
     const freq = this._midiToHz(midi);
     const osc = this.ctx.createOscillator();
@@ -153,8 +211,8 @@ class SoundEngine {
 
     osc.connect(g);
     overtone.connect(og);
-    og.connect(this.bgmGain);
-    g.connect(this.bgmGain);
+    this._connectStereo(g, pan);
+    this._connectStereo(og, -pan * 0.6);
 
     osc.start(time);
     overtone.start(time);
@@ -162,8 +220,8 @@ class SoundEngine {
     overtone.stop(time + Math.min(0.32, dur));
   }
 
-  // Shimmering iconic Music-Box / Celesta Bell (for New Year Auld Lang Syne theme!)
-  _playMusicBoxBell(time, midi, dur = 1.35, vol = 0.145) {
+  // Shimmering iconic Stereo Music-Box / Celesta Bell (for New Year / Holiday Auld Lang Syne theme!)
+  _playMusicBoxBell(time, midi, dur = 1.45, vol = 0.155, pan = 0) {
     if (!this.ctx || !this.bgmGain || !midi) return;
     const freq = this._midiToHz(midi);
     const f1 = this.ctx.createOscillator();
@@ -183,23 +241,23 @@ class SoundEngine {
 
     g2.gain.setValueAtTime(0.0001, time);
     g2.gain.linearRampToValueAtTime(vol * 0.30, time + 0.006);
-    g2.gain.exponentialRampToValueAtTime(0.0004, time + dur * 0.45);
+    g2.gain.exponentialRampToValueAtTime(0.0004, time + dur * 0.48);
 
     g3.gain.setValueAtTime(0.0001, time);
-    g3.gain.linearRampToValueAtTime(vol * 0.10, time + 0.004);
-    g3.gain.exponentialRampToValueAtTime(0.0004, time + 0.16);
+    g3.gain.linearRampToValueAtTime(vol * 0.11, time + 0.004);
+    g3.gain.exponentialRampToValueAtTime(0.0004, time + 0.18);
 
-    f1.connect(g1); g1.connect(this.bgmGain);
-    f2.connect(g2); g2.connect(this.bgmGain);
-    f3.connect(g3); g3.connect(this.bgmGain);
+    f1.connect(g1); this._connectStereo(g1, pan);
+    f2.connect(g2); this._connectStereo(g2, Math.max(-0.85, Math.min(0.85, pan + 0.32)));
+    f3.connect(g3); this._connectStereo(g3, Math.max(-0.85, Math.min(0.85, -pan - 0.32)));
 
     f1.start(time); f2.start(time); f3.start(time);
     f1.stop(time + dur + 0.05);
-    f2.stop(time + dur * 0.5 + 0.04);
-    f3.stop(time + 0.20);
+    f2.stop(time + dur * 0.52 + 0.04);
+    f3.stop(time + 0.22);
   }
 
-  _playSoftBass(time, midi, dur = 1.6, vol = 0.085) {
+  _playSoftBass(time, midi, dur = 1.6, vol = 0.095) {
     if (!this.ctx || !this.bgmGain || !midi) return;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -209,7 +267,7 @@ class SoundEngine {
     g.gain.linearRampToValueAtTime(vol, time + 0.045);
     g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
     osc.connect(g);
-    g.connect(this.bgmGain);
+    this._connectStereo(g, 0);
     osc.start(time);
     osc.stop(time + dur + 0.05);
   }
@@ -300,31 +358,36 @@ class SoundEngine {
         const t = this.bgmNextTime;
 
         if (!this.muted && !this.bgmMuted) {
+          const swayPan = Math.sin(step * 0.42) * 0.36;
           if (isNY) {
             if (sub === 0) {
-              this._playWarmPadChord(t, nyChords[bar], stepDur * 7.8, 0.072);
-              this._playSoftBass(t, nyBass[bar], stepDur * 4.2, 0.08);
+              this._playWarmPadChord(t, nyChords[bar], stepDur * 7.8, 0.088);
+              this._playSoftBass(t, nyBass[bar], stepDur * 4.2, 0.095);
+              // Wide stereo sleigh/chime harmonic sparkle on Left & Right channels!
+              this._playMusicBoxBell(t + 0.015, nyChords[bar][3] + 12, stepDur * 3.8, 0.055, -0.68);
+              this._playMusicBoxBell(t + 0.045, nyChords[bar][2] + 12, stepDur * 3.4, 0.050, 0.68);
             } else if (sub === 4) {
-              this._playSoftBass(t, nyBass[bar] + 7, stepDur * 3.4, 0.055);
+              this._playSoftBass(t, nyBass[bar] + 7, stepDur * 3.4, 0.065);
             }
             const note = nyLead[step];
             if (note) {
-              this._playMusicBoxBell(t, note + 12, stepDur * 3.2, 0.13);
-              if (sub === 0) {
-                this._playMusicBoxBell(t + 0.02, note, stepDur * 2.4, 0.06);
-              }
+              // Dual stereo lead + soft counter-octave shimmer on opposite speaker!
+              this._playMusicBoxBell(t, note + 12, stepDur * 3.2, 0.145, swayPan);
+              this._playMusicBoxBell(t + 0.025, note, stepDur * 2.6, 0.072, -swayPan * 0.85);
             }
           } else {
             if (sub === 0) {
-              this._playWarmPadChord(t, cozyChords[bar], stepDur * 7.8, 0.08);
-              this._playSoftBass(t, cozyBass[bar], stepDur * 4.4, 0.085);
+              this._playWarmPadChord(t, cozyChords[bar], stepDur * 7.8, 0.092);
+              this._playSoftBass(t, cozyBass[bar], stepDur * 4.4, 0.095);
             } else if (sub === 4) {
-              // Subtle syncopated warm acoustic chord strum
-              this._playWarmPadChord(t, cozyChords[bar].slice(1), stepDur * 3.2, 0.042);
+              this._playWarmPadChord(t, cozyChords[bar].slice(1), stepDur * 3.2, 0.048);
             }
             const note = cozyLead[step];
             if (note) {
-              this._playCozyPluck(t, note, stepDur * 2.6, 0.125);
+              this._playCozyPluck(t, note, stepDur * 2.6, 0.14, swayPan);
+              if (sub === 0 || sub === 4) {
+                this._playCozyPluck(t + 0.03, note - 12, stepDur * 2.2, 0.055, -swayPan);
+              }
             }
           }
         }
@@ -388,7 +451,7 @@ class SoundEngine {
   setMuted(flag) {
     this.muted = !!flag;
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.74, this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : (this.MASTER_VOL || 2.85), this.ctx.currentTime, 0.03);
     }
   }
 

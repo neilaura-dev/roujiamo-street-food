@@ -1378,6 +1378,16 @@ export class GameRenderer {
       }
       ctx.restore();
     }
+    // Live Minyak Goreng stock badge right on the oil bottle prop!
+    const oilLeft = state.save.stock.oil ?? 0;
+    const oilLow = oilLeft <= 5;
+    ctx.fillStyle = oilLow ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.88)';
+    ctx.strokeStyle = oilLow ? '#fde047' : '#f59e0b';
+    ctx.lineWidth = oilLow ? 1.5 : 1.0;
+    ctx.beginPath(); ctx.roundRect(oilBottles.x + 1, oilBottles.y + oilBottles.h - 13, oilBottles.w - 2, 13, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = oilLow ? '#fef08a' : '#fde68a';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, `🛢️${oilLeft}`, oilBottles.cx, oilBottles.y + oilBottles.h - 6.2, oilBottles.w - 5, 7.6, 5.8, 900);
 
     // Dual Wallet / HP Icon
     const phoneId = state.save.phoneId;

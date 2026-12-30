@@ -150,15 +150,16 @@ export const WAITING_CHAIRS = [
   { id: 'kursi_kafe', name: 'Set Kursi Kafe + Payung Tenda (4 Kursi)', icon: '⛱️', price: 2400000, seats: 4, crowdBonus: 0.24, ratingBonus: 0.20, desc: 'Area duduk bermeja & payung tenda premium untuk seluruh antrean (+24% minat & +rating tinggi!)' }
 ];
 
-// Bahan Belanja Pasar Martabak Telor Sapi (HPP Realistis Kaki Lima: ~Rp 11.400/porsi Reguler 2T -> Margin Sehat ~55-62%!)
-// - warungAvailable: true -> HANYA Telur Ayam & Gas LPG yang bisa beli darurat di warung saat jualan!
+// Bahan Belanja Pasar Martabak Telor Sapi (HPP Realistis Kaki Lima: ~Rp 12.600/porsi Reguler 2T -> Margin Sehat ~55-60%!)
+// - warungAvailable: true -> Telur Ayam, Minyak Goreng & Gas LPG bisa beli darurat di warung saat jualan!
 // - warungAvailable: false -> Hanya bisa dibeli di Pasar saat di Rumah / lapak tutup!
 export const STOCK_ITEMS = [
   { id: 'buns', name: 'Adonan Bola Kulit (Terigu+Minyak)', icon: '⚪', packQty: 20, packCost: 20000, baseMax: 80, perishable: true, warungAvailable: false, desc: '20 bola adonan kulit (Rp 1.000/kulit • Belanja Pasar saat di Rumah)' },
   { id: 'eggs', name: 'Telur Ayam Segar (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 45000, baseMax: 180, perishable: true, warungAvailable: true, desc: '30 butir telur ayam (Rp 1.500/butir • Pasar atau darurat Warung)' },
   { id: 'beef', name: 'Daging Sapi Cincang Gurih', icon: '🥩', packQty: 20, packCost: 80000, baseMax: 85, perishable: true, warungAvailable: false, desc: '20 porsi daging sapi cincang (Rp 4.000/porsi • Belanja Pasar)' },
+  { id: 'oil', name: 'Minyak Goreng Kemasan (2 Liter)', icon: '🛢️', packQty: 32, packCost: 32000, baseMax: 128, perishable: false, warungAvailable: true, desc: '32 takaran goreng & siram wajan (Rp 1.000/porsi • Pasar atau darurat Warung!)' },
   { id: 'veggies', name: 'Daun Bawang, Bwg Goreng, Rawit & Acar', icon: '🥬', packQty: 50, packCost: 20000, baseMax: 160, perishable: true, warungAvailable: false, desc: '50 takaran daun bawang, bawang goreng, rawit & acar (Rp 400/takaran)' },
-  { id: 'spices', name: 'Kecap Manis, Sambal & Minyak Goreng', icon: '🍯', packQty: 45, packCost: 18000, baseMax: 150, perishable: false, warungAvailable: false, desc: '45 takaran kecap manis, saus sambal & minyak goreng (Rp 400/takaran)' },
+  { id: 'spices', name: 'Kecap Manis, Saus Sambal & Garam', icon: '🍯', packQty: 45, packCost: 18000, baseMax: 150, perishable: false, warungAvailable: false, desc: '45 takaran kecap manis, saus sambal & bumbu dasar (Rp 400/takaran)' },
   { id: 'wrappers', name: 'Dus Batik Martabak & Kertas Minyak', icon: '📦', packQty: 30, packCost: 18000, baseMax: 130, perishable: false, warungAvailable: false, desc: '30 kotak dus martabak & kertas minyak (Rp 600/dus)' },
   { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 22000, baseMax: 6, perishable: false, warungAvailable: true, desc: '1 tabung LPG 3kg (cukup ~35–45 porsi • Pasar atau darurat Warung)' }
 ];
