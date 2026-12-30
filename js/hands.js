@@ -84,8 +84,9 @@ export class FirstPersonHands {
     const idleBobL = Math.sin(this.time * 2.0) * 0.004;
     const idleBobR = Math.cos(this.time * 1.8) * 0.004;
 
-    let lx = 0.08, ly = 1.025 + idleBobL, lrot = 0.24;
-    let rx = 0.92, ry = 1.025 + idleBobR, rrot = -0.24;
+    const isLand = !!(layout && layout.w > layout.h * 1.1);
+    let lx = isLand ? 0.34 : 0.08, ly = (isLand ? 1.065 : 1.025) + idleBobL, lrot = 0.24;
+    let rx = isLand ? 0.52 : 0.92, ry = (isLand ? 1.065 : 1.025) + idleBobR, rrot = -0.24;
     let lTool = 'none', rTool = 'none';
 
     if (this.action !== 'idle' && layout) {
@@ -137,11 +138,27 @@ export class FirstPersonHands {
         ry = lerp(cupY, wokY - 0.02, Math.min(1, p * 1.4)) - ease * 0.03;
         rrot = -0.78 * ease;
         rTool = 'cup';
-      } else if (this.action === 'foldMartabak' || this.action === 'splashOil' || this.action === 'flipMartabak') {
+      } else if (this.action === 'foldMartabak') {
+        // Silky smooth directional Sutil sweep matching each of the 4 folded edges (0=Top, 1=Bottom, 2=Left, 3=Right)!
+        const fi = this.actionData.foldIdx ?? 0;
+        const dirs = [
+          { sx: 0, sy: -0.11, ex: 0, ey: 0.02, rot: -0.22 },
+          { sx: 0, sy: 0.11, ex: 0, ey: -0.02, rot: -0.58 },
+          { sx: -0.10, sy: 0, ex: 0.03, ey: 0, rot: -0.18 },
+          { sx: 0.10, sy: 0, ex: -0.03, ey: 0, rot: -0.64 }
+        ];
+        const d = dirs[fi % 4];
+        const sweep = p < 0.7 ? (p / 0.7) : 1;
+        const sm = sweep < 0.5 ? 2 * sweep * sweep : 1 - Math.pow(-2 * sweep + 2, 2) / 2;
+        rx = wokX + lerp(d.sx, d.ex, sm) + 0.03;
+        ry = wokY + lerp(d.sy, d.ey, sm) + 0.02 - Math.sin(sm * Math.PI) * 0.03;
+        rrot = d.rot - Math.sin(sm * Math.PI) * 0.18;
+        rTool = 'sutil';
+      } else if (this.action === 'splashOil' || this.action === 'flipMartabak') {
         const swipe = Math.sin(p * Math.PI * 2) * 0.04;
-        rx = lerp(0.84, wokX + 0.06 + swipe, ease);
+        rx = lerp(0.84, wokX + 0.05 + swipe, ease);
         ry = lerp(0.95, wokY + 0.03 - ease * 0.03, ease);
-        rrot = this.action === 'flipMartabak' ? (-0.45 - ease * 0.55) : (-0.35 + swipe * 4);
+        rrot = this.action === 'flipMartabak' ? (-0.45 - ease * 0.65) : (-0.35 + swipe * 4);
         rTool = 'sutil';
       } else if (this.action === 'cutMartabak') {
         lx = lerp(0.14, cutX - 0.08, ease);

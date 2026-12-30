@@ -49,7 +49,7 @@ html, body {
   width: 100%;
   height: 100%;
   height: 100dvh;
-  max-width: 560px;
+  max-width: none;
   margin: 0 auto;
   overflow: hidden;
   background: #0d1422;
@@ -64,14 +64,17 @@ html, body {
   cursor: pointer;
 }
 
-/* Responsive 2-Row Mobile HUD Bar — Guaranteed 100% visible on all phone widths */
+/* Panoramic Landscape Single-Row Slim HUD Bar — Keeps 92%+ height for realistic long Martabak cart! */
 #hud-bar {
   position: absolute;
-  top: max(5px, env(safe-area-inset-top));
-  left: 6px;
-  right: 6px;
+  top: max(3px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
+  right: max(6px, env(safe-area-inset-right));
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 4px;
   z-index: 20;
   pointer-events: none;
@@ -80,13 +83,14 @@ html, body {
 .hud-row {
   display: flex;
   align-items: center;
-  width: 100%;
   pointer-events: none;
 }
 
 .hud-row-top {
-  justify-content: space-between;
+  flex: 1 1 auto;
+  justify-content: flex-start;
   gap: 4px;
+  min-width: 0;
 }
 
 .hud-top-right {
@@ -98,9 +102,75 @@ html, body {
 }
 
 .hud-row-actions {
-  justify-content: space-between;
+  flex: 0 1 auto;
+  justify-content: flex-end;
   gap: 4px;
   pointer-events: auto;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  #hud-bar { flex-direction: column; align-items: stretch; }
+  .hud-row-top, .hud-row-actions { width: 100%; justify-content: space-between; }
+}
+
+/* Rotate-to-Landscape Prompt Overlay (shown on upright mobile phones) */
+.rotate-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 95;
+  background: radial-gradient(circle at 50% 35%, rgba(18, 34, 62, 0.97), rgba(9, 14, 24, 0.99));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 12px;
+}
+
+.rotate-phone-icon {
+  font-size: 56px;
+  animation: rotateHint 2.1s ease-in-out infinite;
+}
+
+@keyframes rotateHint {
+  0%, 15% { transform: rotate(0deg); }
+  45%, 75% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.rotate-card {
+  max-width: 340px;
+  padding: 20px;
+  border-radius: 20px;
+  background: rgba(15, 25, 44, 0.95);
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.rotate-card h2 {
+  font-size: 18px;
+  color: var(--gold-soft);
+}
+
+.rotate-card p {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.btn-rotate-ghost {
+  background: transparent;
+  border: 1px solid rgba(203, 213, 225, 0.35);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
 }
 
 .hud-pill {
@@ -981,4 +1051,47 @@ button {
 
 .help-footer-actions .btn-primary {
   flex: 1;
+}
+
+/* Panoramic Landscape Mobile Optimization (844x390, 915x412, 740x360) */
+@media (min-width: 560px) and (orientation: landscape) {
+  .hud-pill {
+    padding: 2px 7px;
+    font-size: clamp(9.5px, 1.35vw, 11.5px);
+  }
+  .hud-action-btn {
+    flex: 0 0 auto;
+    height: 24px;
+    padding: 0 8px;
+    font-size: clamp(9.5px, 1.35vw, 11px);
+  }
+  .hud-icon-btn {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+  .event-banner {
+    width: auto;
+    max-width: 440px;
+    margin: 0 auto;
+    padding: 2px 10px;
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 480px) {
+  .overlay { padding: 8px; }
+  .title-card {
+    max-width: 540px;
+    padding: 12px 16px 12px;
+    max-height: 94dvh;
+    overflow-y: auto;
+  }
+  .game-title { font-size: 22px; margin-bottom: 5px; }
+  .game-title span { font-size: 13px; }
+  .game-subtitle { font-size: 11.5px; margin-bottom: 8px; }
+  .modal-sheet {
+    max-width: 640px;
+    max-height: 94dvh;
+  }
 }

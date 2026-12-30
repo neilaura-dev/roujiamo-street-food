@@ -235,13 +235,49 @@ let currentEmpireTab = 'branches';
 let empireReturnMode = 'playing';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
+const rotateOverlay = document.getElementById('rotate-overlay');
+const btnRotateLandscape = document.getElementById('btn-rotate-landscape');
+const btnDismissRotate = document.getElementById('btn-dismiss-rotate');
+let rotateDismissed = false;
+
+function checkOrientationPrompt() {
+  if (!rotateOverlay) return;
+  const isPortrait = window.innerHeight > window.innerWidth * 1.05;
+  if (!isPortrait) {
+    rotateOverlay.classList.add('hidden');
+  } else if (!rotateDismissed) {
+    rotateOverlay.classList.remove('hidden');
+  }
+}
+
+if (btnRotateLandscape) {
+  btnRotateLandscape.addEventListener('click', async () => {
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+      }
+    } catch { /* browser requires manual rotate */ }
+    rotateDismissed = true;
+    rotateOverlay.classList.add('hidden');
+    setTimeout(resizeCanvas, 180);
+  });
+}
+if (btnDismissRotate) {
+  btnDismissRotate.addEventListener('click', () => {
+    rotateDismissed = true;
+    rotateOverlay.classList.add('hidden');
+  });
+}
 
 function syncHudClearance() {
   if (!hudBar || hudBar.classList.contains('hidden')) return;
   const shellRect = canvas.parentElement.getBoundingClientRect();
   const hudRect = hudBar.getBoundingClientRect();
-  const clearPx = Math.max(58, Math.round(hudRect.bottom - shellRect.top + 4));
-  if (Math.abs((renderer.safeTop || 64) - clearPx) > 1) {
+  const clearPx = Math.max(24, Math.round(hudRect.bottom - shellRect.top + 3));
+  if (Math.abs((renderer.safeTop || 36) - clearPx) > 1) {
     renderer.setSafeTop(clearPx);
     renderer.computeLayout(viewW, viewH);
   }
@@ -252,10 +288,10 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
 }
 
 function resizeCanvas() {
-  // Lock #app-shell height strictly to real visible viewport (prevents bottom bar from hiding under Chrome/Safari URL or gesture bars!)
+  // Lock #app-shell height strictly to real visible viewport (works cleanly on 360px-tall mobile landscape screens!)
   if (appShell) {
     const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    const realH = Math.max(460, Math.floor(Math.min(window.innerHeight || vvH, vvH)));
+    const realH = Math.max(280, Math.floor(Math.min(window.innerHeight || vvH, vvH)));
     appShell.style.height = `${realH}px`;
   }
   const safeBot = safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0;
@@ -263,12 +299,13 @@ function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   viewW = Math.max(300, Math.round(rect.width));
-  viewH = Math.max(460, Math.round(rect.height));
+  viewH = Math.max(280, Math.round(rect.height));
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   syncHudClearance();
   renderer.computeLayout(viewW, viewH);
+  checkOrientationPrompt();
 }
 window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 180));
@@ -360,15 +397,11 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.bagZone, 8)) return { type: 'bag' };
   for (const t of L.trays) if (hitRect(x, y, t, 2)) return { type: 'tray', item: t };
   if (L.storeToggleBtn && hitRect(x, y, L.storeToggleBtn, 3)) return { type: 'storeToggle' };
-  if (L.displayBeefRack && hitRect(x, y, L.displayBeefRack, 3)) return { type: 'displayBeef' };
-  if (L.displayChickenRack && hitRect(x, y, L.displayChickenRack, 3)) return { type: 'displayChicken' };
-  if (L.displayLambRack && hitRect(x, y, L.displayLambRack, 3)) return { type: 'displayLamb' };
-  if (hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
+  if (L.displayRack && hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
   if (L.addChickenEggBtn && hitRect(x, y, L.addChickenEggBtn, 3)) return { type: 'addChickenEgg' };
   if (L.addDuckEggBtn && hitRect(x, y, L.addDuckEggBtn, 3)) return { type: 'addDuckEgg' };
-  if (L.addCheeseBtn && hitRect(x, y, L.addCheeseBtn, 3)) return { type: 'addCheese' };
   if (hitRect(x, y, L.trashBtn, 3)) return { type: 'trashBtn' };
   if (L.doughZone && hitRect(x, y, L.doughZone, 3)) return { type: 'doughZone' };
   if (L.cupZone && hitRect(x, y, L.cupZone, 3)) return { type: 'cupZone' };
@@ -408,18 +441,17 @@ function actionCleanGriddle() {
   }
 }
 
-// Tap Sapi / Ayam / Kambing section of the 3-section Warm Martabak Display Rack!
+// Tap Warm Glass Etalase Martabak Sapi (on top of Talenan Seng Tengah)!
 function actionTapDisplayRack(variant = 'beef') {
   const L = renderer.layout;
-  const rack = (L.displayRacks && L.displayRacks[variant]) || L.displayRack;
+  const rack = L.displayRack;
 
   if (state.cutBoard.stage === 'boxed') {
     const put = state.putWrappedIntoDisplay();
     if (put.ok) {
       sound.playPaperWrap();
-      const targetRack = (L.displayRacks && L.displayRacks[put.variant]) || L.displayRack;
-      const ic = put.variant === 'lamb' ? '🐐' : put.variant === 'chicken' ? '🍗' : '🥩';
-      particles.spawnPopup(targetRack.cx, targetRack.y - 4, `${ic} ${put.count}/${state.getDisplaySlotCap()} • ${fmtShort(put.price)}`, '#fde047', 11.5);
+      const badge = put.tier?.badge ? ` ${put.tier.badge}` : '';
+      particles.spawnPopup(rack.cx, rack.y - 4, `🥩${badge} (${put.count}/${state.getDisplayCapacity()}) • ${fmtShort(put.price)}`, '#fde047', 11.5);
     } else {
       sound.playError();
       particles.spawnPopup(rack.cx, rack.y - 4, put.reason, '#fca5a5', 11);
@@ -427,7 +459,7 @@ function actionTapDisplayRack(variant = 'beef') {
     return;
   }
 
-  const slotItems = state.getDisplayItems(variant);
+  const slotItems = state.getDisplayItems('beef');
   const front = state.getFrontCustomer();
   if (front && front.qtyReceived < front.qtyWanted && slotItems.length > 0) {
     if (state.glass.pos < 0.72) {
@@ -442,20 +474,20 @@ function actionTapDisplayRack(variant = 'beef') {
         }
       }, 600);
     }
-    const res = state.serveDisplayRoujiamo(stateCallbacks, false, variant);
+    const res = state.serveDisplayRoujiamo(stateCallbacks, false, 'beef');
     if (res.ok) {
       sound.playPlasticBag();
       hands.trigger('deliverToBag', { bagX: front.visualX * L.w, bagY: L.streetH - 8 });
-      particles.spawnPopup(rack.cx, rack.y - 4, res.matchedVariant ? `⚡ Pas ${res.label}!` : `⚡ Saji ${res.label}`, res.matchedVariant ? '#86efac' : '#fde047', 12);
+      const tBadge = res.tier ? ` (${res.tier.badge} ${res.tier.tier})` : '';
+      particles.spawnPopup(rack.cx, rack.y - 4, `⚡ Saji Sapi${tBadge}!`, '#86efac', 12);
       return;
     }
   }
 
-  const vName = variant === 'lamb' ? 'Kambing' : variant === 'chicken' ? 'Ayam' : 'Sapi';
   if (slotItems.length === 0) {
-    particles.spawnPopup(rack.cx, rack.y - 4, `Etalase ${vName} kosong`, '#fde047', 11);
+    particles.spawnPopup(rack.cx, rack.y - 4, 'Etalase Sapi kosong', '#fde047', 11);
   } else {
-    particles.spawnPopup(rack.cx, rack.y - 4, `Etalase ${vName}: ${slotItems.length}/${state.getDisplaySlotCap()}`, '#86efac', 11);
+    particles.spawnPopup(rack.cx, rack.y - 4, `Etalase Sapi: ${slotItems.length}/${state.getDisplayCapacity()}`, '#86efac', 11);
   }
 }
 
@@ -474,7 +506,7 @@ function actionTapDoughStation() {
     hands.trigger('spreadDough', { slotIndex: res.slotIndex });
     sound.playOilSplash(0.75);
     particles.spawnSteam(ws.cx, ws.cy - 4, 5, 0.9, 0.25);
-    particles.spawnPopup(ws.cx, ws.cy - 10, `⚪ Kulit di Wajan ${res.slotIndex + 1}!`, '#86efac', 11);
+    particles.spawnPopup(ws.cx, ws.cy - 10, '⚪ Kulit di Wajan Kanan!', '#86efac', 11);
     return;
   }
   hands.trigger('tossDough');
@@ -503,7 +535,8 @@ function actionAddEgg(kind = 'chicken') {
   sound.playEggCrack();
   hands.trigger('addTopping', { tx: btn.x + btn.w / 2, ty: btn.y, dx: L.cupZone.cx, dy: L.cupZone.cy, tool: 'tongs' });
   particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, kind === 'duck' ? '#fb923c' : '#fde047', false, 9);
-  particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, kind === 'duck' ? `🦆 +Bebek (${res.totalEggs})` : `🥚 +Ayam (${res.totalEggs})`, '#fef08a', 11);
+  const tLbl = res.tier ? ` • ${res.tier.tier}!` : '';
+  particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, kind === 'duck' ? `🦆 +Bebek (${res.totalEggs}T${tLbl})` : `🥚 +Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
 }
 
 function actionAddCheeseToCup() {
@@ -586,14 +619,16 @@ function actionTapWokSlot(slotIndex = 0) {
     particles.spawnSteam(ws.cx, ws.cy - 6, 7, 1.0, 0.30);
     particles.spawnPopup(ws.cx, ws.cy - 12, 'CSSSH! Lipat 4 Sisi!', '#fde047', 11);
   } else if (res.action === 'fold') {
-    hands.trigger('foldMartabak', { slotIndex });
+    hands.trigger('foldMartabak', { slotIndex: 0, foldIdx: res.foldIdx ?? (res.folds - 1) });
     sound.playDoughSlap(res.folds);
     particles.spawnSteam(ws.cx, ws.cy - 4, 4, 0.85, 0.22);
     if (res.done) {
       sound.playOilSplash(1.0);
       particles.spawnSizzleSparks(ws.cx, ws.cy, 8);
-      particles.spawnPopup(ws.cx, ws.cy - 12, '🔥 Goreng Sisi 1! Tap Siram', '#fde047', 10.5);
+      particles.spawnPopup(ws.cx, ws.cy - 12, '🔥 Lipat Selesai! Goreng Sisi 1', '#fde047', 10.5);
     }
+  } else if (res.action === 'folding_wait') {
+    // Waiting fraction of a second for 4th flap smooth animation to finish!
   } else if (res.action === 'baste') {
     hands.trigger('splashOil', { slotIndex });
     sound.playOilSplash(0.95);
@@ -1147,7 +1182,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     bCard.className = 'shop-item';
     bCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🥩 Martabak Sapi Kari: <strong class="gold-text">${fmt(curB)}</strong></div>
+        <div class="shop-item-title">🥩 Martabak Telor Sapi (Dasar 2 Telur): <strong class="gold-text">${fmt(curB)}</strong></div>
         <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairB)} • Minat: <strong>${demB}%</strong></div>
       </div>
       <div class="price-ctrl">
@@ -1159,52 +1194,33 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(bCard);
 
-    const fairC = state.getFairRoujiamoPrice('chicken');
-    const curC = state.getBaseMenuPrice('chicken');
-    const demC = Math.round(state.getPriceDemandFactor('chicken') * 100);
-    const cCard = document.createElement('div');
-    cCard.className = 'shop-item';
-    cCard.innerHTML = `
+    // Transparent Unlimited Egg Pricing Impact Card!
+    const eggInfoCard = document.createElement('div');
+    eggInfoCard.className = 'shop-item';
+    const addChick = state.getScaledCost(5000, 'local');
+    const addDuck = state.getScaledCost(7500, 'local');
+    const addCheese = state.getScaledCost(6000, 'local');
+    eggInfoCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🍗 Martabak Ayam: <strong class="gold-text">${fmt(curC)}</strong></div>
-        <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairC)} • Minat: <strong>${demC}%</strong></div>
-      </div>
-      <div class="price-ctrl">
-        <button class="price-step-btn btn-minus">-${stepSpec.label}</button>
-        <button class="price-step-btn btn-plus">+${stepSpec.label}</button>
+        <div class="shop-item-title">🥚 Dampak Jumlah Telur (Bebas Berapapun!)</div>
+        <div class="shop-item-desc">
+          • <strong>1 Telur (Tipis):</strong> -${fmt(addChick)} (cepat matang, tipis)<br/>
+          • <strong>2 Telur Ayam (Reguler):</strong> Harga Menu (${fmt(curB)})<br/>
+          • <strong>3–12+ Telur:</strong> +${fmt(addChick)}/T.Ayam • +${fmt(addDuck)}/T.Bebek • +${fmt(addCheese)} Keju<br/>
+          • <em>Makin banyak telur = martabak makin besar, tebal, butuh waktu goreng lebih lama, +Rating &amp; 8+ Telur jadi Viral!</em>
+        </div>
       </div>
     `;
-    cCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('chicken', -stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
-    cCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('chicken', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
-    container.appendChild(cCard);
+    container.appendChild(eggInfoCard);
 
-    const fairL = state.getFairRoujiamoPrice('lamb');
-    const curL = state.getBaseMenuPrice('lamb');
-    const demL = Math.round(state.getPriceDemandFactor('lamb') * 100);
-    const lCard = document.createElement('div');
-    lCard.className = 'shop-item';
-    lCard.innerHTML = `
-      <div class="shop-item-info">
-        <div class="shop-item-title">🐐 Martabak Kambing: <strong class="gold-text">${fmt(curL)}</strong></div>
-        <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairL)} • Minat: <strong>${demL}%</strong> (Spesial premium!)</div>
-      </div>
-      <div class="price-ctrl">
-        <button class="price-step-btn btn-minus">-${stepSpec.label}</button>
-        <button class="price-step-btn btn-plus">+${stepSpec.label}</button>
-      </div>
-    `;
-    lCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('lamb', -stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
-    lCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('lamb', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
-    container.appendChild(lCard);
-
-    const sCap = state.getDisplaySlotCap();
+    const dCap = state.getDisplayCapacity();
     const regCount = Object.values(state.save.regularCustomers || {}).filter((v) => v >= 2).length;
     const dispCard = document.createElement('div');
     dispCard.className = 'shop-item';
     dispCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🔥 Etalase: <strong class="green-text">🥩${state.getDisplayItems('beef').length}/${sCap}</strong> • <strong class="gold-text">🍗${state.getDisplayItems('chicken').length}/${sCap}</strong> • <strong style="color:#f0abfc;">🐐${state.getDisplayItems('lamb').length}/${sCap}</strong></div>
-        <div class="shop-item-desc">1 Wajan datar besi raksasa &amp; 3 etalase kaca! ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
+        <div class="shop-item-title">🔥 Etalase Sapi: <strong class="green-text">${(state.save.displayRoujiamo || []).length}/${dCap} dus</strong></div>
+        <div class="shop-item-desc">Talenan Seng Tengah &amp; 1 Wajan Raksasa Kanan • ❤️ Langganan: <strong>${regCount} org</strong>${state.save.geo?.isInternational ? ` • 🇮🇩 Fame ${state.save.geo.country}: <strong>${state.getCountryFame()}%</strong>` : ''}</div>
       </div>
     `;
     container.appendChild(dispCard);
@@ -2561,7 +2577,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=27').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=28').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

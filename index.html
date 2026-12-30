@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=28" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -52,18 +52,29 @@
 
     <div id="event-toast" class="event-toast hidden"></div>
 
+    <!-- Portrait-to-Landscape Orientation Prompt (Gerobak Panjang Realistis!) -->
+    <section id="rotate-overlay" class="rotate-overlay hidden">
+      <div class="rotate-card">
+        <div class="rotate-phone-icon" aria-hidden="true">📱</div>
+        <h2>Putar HP ke Mode Miring (Landscape)</h2>
+        <p>Gerobak Martabak Telor panjang asli: <strong>Gelas &amp; Rak Telur di Kiri • Talenan Seng di Tengah • 1 Wajan Besar di Kanan • Bumbu di Depan</strong>!</p>
+        <button id="btn-rotate-landscape" class="btn-primary">📲 Putar Otomatis (Fullscreen Landscape)</button>
+        <button id="btn-dismiss-rotate" class="btn-rotate-ghost" type="button">Lanjut tanpa putar</button>
+      </div>
+    </section>
+
     <!-- Start Overlay (Save-protected: existing players continue seamlessly!) -->
     <section id="start-overlay" class="overlay">
       <div class="title-card">
         <div class="lantern-row" aria-hidden="true">
           <span class="mini-lantern">🇮🇩</span>
-          <span class="signboard-cn">MARTABAK TELOR GO GLOBAL</span>
+          <span class="signboard-cn">MARTABAK TELOR SAPI GO GLOBAL</span>
           <span class="mini-lantern">🥚</span>
         </div>
-        <img src="./img/sprites/martabakGolden.png" alt="Martabak Telor Krispi" style="width:92px;height:86px;object-fit:contain;margin:2px auto 6px;display:block;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.6));" />
-        <h1 class="game-title">MARTABAK TELOR<br/><span>Gerobak Kaki Lima Indonesia</span></h1>
+        <img src="./img/sprites/martabakGolden.png" alt="Martabak Telor Sapi Krispi" style="width:76px;height:70px;object-fit:contain;margin:0 auto 5px;display:block;filter:drop-shadow(0 8px 14px rgba(0,0,0,0.6));" />
+        <h1 class="game-title">MARTABAK TELOR SAPI<br/><span>Gerobak Panjang Landscape Realistis</span></h1>
         <p class="game-subtitle" id="start-rt-info">
-          Tampilan Gerobak Martabak 1 Wajan Datar Raksasa: banting-putar kulit tipis, kocok telur bebek + daging kari di gelas stainless, goreng sampai keemasan &amp; kenalkan <strong>Martabak Telor Indonesia</strong> ke 195 negara!
+          <strong>Layar Miring Gerobak Asli:</strong> Bumbu di depan, Talenan Seng di tengah, 1 Wajan Datar Raksasa di kanan, lipat amplop super smooth, <strong>daging 100% Sapi</strong> &amp; <strong>telur bebas berapapun butir</strong> (makin tebal, makin gurih, makin mahal)!
         </p>
 
         <div class="title-actions">
@@ -342,10 +353,10 @@
         </div>
         <div class="help-body">
           <ol>
-            <li><strong>1. Banting &amp; Putar Kulit (Meja Marmer Kiri Atas):</strong> Ketuk <strong>⚪ Kulit</strong> lalu ketuk/geser 4–5x hingga melebar tipis transparan → ketuk <strong>1 Wajan Datar Raksasa di Tengah</strong> untuk membentangkannya di minyak panas!</li>
-            <li><strong>2. Kocok Isian (Gelas Stainless):</strong> Pecahkan <strong>+🥚 T.Ayam</strong> atau <strong>+🦆 T.Bebek</strong> + pilih daging (<strong>🥩Sapi / 🍗Ayam / 🐐Kmb</strong>) + <strong>D.Bawang / B.Kari / +🧀Keju</strong> → ketuk <strong>Gelas 3x</strong> (<em>klotok-klotok!</em>) → ketuk lagi untuk tuang ke kulit di Wajan!</li>
-            <li><strong>3. Lipat 4 Sisi, Siram Minyak &amp; Balik:</strong> Ketuk Wajan 4x untuk lipat amplop → ketuk lagi saat goreng untuk <strong>siram minyak panas</strong> → begitu keemasan (≥78%) ketuk <strong>🔄 BALIK</strong>, awas jangan sampai gosong! Sisi 2 matang → ketuk <strong>✓ ANGKAT</strong> ke Talenan!</li>
-            <li><strong>4. Potong Kape, Dus &amp; Go International:</strong> Ketuk/geser Talenan 3x (<em>KRESS!</em>) → ketuk <strong>📦 Dus</strong> (otomatis +Kuah Cuko &amp; Acar!) → pajang ke <strong>Etalase 3 Sekat (25+/sekat)</strong> atau langsung serahkan ke pembeli! Buka <strong>🗺️ Peta Dunia</strong> &amp; <strong>🏢 Bank</strong> untuk ekspansi ke 195 negara!</li>
+            <li><strong>1. Banting &amp; Putar Kulit (Talenan Seng Tengah):</strong> Ketuk <strong>⚪ Bola Kulit</strong> di Talenan Seng tengah lalu ketuk/geser 4–5x hingga melebar tipis transparan → ketuk <strong>1 Wajan Datar Raksasa di Kanan</strong> untuk membentangkannya di minyak panas!</li>
+            <li><strong>2. Kocok Telur Bebas &amp; Daging Sapi (Gelas Kiri + Bumbu Depan):</strong> Pecahkan <strong>+🥚 T.Ayam</strong> atau <strong>+🦆 T.Bebek</strong> <strong>BERAPAPUN butir</strong> (1, 2, 3, 5, 10+!) + tambahkan <strong>🥩 Daging Sapi</strong> &amp; bumbu di depan (D.Bawang, Bombay, B.Kari, Rawit, 🧀Keju) → ketuk Gelas untuk kocok → tuang ke kulit di Wajan Kanan! <em>Makin banyak telur = martabak makin besar, tebal, butuh waktu goreng pas, harga &amp; rating makin tinggi!</em></li>
+            <li><strong>3. Lipat 4 Sisi Smooth, Siram Minyak &amp; Balik (Wajan Kanan):</strong> Ketuk/geser Wajan Kanan 4x untuk melipat 4 sisi kulit secara mulus → ketuk saat goreng untuk siram minyak panas → begitu keemasan ketuk <strong>🔄 BALIK</strong> → matang merata ketuk <strong>✓ ANGKAT</strong> ke Talenan Seng tengah!</li>
+            <li><strong>4. Potong Kape, Dus &amp; Go Global:</strong> Potong 3x di Talenan Seng tengah (<em>KRESS!</em>) → ketuk <strong>📦 Dus</strong> di kiri bawah (otomatis +Kuah Cuko &amp; Acar!) → pajang ke <strong>Etalase Pemanas Sapi</strong> atau langsung serahkan ke kantong pembeli!</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-reset-save" class="btn-danger-outline">🗑️ Reset</button>
@@ -356,6 +367,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=27"></script>
+  <script type="module" src="./js/game.js?v=28"></script>
 </body>
 </html>

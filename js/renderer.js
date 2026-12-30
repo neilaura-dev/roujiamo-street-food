@@ -6,25 +6,31 @@
 // - Real RX-King & Indonesian Ruko sprites + Photorealistic Glass Rain Droplets & Sloped Roof Drips
 
 import {
+  FRONT_CONDIMENTS,
   VEGGIE_TOPPINGS,
   SAUCE_SPICES,
   EXTRA_ADDINS,
   INGREDIENT_BY_ID,
-  FLAME_LEVELS
+  FLAME_LEVELS,
+  getMartabakEggTier
 } from './config.js';
 import { sprites } from './sprites.js';
 import { resolveStreetBiome } from './world_biomes.js';
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
 
 export class GameRenderer {
   constructor() {
     this.layout = null;
     this.time = 0;
-    this.safeTop = 64;
+    this.safeTop = 36;
     this.safeBottom = 0;
   }
 
   setSafeTop(px) {
-    if (Number.isFinite(px) && px >= 40) {
+    if (Number.isFinite(px) && px >= 24) {
       this.safeTop = Math.min(138, Math.round(px));
     }
   }
@@ -58,151 +64,193 @@ export class GameRenderer {
   }
 
   computeLayout(w, h) {
-    const pad = Math.max(5, Math.round(w * 0.015));
-    const sideRailW = Math.max(26, Math.round(w * 0.088));
+    const isLand = w >= h * 1.12;
+    const pad = Math.max(4, Math.round(Math.min(w, h) * 0.012));
+    const sideRailW = isLand
+      ? Math.max(32, Math.min(44, Math.round(w * 0.048)))
+      : Math.max(26, Math.round(w * 0.082));
     const streetTop = 0;
-    const safeTop = Math.max(58, Math.min(138, Math.round(this.safeTop || 64)));
-    // Roof eave sits strictly below the active HTML HUD + event banner so nothing is ever hidden behind it!
-    const eaveY = Math.max(Math.round(h * 0.125), safeTop + 18);
-    const streetH = Math.max(Math.round(h * 0.34), eaveY + 112);
+    const safeTop = Math.max(26, Math.min(138, Math.round(this.safeTop || (isLand ? 34 : 64))));
+    // Roof eave sits strictly below the slim HUD bar!
+    const eaveY = isLand
+      ? Math.max(Math.round(h * 0.125), safeTop + 13)
+      : Math.max(Math.round(h * 0.12), safeTop + 16);
+    const streetH = isLand
+      ? Math.max(Math.round(h * 0.345), eaveY + 74)
+      : Math.max(Math.round(h * 0.32), eaveY + 105);
 
+    // FRONT CONDIMENT & TOPPING BAR ("di depan bumbu atau pelengkap martabaknya" — 1 panoramic row of 9 real basins!)
     const counterTop = streetH;
-    const trayZoneH = Math.max(88, Math.min(134, Math.round(h * 0.154)));
+    const trayZoneH = isLand
+      ? Math.max(46, Math.min(68, Math.round(h * 0.155)))
+      : Math.max(58, Math.min(82, Math.round(h * 0.11)));
 
     const workTop = counterTop + trayZoneH;
-    const workH = Math.max(220, h - workTop);
+    const workH = Math.max(150, h - workTop);
 
-    const trayMarginL = sideRailW + 5;
+    const trayMarginL = sideRailW + pad + 4;
     const trayMarginR = pad + 3;
-    const trayGapX = Math.max(3, Math.round(w * 0.01));
-    const trayGapY = Math.max(4, Math.round(trayZoneH * 0.055));
-    const trayW = (w - trayMarginL - trayMarginR - trayGapX * 4) / 5;
-    const trayH = (trayZoneH - trayGapY * 3 - 6) / 2;
+    const trayGapX = Math.max(2.5, Math.round(w * 0.005));
+    const condCount = FRONT_CONDIMENTS.length;
+    const trayW = (w - trayMarginL - trayMarginR - trayGapX * (condCount - 1)) / condCount;
+    const trayH = trayZoneH - 9;
 
-    const trays = [];
-    VEGGIE_TOPPINGS.forEach((item, col) => {
-      const x = trayMarginL + col * (trayW + trayGapX);
-      const y = counterTop + 5 + trayGapY * 0.5;
-      trays.push({ ...item, x, y, w: trayW, h: trayH, cx: x + trayW / 2, cy: y + trayH / 2 });
-    });
-    SAUCE_SPICES.forEach((item, col) => {
-      const x = trayMarginL + col * (trayW + trayGapX);
-      const y = counterTop + 5 + trayGapY * 1.5 + trayH;
-      trays.push({ ...item, x, y, w: trayW, h: trayH, cx: x + trayW / 2, cy: y + trayH / 2 });
+    const trays = FRONT_CONDIMENTS.map((item, idx) => {
+      const x = trayMarginL + idx * (trayW + trayGapX);
+      const y = counterTop + 5;
+      return { ...item, x, y, w: trayW, h: trayH, cx: x + trayW / 2, cy: y + trayH / 2 };
     });
 
     const qrisStand = {
       x: pad,
-      y: counterTop + 8,
-      w: Math.max(20, sideRailW - 3),
-      h: Math.round(trayZoneH * 0.80),
-      cx: pad + Math.max(20, sideRailW - 3) / 2,
-      cy: counterTop + 8 + Math.round(trayZoneH * 0.40)
+      y: counterTop + 5,
+      w: Math.max(22, sideRailW - 2),
+      h: Math.max(36, trayZoneH - 9),
+      cx: pad + Math.max(22, sideRailW - 2) / 2,
+      cy: counterTop + 5 + Math.max(36, trayZoneH - 9) / 2
     };
 
-    const lightSwitch = { x: 5, y: eaveY + 8, w: 28, h: 40 };
+    const lightSwitch = { x: 5, y: eaveY + 6, w: 28, h: 36 };
 
-    const shelfW = Math.max(28, Math.round(w * 0.082));
-    const plateTopPad = 18; // Clean dedicated header strip for Jam Usaha & Temperature Pill (zero overlap!)
-    // Generous bottom clearance above Android/iOS gesture bar & browser bottom chrome + idle hands!
-    const bottomPad = Math.max(42, (this.safeBottom || 0) + 36);
+    const plateTopPad = 16; // Dedicated bezel strip for Open/Close-to-Cook Pill & Wok Temp Pill
+    const bottomPad = isLand ? Math.max(5, (this.safeBottom || 0) + 3) : Math.max(36, (this.safeBottom || 0) + 30);
     const stoveGap = 4;
-    const stoveBayH = Math.max(48, Math.min(60, Math.round(workH * 0.162)));
+    const stoveBayH = isLand
+      ? Math.max(32, Math.min(44, Math.round(workH * 0.21)))
+      : Math.max(46, Math.min(58, Math.round(workH * 0.16)));
 
-    const plateX = pad + shelfW + 4;
+    const plateX = pad + sideRailW + 4;
     const plateY = workTop + plateTopPad;
-    const plateW = w - (pad + shelfW + 4) * 2;
-    const plateH = Math.max(134, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
+    const plateW = w - plateX - pad;
+    const plateH = Math.max(96, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
 
+    // Left vertical cart utility rail (Oil Bottle, Wallet/E-Wallet, Clean Griddle)
     const oilBottles = {
       x: pad,
-      y: plateY + 8,
-      w: shelfW,
-      h: Math.round(plateH * 0.36),
-      cx: pad + shelfW / 2,
-      cy: plateY + 8 + Math.round(plateH * 0.18)
+      y: plateY + 2,
+      w: sideRailW,
+      h: Math.round(plateH * 0.34),
+      cx: pad + sideRailW / 2,
+      cy: plateY + 2 + Math.round(plateH * 0.17)
     };
-
     const walletBtn = {
       x: pad,
-      y: oilBottles.y + oilBottles.h + 6,
-      w: shelfW,
-      h: Math.round(plateH * 0.27)
+      y: oilBottles.y + oilBottles.h + 4,
+      w: sideRailW,
+      h: Math.round(plateH * 0.30)
     };
-
     const cleanBtn = {
       x: pad,
-      y: walletBtn.y + walletBtn.h + 6,
-      w: shelfW,
-      h: Math.max(28, plateY + plateH - (walletBtn.y + walletBtn.h + 6) - 2)
+      y: walletBtn.y + walletBtn.h + 4,
+      w: sideRailW,
+      h: Math.max(24, plateY + plateH - (walletBtn.y + walletBtn.h + 4) - 1)
     };
+    const tissueBox = { x: w - 18, y: plateY + 4, w: 14, h: 14 }; // subtle corner prop
 
-    const rightShelfX = plateX + plateW + 4;
-    const tissueBox = {
-      x: rightShelfX,
-      y: plateY + Math.round(plateH * 0.56),
-      w: shelfW,
-      h: Math.round(plateH * 0.34)
-    };
-
-    // ROW 1: GLOWING HALOGEN GLASS ETALASE CABINET (🥩 Sapi | 🍗 Ayam | 🐐 Kambing)
+    // ==================== PANORAMIC 3-ZONE LONG GEROBAK MARTABAK LAYOUT ====================
+    // [LEFT 24%: Gelas Kocokan + Rak Telur Bebas (+Ayam/+Bebek) + Dus + Buang]
+    // [MIDDLE 41%: TALENAN SENG TENGAH (Etalase Sapi di atas, Banting Kulit kiri, Potong Kape kanan)]
+    // [RIGHT 35%: 1 WAJAN DATAR BESI HITAM RAKSASA DI KANAN!]
     const innerX = plateX + 4;
+    const innerY = plateY + 4;
     const innerW = plateW - 8;
-    const dispH = Math.max(25, Math.min(34, Math.round(plateH * 0.14)));
-    const displayRack = {
-      x: innerX,
-      y: plateY + 4,
-      w: innerW,
-      h: dispH,
-      cx: innerX + innerW / 2,
-      cy: plateY + 4 + dispH / 2
+    const innerH = plateH - 8;
+    const zoneGap = Math.max(4, Math.round(w * 0.008));
+    const usableW = innerW - zoneGap * 2;
+
+    const leftZoneW = Math.round(usableW * 0.245);
+    const midZoneW = Math.round(usableW * 0.405);
+    const rightZoneW = usableW - leftZoneW - midZoneW;
+
+    const leftZone = { x: innerX, y: innerY, w: leftZoneW, h: innerH };
+    const zincDeck = { x: innerX + leftZoneW + zoneGap, y: innerY, w: midZoneW, h: innerH };
+    const wokZone = {
+      slotIndex: 0,
+      x: zincDeck.x + zincDeck.w + zoneGap,
+      y: innerY,
+      w: rightZoneW,
+      h: innerH,
+      cx: zincDeck.x + zincDeck.w + zoneGap + rightZoneW / 2,
+      cy: innerY + innerH / 2
     };
-    const colGap = 3;
-    const col3W = (innerW - colGap * 2) / 3;
-    const displayBeefRack = { x: innerX, y: displayRack.y, w: col3W, h: dispH, cx: innerX + col3W / 2, cy: displayRack.cy };
-    const displayChickenRack = { x: innerX + col3W + colGap, y: displayRack.y, w: col3W, h: dispH, cx: innerX + col3W + colGap + col3W / 2, cy: displayRack.cy };
-    const displayLambRack = { x: innerX + (col3W + colGap) * 2, y: displayRack.y, w: col3W, h: dispH, cx: innerX + (col3W + colGap) * 2 + col3W / 2, cy: displayRack.cy };
-    const displayRacks = { beef: displayBeefRack, chicken: displayChickenRack, lamb: displayLambRack };
 
-    // ROW 3 (BOTTOM QUICK BAR): 4 Crisp Action Buttons (+🥚Ayam | +🦆Bebek | +🧀Keju | 🗑️Buang)
-    const btnH = Math.max(18, Math.min(23, Math.round(plateH * 0.095)));
-    const btnRowY = plateY + plateH - btnH - 4;
-    const b4Gap = 3;
-    const b4W = (innerW - b4Gap * 3) / 4;
-    const addChickenEggBtn = { x: innerX, y: btnRowY, w: b4W, h: btnH };
-    const addDuckEggBtn = { x: innerX + (b4W + b4Gap), y: btnRowY, w: b4W, h: btnH };
-    const addCheeseBtn = { x: innerX + (b4W + b4Gap) * 2, y: btnRowY, w: b4W, h: btnH };
-    const trashBtn = { x: innerX + (b4W + b4Gap) * 3, y: btnRowY, w: b4W, h: btnH };
-    const addBeefBtn = addChickenEggBtn;
-    const addChickenBtn = addDuckEggBtn;
-    const addLambBtn = addCheeseBtn;
+    // --- LEFT ZONE: Stainless Mixing Cup (left half) + Unlimited Egg Buttons, Box Stack & Discard (right half) ---
+    const lGap = 3;
+    const cupW = Math.round((leftZoneW - lGap) * 0.50);
+    const ctrlW = leftZoneW - cupW - lGap;
+    const ctrlX = leftZone.x + cupW + lGap;
+    const cupZone = {
+      x: leftZone.x,
+      y: leftZone.y,
+      w: cupW,
+      h: innerH,
+      cx: leftZone.x + cupW / 2,
+      cy: leftZone.y + innerH / 2
+    };
+    const eggBtnH = Math.max(18, Math.round((innerH - lGap * 3) * 0.25));
+    const trashH = Math.max(16, Math.round((innerH - lGap * 3) * 0.19));
+    const boxH = Math.max(24, innerH - eggBtnH * 2 - trashH - lGap * 3);
 
-    // ROW 2 (BRAND-NEW 3-COLUMN GEROBAK MARTABAK HERO WORKBENCH — 1 GIANT ROUND/OVAL BLACK WOK IN CENTER!)
-    // [LEFT: Meja Banting Kulit + Gelas Kocok] | [CENTER HERO: 1 WAJAN BESAR DATAR] | [RIGHT: Talenan Kape + Dus Batik]
-    const midTop = displayRack.y + dispH + 4;
-    const midH = Math.max(76, btnRowY - midTop - 4);
-    const midColGap = 4;
-    const usableMidW = innerW - midColGap * 2;
-    const sideColW = Math.round(usableMidW * 0.255);
-    const wokColW = usableMidW - sideColW * 2;
-    const midRowGap = 4;
-    const subH = (midH - midRowGap) / 2;
+    const addChickenEggBtn = { x: ctrlX, y: leftZone.y, w: ctrlW, h: eggBtnH };
+    const addDuckEggBtn = { x: ctrlX, y: leftZone.y + eggBtnH + lGap, w: ctrlW, h: eggBtnH };
+    const boxZone = {
+      x: ctrlX,
+      y: addDuckEggBtn.y + eggBtnH + lGap,
+      w: ctrlW,
+      h: boxH,
+      cx: ctrlX + ctrlW / 2,
+      cy: addDuckEggBtn.y + eggBtnH + lGap + boxH / 2
+    };
+    const trashBtn = { x: ctrlX, y: boxZone.y + boxH + lGap, w: ctrlW, h: trashH };
+    // Keju is directly in FRONT_CONDIMENTS row; alias addCheeseBtn cleanly to the Keju front tray!
+    const cheeseTray = trays.find((t) => t.id === 'keju_leleh') || addDuckEggBtn;
+    const addCheeseBtn = { x: cheeseTray.x, y: cheeseTray.y, w: cheeseTray.w, h: cheeseTray.h };
 
-    const doughZone = { x: innerX, y: midTop, w: sideColW, h: subH, cx: innerX + sideColW / 2, cy: midTop + subH / 2 };
-    const cupZone = { x: innerX, y: midTop + subH + midRowGap, w: sideColW, h: subH, cx: innerX + sideColW / 2, cy: midTop + subH + midRowGap + subH / 2 };
+    // --- MIDDLE ZONE (TALENAN SENG TENGAH): Warm Glass Sapi Etalase on top + Dough Spin (left) & Kape Cut (right) ---
+    const dispH = Math.max(22, Math.min(30, Math.round(innerH * 0.22)));
+    const displayRack = {
+      x: zincDeck.x + 3,
+      y: zincDeck.y + 3,
+      w: zincDeck.w - 6,
+      h: dispH,
+      cx: zincDeck.x + zincDeck.w / 2,
+      cy: zincDeck.y + 3 + dispH / 2
+    };
+    // Single unified Beef Martabak Etalase (keep alias keys so no caller breaks!)
+    const displayBeefRack = displayRack;
+    const displayChickenRack = displayRack;
+    const displayLambRack = displayRack;
+    const displayRacks = { beef: displayRack, chicken: displayRack, lamb: displayRack };
 
-    const wokX = innerX + sideColW + midColGap;
-    const wokZone = { slotIndex: 0, x: wokX, y: midTop, w: wokColW, h: midH, cx: wokX + wokColW / 2, cy: midTop + midH / 2 };
+    const zincWorkY = displayRack.y + dispH + 4;
+    const zincWorkH = Math.max(54, zincDeck.y + zincDeck.h - zincWorkY - 3);
+    const zincHalfGap = 4;
+    const zincHalfW = (zincDeck.w - 6 - zincHalfGap) / 2;
+    const doughZone = {
+      x: zincDeck.x + 3,
+      y: zincWorkY,
+      w: zincHalfW,
+      h: zincWorkH,
+      cx: zincDeck.x + 3 + zincHalfW / 2,
+      cy: zincWorkY + zincWorkH / 2
+    };
+    const cutZone = {
+      x: doughZone.x + zincHalfW + zincHalfGap,
+      y: zincWorkY,
+      w: zincHalfW,
+      h: zincWorkH,
+      cx: doughZone.x + zincHalfW + zincHalfGap + zincHalfW / 2,
+      cy: zincWorkY + zincWorkH / 2
+    };
+
+    // --- RIGHT ZONE: 1 GIANT ROUND BLACK IRON FLAT MARTABAK WOK! ---
     const wokSlots = [wokZone];
     const meatZones = { beef: wokZone, chicken: wokZone, lamb: wokZone };
     const meatZone = wokZone;
-
-    const rightColX = wokX + wokColW + midColGap;
-    const cutZone = { x: rightColX, y: midTop, w: sideColW, h: subH, cx: rightColX + sideColW / 2, cy: midTop + subH / 2 };
-    const boxZone = { x: rightColX, y: midTop + subH + midRowGap, w: sideColW, h: subH, cx: rightColX + sideColW / 2, cy: midTop + subH + midRowGap + subH / 2 };
-
-    // Compatibility aliases for layout/hands
+    const addBeefBtn = addChickenEggBtn;
+    const addChickenBtn = addDuckEggBtn;
+    const addLambBtn = addCheeseBtn;
     const bunWarmZone = doughZone;
     const bunSpot = cutZone;
     const wrapper = boxZone;
@@ -212,21 +260,25 @@ export class GameRenderer {
       { ...EXTRA_ADDINS[2], ...addCheeseBtn, cx: addCheeseBtn.x + addCheeseBtn.w / 2, cy: addCheeseBtn.y + addCheeseBtn.h / 2 }
     ];
 
+    // --- STOVE BAY BELOW WORKBENCH: LPG Tank on Left + Round Burner & Flame Controls directly under Right Wok! ---
     const stoveBayY = plateY + plateH + stoveGap;
-
+    const lpgW = isLand
+      ? Math.max(118, Math.min(180, Math.round(w * 0.22)))
+      : Math.round((w - pad * 2) * 0.30);
     const lpgTank = {
       x: pad + 1,
       y: stoveBayY,
-      w: Math.round((w - pad * 2) * 0.30),
+      w: lpgW,
       h: stoveBayH,
-      cx: pad + 1 + Math.round((w - pad * 2) * 0.15),
+      cx: pad + 1 + lpgW / 2,
       cy: stoveBayY + stoveBayH / 2
     };
 
-    const flameBarX = lpgTank.x + lpgTank.w + 6;
+    // Flame bay aligns directly below the Right Giant Wok (or spans right half in portrait)!
+    const flameBarX = isLand ? Math.max(lpgTank.x + lpgTank.w + 8, wokZone.x - 42) : (lpgTank.x + lpgTank.w + 6);
     const flameBarW = w - pad - flameBarX - 1;
     const flameBtnW = (flameBarW - 9) / 4;
-    const flameBtnH = Math.max(20, Math.min(23, Math.round(stoveBayH * 0.40)));
+    const flameBtnH = Math.max(16, Math.min(22, Math.round(stoveBayH * 0.48)));
     const flameBtns = FLAME_LEVELS.map((fl, idx) => ({
       ...fl,
       x: flameBarX + idx * (flameBtnW + 3),
@@ -235,17 +287,17 @@ export class GameRenderer {
       h: flameBtnH
     }));
 
-    const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: stoveBayH - flameBtnH - 3 };
-    const glassBtn = { x: w - 84, y: streetH - 24, w: 78, h: 20 };
-    const bagZone = { x: w * 0.14, y: eaveY + 10, w: w * 0.44, h: streetH - eaveY - 12, cx: w * 0.34, cy: streetH * 0.78 };
-    const tempPillW = 52;
+    const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: Math.max(12, stoveBayH - flameBtnH - 2) };
+    const glassBtn = { x: w - 84, y: streetH - 22, w: 78, h: 19 };
+    const bagZone = { x: w * 0.14, y: eaveY + 8, w: w * 0.46, h: streetH - eaveY - 10, cx: w * 0.34, cy: streetH * 0.78 };
+    const tempPillW = 54;
     const tempPillX = plateX + plateW - tempPillW - 2;
-    const storeToggleW = Math.min(Math.max(82, tempPillX - plateX - 6), 168);
-    const storeToggleBtn = { x: plateX + 2, y: plateY - 16.5, w: storeToggleW, h: 15 };
+    const storeToggleW = Math.min(Math.max(96, tempPillX - plateX - 6), 192);
+    const storeToggleBtn = { x: plateX + 2, y: plateY - 15.5, w: storeToggleW, h: 14.5 };
 
     this.layout = {
-      w, h, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
-      trays, qrisStand, lightSwitch, plate, oilBottles, walletBtn, cleanBtn, tissueBox,
+      w, h, isLand, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
+      trays, qrisStand, lightSwitch, plate, leftZone, zincDeck, oilBottles, walletBtn, cleanBtn, tissueBox,
       displayRack, displayBeefRack, displayChickenRack, displayLambRack, displayRacks,
       wokZone, wokSlots, doughZone, cupZone, cutZone, boxZone,
       addChickenEggBtn, addDuckEggBtn, addCheeseBtn,
@@ -720,14 +772,16 @@ export class GameRenderer {
 
   // ==================== CUSTOMERS & OJOL ====================
   _drawCustomers(ctx, L, state) {
-    const { w, streetH } = L;
+    const { w, streetH, eaveY } = L;
+    const winH = Math.max(58, streetH - eaveY);
+    const fitScale = Math.min(1.02, winH / 118);
     const sorted = [...state.customers].sort((a, b) => b.slotIndex - a.slotIndex);
     for (const c of sorted) {
       const isFront = c.slotIndex === 0 && !c.leaving;
       const cx = c.visualX * w;
-      const baseY = streetH + 6;
-      const scale = isFront ? 1.02 : Math.max(0.68, 0.82 - c.slotIndex * 0.07);
-      const breathe = Math.sin(this.time * 2.4 + c.id) * 1.4;
+      const baseY = streetH + 3;
+      const scale = (isFront ? 1.0 : Math.max(0.68, 0.84 - c.slotIndex * 0.07)) * fitScale;
+      const breathe = Math.sin(this.time * 2.4 + c.id) * 1.1;
       ctx.save();
       ctx.translate(cx, baseY + breathe);
       ctx.scale(scale, scale);
@@ -929,14 +983,16 @@ export class GameRenderer {
   }
 
   _drawMinimalBuyerBadge(ctx, L, customer, state) {
-    const { w, streetH, eaveY, glassBtn } = L;
-    const bw = Math.min(114, Math.round(w * 0.32));
-    const bh = 38;
-    const bx = Math.min(w - bw - 10, Math.max(w * 0.44, customer.visualX * w + 22));
-    // Strictly below Location Road Sign (eaveY + 28) and strictly above Glass Button (glassBtn.y - bh - 4)!
-    const minBy = eaveY + 29;
-    const maxBy = Math.max(minBy, glassBtn.y - bh - 4);
-    const by = Math.max(minBy, Math.min(maxBy, Math.round(streetH * 0.48)));
+    const { w, streetH, eaveY, glassBtn, isLand } = L;
+    const bw = isLand ? Math.min(132, Math.round(w * 0.17)) : Math.min(114, Math.round(w * 0.32));
+    const bh = 36;
+    const bx = isLand
+      ? Math.min(w - bw - 118, Math.max(customer.visualX * w + 32, w * 0.37))
+      : Math.min(w - bw - 10, Math.max(w * 0.44, customer.visualX * w + 22));
+    // Strictly below eave / Location Road Sign and strictly above counter!
+    const minBy = isLand ? (eaveY + 10) : (eaveY + 29);
+    const maxBy = Math.max(minBy, (isLand ? (streetH - bh - 5) : (glassBtn.y - bh - 4)));
+    const by = Math.max(minBy, Math.min(maxBy, Math.round(eaveY + (streetH - eaveY - bh) * 0.45)));
     const econ = (state && state.getEconomy) ? state.getEconomy() : null;
 
     ctx.save();
@@ -967,9 +1023,8 @@ export class GameRenderer {
       this._drawFitText(ctx, customer.isQRIS ? ewalletLbl : 'Tunai', bx + bw - 7, by + 5.5, 44, 8.2, 6.4, 800);
     }
 
-    const wantIcon = customer.wantedVariant === 'lamb' ? '🐐Kambing' : customer.wantedVariant === 'chicken' ? '🍗Ayam' : '🥩Sapi';
     ctx.fillStyle = '#1e293b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `${wantIcon} • ${customer.qtyReceived}/${customer.qtyWanted}p`, bx + bw / 2, by + 27.5, bw - 10, 10.0, 7.2, 800);
+    this._drawFitText(ctx, `🥩Martabak Sapi • ${customer.qtyReceived}/${customer.qtyWanted}p`, bx + bw / 2, by + 27.5, bw - 10, 9.6, 6.8, 800);
     ctx.restore();
   }
 
@@ -1052,6 +1107,7 @@ export class GameRenderer {
         || (t.id === 'bawang_bombay' && cup.hasBombay)
         || (t.id === 'bumbu_kari' && cup.hasCurry)
         || (t.id === 'cabai_rawit' && cup.hasChili)
+        || (t.id === 'keju_leleh' && cup.hasCheese)
         || (t.id === 'acar_timun' && cb.hasAcar)
         || (t.id === 'kuah_cuko' && cb.hasCuko)
         || (t.id === 'sambal_cabai' && cb.hasSambal);
@@ -1240,6 +1296,7 @@ export class GameRenderer {
     frameGrad.addColorStop(0, '#784421');
     frameGrad.addColorStop(0.5, '#593016');
     frameGrad.addColorStop(1, '#3b1e0c');
+    // Warm teak wood frame for outer Gerobak Martabak counter
     ctx.fillStyle = frameGrad;
     ctx.beginPath(); ctx.roundRect(plate.x, plate.y, plate.w, plate.h, 12); ctx.fill();
     ctx.shadowBlur = 0;
@@ -1247,24 +1304,55 @@ export class GameRenderer {
     ctx.save();
     ctx.beginPath(); ctx.roundRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6, 9); ctx.clip();
     const deckGrad = ctx.createLinearGradient(plate.x, plate.y, plate.x + plate.w, plate.y + plate.h);
-    deckGrad.addColorStop(0, '#4e2d18');
-    deckGrad.addColorStop(0.35, '#3b2112');
-    deckGrad.addColorStop(0.68, '#462816');
-    deckGrad.addColorStop(1, '#2b160b');
+    deckGrad.addColorStop(0, '#4a2b17');
+    deckGrad.addColorStop(0.5, '#351e10');
+    deckGrad.addColorStop(1, '#241309');
     ctx.fillStyle = deckGrad;
     ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
 
-    // Warm wood plank grain & glossy laminate sheen
+    // Subtle wood plank grain across left & right wood framing
     ctx.strokeStyle = 'rgba(255, 224, 178, 0.06)';
     ctx.lineWidth = 1;
-    for (let y = plate.y + 12; y < plate.y + plate.h; y += 14) {
+    for (let y = plate.y + 10; y < plate.y + plate.h; y += 12) {
       ctx.beginPath(); ctx.moveTo(plate.x + 4, y); ctx.lineTo(plate.x + plate.w - 4, y); ctx.stroke();
     }
-    // Recessed brushed-steel heat mat right under the central giant wok!
+
+    // ==================== MIDDLE TALENAN SENG LEBAR ("talanan seng di tengah") ====================
+    const zd = L.zincDeck;
+    if (zd) {
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(zd.x, zd.y, zd.w, zd.h, 9); ctx.clip();
+      const zImg = sprites.get('zincPlate');
+      if (zImg) {
+        ctx.drawImage(zImg, zd.x, zd.y, zd.w, zd.h);
+      } else {
+        const zg = ctx.createLinearGradient(zd.x, zd.y, zd.x + zd.w, zd.y + zd.h);
+        zg.addColorStop(0, '#cbd5e1'); zg.addColorStop(0.5, '#94a3b8'); zg.addColorStop(1, '#64748b');
+        ctx.fillStyle = zg; ctx.fillRect(zd.x, zd.y, zd.w, zd.h);
+      }
+      // Realistic glossy hammered galvanized zinc sheen!
+      const sheen = ctx.createLinearGradient(zd.x, zd.y, zd.x + zd.w * 0.85, zd.y + zd.h);
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+      sheen.addColorStop(0.45, 'rgba(226, 232, 240, 0.06)');
+      sheen.addColorStop(0.7, 'rgba(255, 255, 255, 0.16)');
+      sheen.addColorStop(1, 'rgba(15, 23, 42, 0.18)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(zd.x, zd.y, zd.w, zd.h);
+      ctx.restore();
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(zd.x, zd.y, zd.w, zd.h, 9); ctx.stroke();
+      // 4 stainless corner rivets on the middle Talenan Seng!
+      ctx.fillStyle = '#475569';
+      for (const [rx, ry] of [[zd.x + 6, zd.y + 6], [zd.x + zd.w - 6, zd.y + 6], [zd.x + 6, zd.y + zd.h - 6], [zd.x + zd.w - 6, zd.y + zd.h - 6]]) {
+        ctx.beginPath(); ctx.arc(rx, ry, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Recessed heat-shield mat under the RIGHT Giant Black Wok!
     const wz = L.wokZone;
     const matGrad = ctx.createRadialGradient(wz.cx, wz.cy, 8, wz.cx, wz.cy, Math.max(wz.w, wz.h) * 0.62);
-    matGrad.addColorStop(0, heatRatio > 0.35 ? 'rgba(251, 146, 60, 0.28)' : 'rgba(148, 163, 184, 0.16)');
-    matGrad.addColorStop(0.7, 'rgba(30, 41, 59, 0.45)');
+    matGrad.addColorStop(0, heatRatio > 0.35 ? 'rgba(251, 146, 60, 0.32)' : 'rgba(148, 163, 184, 0.18)');
+    matGrad.addColorStop(0.7, 'rgba(15, 23, 42, 0.50)');
     matGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
     ctx.fillStyle = matGrad;
     ctx.fillRect(wz.x - 4, wz.y - 4, wz.w + 8, wz.h + 8);
@@ -1276,8 +1364,8 @@ export class GameRenderer {
       ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
     }
     if (state.cartLightOn) {
-      const lampSpot = ctx.createRadialGradient(plate.x + plate.w * 0.50, plate.y + plate.h * 0.38, 14, plate.x + plate.w * 0.50, plate.y + plate.h * 0.44, plate.w * 0.66);
-      lampSpot.addColorStop(0, 'rgba(254, 240, 178, 0.22)'); lampSpot.addColorStop(1, 'rgba(10, 8, 6, 0.18)');
+      const lampSpot = ctx.createRadialGradient(plate.x + plate.w * 0.52, plate.y + plate.h * 0.36, 16, plate.x + plate.w * 0.52, plate.y + plate.h * 0.42, plate.w * 0.65);
+      lampSpot.addColorStop(0, 'rgba(254, 240, 178, 0.20)'); lampSpot.addColorStop(1, 'rgba(10, 8, 6, 0.16)');
       ctx.fillStyle = lampSpot; ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
     }
     ctx.restore();
@@ -1286,9 +1374,9 @@ export class GameRenderer {
     ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(plate.x + 1.5, plate.y + 1.5, plate.w - 3, plate.h - 3, 11); ctx.stroke();
 
-    // Top bezel strip (dedicated 18px above workbench): LEFT = Open/Close-to-Cook Pill, RIGHT = Wok Temp Pill!
-    const tempPillW = 52, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 16.5;
-    const stb = L.storeToggleBtn || { x: plate.x + 2, y: tempPillY, w: Math.min(Math.max(82, tempPillX - plate.x - 6), 168), h: 15 };
+    // Top bezel strip: LEFT = Open/Close-to-Cook Pill, CENTER = Zone Label, RIGHT = Wok Temp Pill!
+    const tempPillW = 54, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 15.5;
+    const stb = L.storeToggleBtn || { x: plate.x + 2, y: tempPillY, w: Math.min(Math.max(96, tempPillX - plate.x - 6), 192), h: 14.5 };
     const isClosedPrep = !state.storeOpen;
     const openTxt = state.closingQueueMode
       ? `⏳ Tutup stlh antrean`
@@ -1307,137 +1395,130 @@ export class GameRenderer {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 8, 8.0, 5.8, 800);
 
+    // Subtle spatial guide labels in bezel strip when in landscape!
+    if (L.isLand && L.zincDeck) {
+      const midLblX = L.zincDeck.x + L.zincDeck.w / 2;
+      if (midLblX - 50 > stb.x + stb.w + 4 && midLblX + 50 < tempPillX - 4) {
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        this._drawFitText(ctx, '⚡ TALENAN SENG TENGAH • 🍳 WAJAN KANAN', midLblX, tempPillY + 7.4, Math.min(220, tempPillX - (stb.x + stb.w) - 16), 8.2, 6.2, 800);
+      }
+    }
+
     const isHot = temp >= 115, isCold = temp < 85;
     ctx.fillStyle = isHot ? '#b91c1c' : isCold ? '#1e3a5f' : '#92400e';
     ctx.strokeStyle = isHot ? '#fcd34d' : isCold ? '#7dd3fc' : '#fdba74';
     ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 15, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 14.5, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.7, tempPillW - 8, 8.4, 6.8, 800);
+    this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.5, tempPillW - 8, 8.4, 6.6, 800);
 
-    // ROW 1: Glowing Halogen Glass Etalase Cabinet (Sapi | Ayam | Kambing)
-    this._drawRoujiamoDisplayRack(ctx, L, state);
-
-    // ROW 2: 3-COLUMN GEROBAK MARTABAK HERO LAYOUT
-    // Left Column: Meja Marmer Kulit + Gelas Kocokan Stainless
-    this._drawDoughStation(ctx, L.doughZone, state);
+    // 1. LEFT ZONE: Stainless Cup + Unlimited Egg Buttons (+🥚Ayam / +🦆Bebek) + Dus Batik + Buang
     this._drawMixingCupStation(ctx, L.cupZone, state);
-    // Center Hero Column: 1 GIANT ROUND/OVAL BLACK SEASONED CAST-IRON FLAT MARTABAK WOK!
-    this._drawBlackFlatMartabakWok(ctx, L, state, hands);
-    // Right Column: Talenan Kayu Potong Kape + Tumpukan Dus Batik
-    this._drawCutBoardStation(ctx, L.cutZone, state, hands);
-    this._drawMartabakBoxStack(ctx, L.boxZone, state);
-
-    // ROW 3: 4 Quick Egg / Cheese / Discard Action Buttons
     const cup = state.mixingCup || {};
     const needEgg = (cup.chickenEggs || 0) + (cup.duckEggs || 0) === 0;
-    this._drawPlateBtn(ctx, L.addChickenEggBtn, `+🥚Ayam ${state.save.stock.eggs || 0}`, needEgg && (state.save.stock.eggs || 0) > 0);
-    this._drawPlateBtn(ctx, L.addDuckEggBtn, `+🦆Bebek ${state.save.stock.duckEggs || 0}`, false);
-    this._drawPlateBtn(ctx, L.addCheeseBtn, `+🧀Keju ${state.save.stock.cheese || 0}`, !!cup.hasCheese);
+    this._drawPlateBtn(ctx, L.addChickenEggBtn, `+🥚Ayam (${state.save.stock.eggs || 0})`, needEgg && (state.save.stock.eggs || 0) > 0);
+    this._drawPlateBtn(ctx, L.addDuckEggBtn, `+🦆Bebek (${state.save.stock.duckEggs || 0})`, false);
+    this._drawMartabakBoxStack(ctx, L.boxZone, state);
     this._drawPlateBtn(ctx, L.trashBtn, '🗑️ Buang', false, true);
+
+    // 2. MIDDLE ZONE (TALENAN SENG TENGAH): Etalase Kaca Sapi + Dough Spin (left) + Kape Cutting (right)
+    this._drawRoujiamoDisplayRack(ctx, L, state);
+    this._drawDoughStation(ctx, L.doughZone, state);
+    this._drawCutBoardStation(ctx, L.cutZone, state, hands);
+
+    // 3. RIGHT ZONE: 1 GIANT ROUND BLACK SEASONED CAST-IRON FLAT MARTABAK WOK!
+    this._drawBlackFlatMartabakWok(ctx, L, state, hands);
     ctx.restore();
   }
 
-  // 3-SECTION WARM DISPLAY RACK: 🥩 SAPI | 🍗 AYAM | 🐐 KAMBING (Real Martabak Boxes!)
+  // SINGLE WIDE WARM GLASS ETALASE CABINET: MARTABAK TELOR SAPI (Shows egg-tier badge of stacked boxes!)
   _drawRoujiamoDisplayRack(ctx, L, state) {
-    this._drawDisplayHalf(ctx, L.displayBeefRack, state, 'beef');
-    this._drawDisplayHalf(ctx, L.displayChickenRack, state, 'chicken');
-    this._drawDisplayHalf(ctx, L.displayLambRack, state, 'lamb');
-  }
-
-  _drawDisplayHalf(ctx, rack, state, variant) {
-    const isBeef = variant === 'beef';
-    const isLamb = variant === 'lamb';
-    const items = state.getDisplayItems ? state.getDisplayItems(variant) : [];
+    const rack = L.displayRack;
+    const items = state.save.displayRoujiamo || [];
     const count = items.length;
-    const cap = state.getDisplaySlotCap ? state.getDisplaySlotCap() : 25;
+    const cap = state.getDisplayCapacity ? state.getDisplayCapacity() : 75;
     const front = state.getFrontCustomer();
     const cb = state.cutBoard || {};
-    const holdingMatch = cb.stage === 'boxed' && ((cb.meatType || 'beef') === variant);
-    const canPut = holdingMatch && count < cap;
-    const customerWants = !holdingMatch && front && front.qtyReceived < front.qtyWanted && count > 0;
-    const isWantedMatch = customerWants && (!front.wantedVariant || front.wantedVariant === variant);
-    const pulse = (canPut || isWantedMatch) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
+    const canPut = cb.stage === 'boxed' && count < cap;
+    const canServe = !canPut && front && front.qtyReceived < front.qtyWanted && count > 0;
+    const pulse = (canPut || canServe) ? (0.65 + Math.sin(this.time * 7) * 0.35) : 0;
 
     ctx.save();
-    ctx.fillStyle = isLamb
-      ? (count > 0 ? 'rgba(54, 18, 42, 0.90)' : 'rgba(28, 12, 24, 0.78)')
-      : isBeef
-        ? (count > 0 ? 'rgba(56, 20, 14, 0.90)' : 'rgba(28, 14, 12, 0.78)')
-        : (count > 0 ? 'rgba(54, 34, 12, 0.90)' : 'rgba(26, 20, 12, 0.78)');
+    ctx.fillStyle = count > 0 ? 'rgba(66, 30, 14, 0.90)' : 'rgba(28, 18, 12, 0.80)';
     ctx.strokeStyle = canPut
       ? `rgba(253, 224, 71, ${pulse})`
-      : isWantedMatch
+      : canServe
         ? `rgba(74, 222, 128, ${pulse})`
-        : isLamb ? 'rgba(232, 121, 249, 0.55)' : isBeef ? 'rgba(248, 113, 113, 0.50)' : 'rgba(251, 191, 36, 0.50)';
-    ctx.lineWidth = (canPut || isWantedMatch) ? 2.0 : 1.15;
-    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 6.5); ctx.fill(); ctx.stroke();
+        : 'rgba(251, 191, 36, 0.58)';
+    ctx.lineWidth = (canPut || canServe) ? 2.1 : 1.2;
+    ctx.beginPath(); ctx.roundRect(rack.x, rack.y, rack.w, rack.h, 6); ctx.fill(); ctx.stroke();
 
-    // Glass halogen showcase sheen across Etalase Kaca!
+    // Warm glass halogen sheen
     ctx.save();
-    ctx.beginPath(); ctx.roundRect(rack.x + 1, rack.y + 1, rack.w - 2, rack.h - 2, 5.5); ctx.clip();
-    const glassSheen = ctx.createLinearGradient(rack.x, rack.y, rack.x + rack.w * 0.65, rack.y + rack.h);
-    glassSheen.addColorStop(0, 'rgba(255, 250, 220, 0.20)');
-    glassSheen.addColorStop(0.35, 'rgba(255, 255, 255, 0.04)');
-    glassSheen.addColorStop(0.55, 'rgba(255, 245, 200, 0.14)');
+    ctx.beginPath(); ctx.roundRect(rack.x + 1, rack.y + 1, rack.w - 2, rack.h - 2, 5); ctx.clip();
+    const glassSheen = ctx.createLinearGradient(rack.x, rack.y, rack.x + rack.w * 0.7, rack.y + rack.h);
+    glassSheen.addColorStop(0, 'rgba(254, 240, 178, 0.24)');
+    glassSheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.05)');
     glassSheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glassSheen;
     ctx.fillRect(rack.x, rack.y, rack.w, rack.h);
     ctx.restore();
 
-    const pillW = Math.min(Math.round(rack.w * 0.66), 62);
+    const pillW = Math.min(Math.round(rack.w * 0.56), 138);
     const pillX = rack.x + rack.w - pillW - 2.5;
-    const pillY = rack.y + 3;
-    const pillH = rack.h - 6;
+    const pillY = rack.y + 2.5;
+    const pillH = rack.h - 5;
 
     const boxImg = sprites.get('martabakBoxClosed') || sprites.get('packedRoujiamo');
-    const itemSize = Math.min(rack.h - 4, 22);
-    const stepX = Math.max(8, Math.min(13, itemSize * 0.55));
+    const itemSize = Math.min(rack.h - 3, 21);
+    const stepX = Math.max(9, Math.min(16, itemSize * 0.72));
     for (let i = 0; i < count; i++) {
-      const ix = rack.x + 4 + itemSize * 0.44 + i * stepX;
-      if (ix + itemSize * 0.35 > pillX - 1) break;
-      if (boxImg) this._drawFit(ctx, boxImg, ix, rack.cy, itemSize * 1.15, itemSize);
+      const ix = rack.x + 4 + itemSize * 0.48 + i * stepX;
+      if (ix + itemSize * 0.4 > pillX - 2) break;
+      if (boxImg) this._drawFit(ctx, boxImg, ix, rack.cy, itemSize * 1.18, itemSize);
     }
 
     ctx.fillStyle = canPut
-      ? 'rgba(180, 83, 9, 0.95)'
-      : isWantedMatch
-        ? 'rgba(21, 128, 61, 0.95)'
-        : isLamb ? 'rgba(112, 26, 117, 0.90)' : isBeef ? 'rgba(127, 29, 29, 0.88)' : 'rgba(146, 64, 14, 0.88)';
+      ? 'rgba(180, 83, 9, 0.96)'
+      : canServe
+        ? 'rgba(21, 128, 61, 0.96)'
+        : 'rgba(127, 29, 29, 0.90)';
     ctx.beginPath(); ctx.roundRect(pillX, pillY, pillW, pillH, 4.5); ctx.fill();
 
-    ctx.fillStyle = canPut ? '#fef08a' : isWantedMatch ? '#dcfce7' : '#fff7ed';
+    ctx.fillStyle = canPut ? '#fef08a' : canServe ? '#dcfce7' : '#fff7ed';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const icon = isLamb ? '🐐' : isBeef ? '🥩' : '🍗';
-    const shortName = isLamb ? 'Kmb' : isBeef ? 'Sapi' : 'Ayam';
+    const nextItem = items[0];
+    const nextTag = nextItem?.eggDesc ? ` (${nextItem.eggDesc})` : '';
     const labelTxt = canPut
-      ? `+${shortName} ${count}/${cap}`
-      : isWantedMatch
-        ? `⚡${shortName} ${count}`
-        : `${icon}${shortName} ${count}/${cap}`;
-    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 4, 7.8, 5.6, 900);
+      ? `➕ Pajang Sapi (${count}/${cap})`
+      : canServe
+        ? `⚡ Sajikan Sapi${nextTag} • ${count}`
+        : `🥩 Etalase Sapi: ${count}/${cap}${nextTag}`;
+    this._drawFitText(ctx, labelTxt, pillX + pillW / 2, pillY + pillH / 2 + 0.5, pillW - 6, 8.2, 5.8, 900);
     ctx.restore();
   }
 
   _drawPlateBtn(ctx, rect, label, pulseGlow = false, isDanger = false) {
     ctx.save();
-    ctx.fillStyle = isDanger ? 'rgba(65, 22, 18, 0.88)' : (pulseGlow ? 'rgba(195, 48, 22, 0.94)' : 'rgba(28, 18, 14, 0.88)');
-    ctx.strokeStyle = pulseGlow ? '#fde047' : (isDanger ? 'rgba(255, 130, 120, 0.45)' : 'rgba(245, 193, 86, 0.45)');
-    ctx.lineWidth = pulseGlow ? 1.7 : 1.1;
+    ctx.fillStyle = isDanger ? 'rgba(65, 22, 18, 0.90)' : (pulseGlow ? 'rgba(195, 48, 22, 0.95)' : 'rgba(22, 30, 46, 0.92)');
+    ctx.strokeStyle = pulseGlow ? '#fde047' : (isDanger ? 'rgba(255, 130, 120, 0.50)' : 'rgba(251, 191, 36, 0.48)');
+    ctx.lineWidth = pulseGlow ? 1.8 : 1.1;
     ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = isDanger ? '#ffc7c2' : '#fff5e0';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, rect.w - 4, 8.2, 5.8, 800);
+    this._drawFitText(ctx, label, rect.x + rect.w / 2, rect.y + rect.h / 2 + 0.5, rect.w - 4, 8.2, 5.6, 800);
     ctx.restore();
   }
 
-  // ==================== 1 GIANT ROUND/OVAL BLACK SEASONED CAST-IRON FLAT MARTABAK WOK ====================
+  // ==================== RIGHT ZONE: 1 GIANT ROUND BLACK IRON FLAT MARTABAK WOK + SMOOTH 60FPS FOLDING! ====================
   _drawBlackFlatMartabakWok(ctx, L, state, hands) {
     const wz = L.wokZone;
     const slot = (state.wokSlots && state.wokSlots[0]) || { stage: 'empty' };
     const temp = state.griddle.temp;
     const isHot = temp >= 105;
-    const burnLimit = state.getWokBurnLimit ? state.getWokBurnLimit() : 136;
+    const burnLimit = state.getWokBurnLimit ? state.getWokBurnLimit(slot) : 136;
+    const tier = getMartabakEggTier(slot.chickenEggs || 0, slot.duckEggs || 0);
 
     const doughReady = state.doughWork?.stage === 'ready';
     const cupReady = (state.mixingCup?.whiskProgress || 0) >= 95 && !!state.mixingCup?.meatType;
@@ -1451,26 +1532,23 @@ export class GameRenderer {
 
     const cx = wz.cx;
     const cy = wz.y + 15 + (wz.h - 17) * 0.5;
-    const rx = Math.max(24, Math.min(wz.w * 0.47, (wz.h - 18) * 0.54));
-    const ry = Math.max(22, Math.min((wz.h - 18) * 0.47, rx * 0.94));
+    const rx = Math.max(26, Math.min(wz.w * 0.45, (wz.h - 15) * 0.68));
+    const ry = Math.max(22, Math.min((wz.h - 16) * 0.47, rx * 0.88));
 
     ctx.save();
     // 1. Cast-iron riveted ear handles on left & right of giant round wok!
     ctx.fillStyle = '#27272a';
     ctx.strokeStyle = '#71717a';
     ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.roundRect(cx - rx - 6, cy - 11, 10, 22, 4); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.roundRect(cx + rx - 4, cy - 11, 10, 22, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(cx - rx - 6, cy - 10, 10, 20, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(cx + rx - 4, cy - 10, 10, 20, 4); ctx.fill(); ctx.stroke();
 
-    // 2. Heavy forged cast-iron outer wok shadow & heat aura
+    // 2. Heavy forged cast-iron outer wok rim & heat aura
     ctx.save();
-    if (isHot) {
-      ctx.shadowColor = isBurnDanger ? 'rgba(239, 68, 68, 0.72)' : 'rgba(251, 146, 60, 0.55)';
-      ctx.shadowBlur = 16;
-    } else {
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-      ctx.shadowBlur = 10;
-    }
+    ctx.shadowColor = isHot
+      ? (isBurnDanger ? 'rgba(239, 68, 68, 0.72)' : 'rgba(251, 146, 60, 0.55)')
+      : 'rgba(0, 0, 0, 0.65)';
+    ctx.shadowBlur = isHot ? 16 : 10;
     const rimGrad = ctx.createRadialGradient(cx - rx * 0.25, cy - ry * 0.25, rx * 0.1, cx, cy, rx * 1.05);
     rimGrad.addColorStop(0, '#3f3b3a');
     rimGrad.addColorStop(0.75, '#1c1917');
@@ -1479,7 +1557,6 @@ export class GameRenderer {
     ctx.beginPath(); ctx.ellipse(cx, cy, rx + 3, ry + 3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Metallic bevel highlight on wok lip
     ctx.strokeStyle = slot.stage === 'burnt'
       ? '#ef4444'
       : isBurnDanger
@@ -1489,7 +1566,7 @@ export class GameRenderer {
           : (isTargetSkin || slot.stage === 'filled')
             ? `rgba(253, 224, 71, ${pulse})`
             : isHot ? 'rgba(251, 146, 60, 0.72)' : '#71717a';
-    ctx.lineWidth = (isTargetEmpty || isTargetSkin || isFlipReady || isLiftReady || isBurnDanger) ? 2.6 : 2.0;
+    ctx.lineWidth = (isTargetEmpty || isTargetSkin || isFlipReady || isLiftReady || isBurnDanger) ? 2.5 : 2.0;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx + 2, ry + 2, 0, 0, Math.PI * 2); ctx.stroke();
 
     // 3. Flat seasoned black iron cooking interior
@@ -1500,7 +1577,7 @@ export class GameRenderer {
     ctx.fillStyle = innerGrad;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx - 3, ry - 3, 0, 0, Math.PI * 2); ctx.fill();
 
-    // 4. Shimmering golden frying oil pool around the center of the flat wok!
+    // 4. Shimmering golden frying oil pool + baste oil wave!
     const oilGrad = ctx.createRadialGradient(cx, cy + 2, 6, cx, cy + 2, rx * 0.88);
     oilGrad.addColorStop(0, isHot ? 'rgba(245, 178, 42, 0.44)' : 'rgba(180, 128, 38, 0.22)');
     oilGrad.addColorStop(0.65, isHot ? 'rgba(217, 119, 6, 0.28)' : 'rgba(120, 82, 24, 0.14)');
@@ -1508,7 +1585,13 @@ export class GameRenderer {
     ctx.fillStyle = oilGrad;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx - 4, ry - 4, 0, 0, Math.PI * 2); ctx.fill();
 
-    // Sizzling oil shimmer bubbles when hot!
+    if ((slot.oilWave || 0) > 0.02) {
+      const ow = 1 - slot.oilWave;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${slot.oilWave * 0.72})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx * (0.28 + ow * 0.62), ry * (0.28 + ow * 0.62), 0, 0, Math.PI * 2); ctx.stroke();
+    }
+
     if (isHot) {
       ctx.fillStyle = 'rgba(254, 240, 138, 0.36)';
       for (let b = 0; b < 9; b++) {
@@ -1516,7 +1599,7 @@ export class GameRenderer {
         const rad = (0.35 + ((b * 19) % 45) / 100) * Math.min(rx, ry);
         const bx = cx + Math.cos(ang) * rad;
         const by = cy + Math.sin(ang) * rad * 0.86;
-        ctx.beginPath(); ctx.arc(bx, by, 1.4 + Math.sin(this.time * 9 + b) * 0.7, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(bx, by, 1.3 + Math.sin(this.time * 9 + b) * 0.65, 0, Math.PI * 2); ctx.fill();
       }
     }
 
@@ -1534,25 +1617,23 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 6. Resting chrome Sutil Martabak on right rim of the giant wok when hand isn't holding it!
+    // 6. Resting chrome Sutil Martabak on right rim of wok
     if (!hands || !['foldMartabak', 'splashOil', 'flipMartabak'].includes(hands.action)) {
       ctx.save();
-      ctx.translate(cx + rx * 0.68, cy + ry * 0.32);
-      ctx.rotate(-0.52);
-      ctx.fillStyle = '#d4dde6';
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(-8, -11, 16, 13, 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(-1.8, 2, 3.6, 14);
-      ctx.fillStyle = '#7c2d12';
-      ctx.beginPath(); ctx.roundRect(-3.5, 13, 7, 11, 3); ctx.fill();
+      ctx.translate(cx + rx * 0.70, cy + ry * 0.30);
+      ctx.rotate(-0.50);
+      ctx.fillStyle = '#d4dde6'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(-7, -10, 14, 12, 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#94a3b8'; ctx.fillRect(-1.6, 2, 3.2, 12);
+      ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.roundRect(-3.2, 12, 6.4, 10, 3); ctx.fill();
       ctx.restore();
     }
 
-    // 7. HUGE HERO MARTABAK STAGE RENDERED BIG & CRYSTAL CLEAR IN THE GIANT WOK!
-    const imgW = rx * 1.48;
-    const imgH = ry * 1.48;
+    // 7. MARTABAK VISUALS SCALED BY UNLIMITED EGG COUNT & SMOOTH 60FPS FOLDING!
+    const szScale = slot.stage === 'empty' || slot.stage === 'skin' ? 1.0 : tier.sizeScale;
+    const imgW = Math.min(rx * 1.65, rx * 1.24 * szScale);
+    const imgH = Math.min(ry * 1.65, ry * 1.24 * szScale);
+    const thicknessPx = Math.round(Math.min(11, 2.5 + tier.thickness * 3.4));
 
     if (slot.stage === 'empty') {
       ctx.strokeStyle = isTargetEmpty ? `rgba(74, 222, 128, ${pulse})` : 'rgba(255, 226, 170, 0.22)';
@@ -1560,72 +1641,83 @@ export class GameRenderer {
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.62, ry * 0.60, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = isTargetEmpty ? '#86efac' : 'rgba(255, 232, 196, 0.62)';
+      ctx.fillStyle = isTargetEmpty ? '#86efac' : 'rgba(255, 232, 196, 0.66)';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       this._drawFitText(ctx, isTargetEmpty ? '⬇️ Ketuk: Bentang Kulit!' : '🍳 Wajan Martabak', cx, cy - 4, rx * 1.5, 9.5, 6.8, 800);
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
-      this._drawFitText(ctx, isTargetEmpty ? 'Kulit tipis siap goreng' : '1. Putar kulit di kiri', cx, cy + 9, rx * 1.5, 7.6, 5.8, 700);
-      this._drawWokStatusPill(ctx, wz, isTargetEmpty ? '⬇️ BENTANG KULIT KE WAJAN' : '🔥 1 WAJAN DATAR SIAP', isTargetEmpty ? '#15803d' : '#1e293b', isTargetEmpty ? '#dcfce7' : '#fde68a');
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.56)';
+      this._drawFitText(ctx, isTargetEmpty ? 'Kulit tipis siap goreng' : 'Putar kulit di Talenan Seng', cx, cy + 9, rx * 1.5, 7.6, 5.8, 700);
+      this._drawWokStatusPill(ctx, wz, isTargetEmpty ? '⬇️ BENTANG KULIT KE WAJAN' : '🔥 WAJAN DATAR SIAP', isTargetEmpty ? '#15803d' : '#1e293b', isTargetEmpty ? '#dcfce7' : '#fde68a');
     } else if (slot.stage === 'skin') {
-      // Translucent huge stretched Martabak skin spanning almost the entire round wok!
-      const skinGrad = ctx.createRadialGradient(cx - 4, cy - 4, 4, cx, cy, rx * 0.80);
+      const skinGrad = ctx.createRadialGradient(cx - 4, cy - 4, 4, cx, cy, rx * 0.82);
       skinGrad.addColorStop(0, 'rgba(255, 252, 240, 0.94)');
       skinGrad.addColorStop(0.72, 'rgba(248, 236, 206, 0.88)');
       skinGrad.addColorStop(1, 'rgba(228, 204, 156, 0.78)');
       ctx.fillStyle = skinGrad;
-      ctx.strokeStyle = 'rgba(235, 210, 158, 0.95)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.78, ry * 0.74, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(235, 210, 158, 0.95)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.80, ry * 0.76, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
       ctx.beginPath(); ctx.ellipse(cx - rx * 0.14, cy - ry * 0.12, rx * 0.28, ry * 0.20, -0.2, 0, Math.PI * 2); ctx.fill();
-      this._drawWokStatusPill(ctx, wz, isTargetSkin ? '⬇️ TUANG KOCOKAN GELAS!' : '⚪ KULIT TERBENTANG • ISI GELAS', isTargetSkin ? '#b45309' : '#334155', isTargetSkin ? '#fef08a' : '#f1f5f9');
+      this._drawWokStatusPill(ctx, wz, isTargetSkin ? '⬇️ TUANG KOCOKAN GELAS!' : '⚪ KULIT SIAP • KOCOK GELAS', isTargetSkin ? '#b45309' : '#334155', isTargetSkin ? '#fef08a' : '#f1f5f9');
     } else if (slot.stage === 'filled') {
-      const openImg = sprites.get('martabakOpen');
-      if (openImg) this._drawFit(ctx, openImg, cx, cy, imgW, imgH);
-      if (slot.folds > 0) {
-        ctx.fillStyle = 'rgba(246, 234, 204, 0.90)';
-        ctx.strokeStyle = '#c8a972'; ctx.lineWidth = 1.2;
-        const fw = imgW * 0.76, fh = imgH * 0.76;
-        if (slot.folds >= 1) { ctx.fillRect(cx - fw / 2, cy - fh / 2, fw, fh * 0.28); ctx.strokeRect(cx - fw / 2, cy - fh / 2, fw, fh * 0.28); }
-        if (slot.folds >= 2) { ctx.fillRect(cx - fw / 2, cy + fh * 0.22, fw, fh * 0.28); ctx.strokeRect(cx - fw / 2, cy + fh * 0.22, fw, fh * 0.28); }
-        if (slot.folds >= 3) { ctx.fillRect(cx - fw / 2, cy - fh / 2, fw * 0.32, fh); ctx.strokeRect(cx - fw / 2, cy - fh / 2, fw * 0.32, fh); }
-      }
-      this._drawWokStatusPill(ctx, wz, `✉️ KETUK LIPAT AMPLOP (${slot.folds}/4)`, '#b45309', '#fef08a');
+      this._drawSmoothFoldingMartabak(ctx, cx, cy, rx, ry, slot, tier);
+      const foldNames = ['Atas', 'Bawah', 'Kiri', 'Kanan'];
+      const nextSide = slot.folds < 4 ? `Sisi ${foldNames[slot.folds]}` : 'Merapatkan...';
+      this._drawWokStatusPill(ctx, wz, `✉️ Lipat ${slot.folds}/4 (${nextSide}) • ${tier.badge}`, '#b45309', '#fef08a');
     } else if (slot.stage === 'frying1' || slot.stage === 'frying2') {
       const cook = slot.stage === 'frying1' ? slot.side1Cook : slot.side2Cook;
       const paleImg = sprites.get('martabakPale');
       const goldImg = sprites.get('martabakGolden');
       const goldenT = Math.max(0, Math.min(1, (cook - 15) / 72));
+      const flipPhase = slot.flipAnim || 0;
+      const flipScaleY = flipPhase > 0 ? Math.max(0.14, Math.abs(Math.cos(flipPhase * Math.PI))) : 1;
+      const flipLiftY = flipPhase > 0 ? -Math.sin(flipPhase * Math.PI) * 14 : 0;
+
+      ctx.save();
+      ctx.translate(cx, cy + flipLiftY);
+      ctx.scale(1, flipScaleY);
+
+      // Visible 3D crispy thickness side edge proportional to total egg count!
+      const edgeW = imgW * 0.78;
+      const edgeH = imgH * 0.74;
+      const edgeColor = goldenT > 0.55 ? '#7c320c' : '#a87d44';
+      ctx.fillStyle = edgeColor;
+      ctx.beginPath(); ctx.roundRect(-edgeW / 2, -edgeH / 2 + thicknessPx, edgeW, edgeH, 9); ctx.fill();
+
       if (paleImg && goldImg) {
-        ctx.save();
         if (slot.stage === 'frying1') {
           ctx.globalAlpha = 1 - goldenT * 0.85;
-          this._drawFit(ctx, paleImg, cx, cy, imgW, imgH);
+          this._drawFit(ctx, paleImg, 0, 0, imgW, imgH);
           ctx.globalAlpha = goldenT;
-          this._drawFit(ctx, goldImg, cx, cy, imgW, imgH);
+          this._drawFit(ctx, goldImg, 0, 0, imgW, imgH);
         } else {
-          ctx.globalAlpha = 0.22 * (1 - goldenT);
-          this._drawFit(ctx, paleImg, cx, cy, imgW, imgH);
-          ctx.globalAlpha = 0.78 + 0.22 * goldenT;
-          this._drawFit(ctx, goldImg, cx, cy, imgW, imgH);
+          ctx.globalAlpha = 0.20 * (1 - goldenT);
+          this._drawFit(ctx, paleImg, 0, 0, imgW, imgH);
+          ctx.globalAlpha = 0.80 + 0.20 * goldenT;
+          this._drawFit(ctx, goldImg, 0, 0, imgW, imgH);
+        }
+        // Richer golden-amber glow for Duck Eggs!
+        if (tier.isRichDuck) {
+          ctx.globalAlpha = 0.16;
+          ctx.fillStyle = '#ea580c';
+          ctx.beginPath(); ctx.roundRect(-edgeW * 0.48, -edgeH * 0.48, edgeW * 0.96, edgeH * 0.96, 8); ctx.fill();
         }
         if (cook > 112) {
           ctx.globalAlpha = Math.min(0.65, (cook - 112) / 36);
           ctx.fillStyle = '#1c0f08';
-          ctx.beginPath(); ctx.roundRect(cx - imgW * 0.40, cy - imgH * 0.40, imgW * 0.80, imgH * 0.80, 10); ctx.fill();
+          ctx.beginPath(); ctx.roundRect(-edgeW / 2, -edgeH / 2, edgeW, edgeH, 9); ctx.fill();
         }
-        ctx.restore();
       }
-      const vIc = slot.meatType === 'lamb' ? '🐐' : slot.meatType === 'chicken' ? '🍗' : '🥩';
+      ctx.restore();
+
       let txt, bg, fg;
       if (slot.stage === 'frying1') {
-        if (isBurnDanger) { txt = `⚠️ BALIK SEKARANG! ${Math.round(cook)}%`; bg = '#b91c1c'; fg = '#fef08a'; }
-        else if (isFlipReady) { txt = `🔄 KETUK BALIK! ${vIc}`; bg = '#15803d'; fg = '#dcfce7'; }
-        else { txt = `${vIc} Sisi 1: ${Math.round(cook)}% (Ketuk Siram 🛢️)`; bg = '#78350f'; fg = '#fde68a'; }
+        if (isBurnDanger) { txt = `⚠️ BALIK! ${Math.round(cook)}% (${tier.badge})`; bg = '#b91c1c'; fg = '#fef08a'; }
+        else if (isFlipReady) { txt = `🔄 KETUK BALIK! (${tier.badge} ${tier.tier})`; bg = '#15803d'; fg = '#dcfce7'; }
+        else { txt = `S1 ${Math.round(cook)}% • ${tier.badge} (Siram 🛢️)`; bg = '#78350f'; fg = '#fde68a'; }
       } else {
         if (isBurnDanger) { txt = `⚠️ ANGKAT SEKARANG!`; bg = '#b91c1c'; fg = '#fef08a'; }
-        else if (isLiftReady) { txt = `✓ MATANG KRISPI • ANGKAT ${vIc}`; bg = '#15803d'; fg = '#dcfce7'; }
-        else { txt = `${vIc} Sisi 2: ${Math.round(cook)}% (Ketuk Siram 🛢️)`; bg = '#9a3412'; fg = '#ffedd5'; }
+        else if (isLiftReady) { txt = `✓ ANGKAT KE TALENAN (${tier.badge})`; bg = '#15803d'; fg = '#dcfce7'; }
+        else { txt = `S2 ${Math.round(cook)}% • ${tier.badge} (Siram 🛢️)`; bg = '#9a3412'; fg = '#ffedd5'; }
       }
       this._drawWokStatusPill(ctx, wz, txt, bg, fg);
     } else if (slot.stage === 'burnt') {
@@ -1643,6 +1735,146 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  // ==================== SILKY-SMOOTH 60FPS ANIMATED 4-SIDE ENVELOPE FOLDING RENDERER ====================
+  _drawSmoothFoldingMartabak(ctx, cx, cy, rx, ry, slot, tier) {
+    const fp = Array.isArray(slot.foldProgress) ? slot.foldProgress : [0, 0, 0, 0];
+    const pour = easeInOutCubic(Math.max(0.15, Math.min(1, slot.pourAnim || 1)));
+    const boxW = Math.min(rx * 1.38, rx * 0.94 * tier.sizeScale);
+    const boxH = Math.min(ry * 1.32, ry * 0.90 * tier.sizeScale);
+    const halfW = boxW / 2;
+    const halfH = boxH / 2;
+    const skinRx = rx * 0.82;
+    const skinRy = ry * 0.78;
+
+    ctx.save();
+    // 1. Base translucent circular stretched dough sheet (shrinks smoothly at each side as that flap folds in!)
+    const t0 = easeInOutCubic(fp[0] || 0); // Top flap
+    const t1 = easeInOutCubic(fp[1] || 0); // Bottom flap
+    const t2 = easeInOutCubic(fp[2] || 0); // Left flap
+    const t3 = easeInOutCubic(fp[3] || 0); // Right flap
+
+    const topEdge = cy - halfH - (skinRy - halfH) * (1 - t0);
+    const botEdge = cy + halfH + (skinRy - halfH) * (1 - t1);
+    const leftEdge = cx - halfW - (skinRx - halfW) * (1 - t2);
+    const rightEdge = cx + halfW + (skinRx - halfW) * (1 - t3);
+
+    const baseGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, skinRx);
+    baseGrad.addColorStop(0, 'rgba(255, 250, 232, 0.96)');
+    baseGrad.addColorStop(0.75, 'rgba(244, 228, 192, 0.90)');
+    baseGrad.addColorStop(1, 'rgba(222, 196, 146, 0.84)');
+    ctx.fillStyle = baseGrad;
+    ctx.strokeStyle = 'rgba(218, 186, 128, 0.95)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(leftEdge, topEdge, rightEdge - leftEdge, botEdge - topEdge, Math.max(8, 22 * (1 - (t0 + t1 + t2 + t3) / 4)));
+    ctx.fill(); ctx.stroke();
+
+    // 2. Poured bubbling golden egg + beef + scallion filling center (scales with egg count & pourAnim!)
+    const fillRx = halfW * 0.95 * pour;
+    const fillRy = halfH * 0.95 * pour;
+    const yolkGrad = ctx.createRadialGradient(cx - 2, cy - 2, 2, cx, cy, Math.max(fillRx, fillRy));
+    if (tier.isRichDuck) {
+      yolkGrad.addColorStop(0, '#fb923c');
+      yolkGrad.addColorStop(0.65, '#f59e0b');
+      yolkGrad.addColorStop(1, '#b45309');
+    } else {
+      yolkGrad.addColorStop(0, '#fde047');
+      yolkGrad.addColorStop(0.65, '#eab308');
+      yolkGrad.addColorStop(1, '#ca8a04');
+    }
+    ctx.fillStyle = yolkGrad;
+    ctx.beginPath(); ctx.ellipse(cx, cy, fillRx, fillRy, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Draw photorealistic open Martabak filling texture blended smoothly inside
+    const openImg = sprites.get('martabakOpen');
+    if (openImg) {
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(cx, cy, fillRx * 0.98, fillRy * 0.98, 0, 0, Math.PI * 2); ctx.clip();
+      ctx.globalAlpha = 0.88;
+      this._drawFit(ctx, openImg, cx, cy, fillRx * 2.5, fillRy * 2.5);
+      ctx.restore();
+    }
+
+    // Minced beef & green scallion specs bubbling gently in the egg batter
+    for (let i = 0; i < Math.min(18, 6 + tier.total * 2); i++) {
+      const a = i * 2.39996;
+      const d = (0.18 + ((i * 37) % 64) / 100) * 0.82;
+      const px = cx + Math.cos(a) * fillRx * d;
+      const py = cy + Math.sin(a) * fillRy * d;
+      ctx.fillStyle = i % 2 === 0 ? '#5c2112' : '#22c55e';
+      ctx.beginPath(); ctx.ellipse(px, py, 2.5, 1.5, a, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 3. SILKY-SMOOTH ANIMATED DOUGH FLAPS WITH 3D LIFTING HIGHLIGHT & DYNAMIC SHADOW!
+    const drawFlap = (side, progress) => {
+      if (progress <= 0.01) return;
+      const e = easeInOutCubic(progress);
+      const liftArch = Math.sin(e * Math.PI); // 0 -> 1 -> 0 smooth 3D lift mid-fold!
+      ctx.save();
+      ctx.shadowColor = `rgba(42, 20, 6, ${0.18 + liftArch * 0.36})`;
+      ctx.shadowBlur = 4 + liftArch * 10;
+      ctx.shadowOffsetY = 1 + liftArch * 5;
+
+      const flapGrad = ctx.createLinearGradient(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+      flapGrad.addColorStop(0, `rgba(255, 250, 232, ${0.86 + e * 0.12})`);
+      flapGrad.addColorStop(0.55, `rgba(244, 224, 178, ${0.88 + e * 0.10})`);
+      flapGrad.addColorStop(1, `rgba(222, 186, 122, ${0.90 + e * 0.08})`);
+      ctx.fillStyle = flapGrad;
+      ctx.strokeStyle = 'rgba(196, 152, 88, 0.92)';
+      ctx.lineWidth = 1.3;
+
+      ctx.beginPath();
+      if (side === 0) {
+        // Top flap sweeps smoothly downward across the top half!
+        const reach = halfH * 1.12 * e;
+        const y0 = cy - halfH;
+        const y1 = y0 + reach;
+        const bow = liftArch * 7;
+        ctx.moveTo(cx - halfW, y0);
+        ctx.lineTo(cx + halfW, y0);
+        ctx.quadraticCurveTo(cx + halfW - bow * 0.4, y1 + bow, cx, y1 + bow * 0.6);
+        ctx.quadraticCurveTo(cx - halfW + bow * 0.4, y1 + bow, cx - halfW, y0);
+      } else if (side === 1) {
+        // Bottom flap sweeps smoothly upward across the bottom half!
+        const reach = halfH * 1.12 * e;
+        const y0 = cy + halfH;
+        const y1 = y0 - reach;
+        const bow = liftArch * 7;
+        ctx.moveTo(cx - halfW, y0);
+        ctx.lineTo(cx + halfW, y0);
+        ctx.quadraticCurveTo(cx + halfW - bow * 0.4, y1 - bow, cx, y1 - bow * 0.6);
+        ctx.quadraticCurveTo(cx - halfW + bow * 0.4, y1 - bow, cx - halfW, y0);
+      } else if (side === 2) {
+        // Left flap sweeps smoothly rightward!
+        const reach = halfW * 1.14 * e;
+        const x0 = cx - halfW;
+        const x1 = x0 + reach;
+        const bow = liftArch * 7;
+        ctx.moveTo(x0, cy - halfH);
+        ctx.lineTo(x0, cy + halfH);
+        ctx.quadraticCurveTo(x1 + bow, cy + halfH - bow * 0.4, x1 + bow * 0.6, cy);
+        ctx.quadraticCurveTo(x1 + bow, cy - halfH + bow * 0.4, x0, cy - halfH);
+      } else {
+        // Right flap sweeps smoothly leftward to seal the square Martabak parcel!
+        const reach = halfW * 1.14 * e;
+        const x0 = cx + halfW;
+        const x1 = x0 - reach;
+        const bow = liftArch * 7;
+        ctx.moveTo(x0, cy - halfH);
+        ctx.lineTo(x0, cy + halfH);
+        ctx.quadraticCurveTo(x1 - bow, cy + halfH - bow * 0.4, x1 - bow * 0.6, cy);
+        ctx.quadraticCurveTo(x1 - bow, cy - halfH + bow * 0.4, x0, cy - halfH);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    for (let s = 0; s < 4; s++) drawFlap(s, fp[s] || 0);
+    ctx.restore();
+  }
+
   _drawWokStatusPill(ctx, rect, text, bgColor, textColor) {
     ctx.fillStyle = bgColor;
     ctx.beginPath(); ctx.roundRect(rect.x + 1.5, rect.y + 1, rect.w - 3, 12.5, 5); ctx.fill();
@@ -1651,22 +1883,20 @@ export class GameRenderer {
     this._drawFitText(ctx, text, rect.cx, rect.y + 7.4, rect.w - 6, 7.6, 5.4, 900);
   }
 
-  // ==================== STATION 1 (COL 1): MEJA BANTING & PUTAR KULIT ADONAN ====================
+  // ==================== MIDDLE-LEFT ON TALENAN SENG: BANTING & PUTAR KULIT (SMOOTH 60FPS!) ====================
   _drawDoughStation(ctx, z, state) {
-    const d = state.doughWork || { stage: 'empty', stretches: 0, maxStretches: 4, spinAngle: 0 };
+    const d = state.doughWork || { stage: 'empty', stretches: 0, maxStretches: 4, spinAngle: 0, displaySpinAngle: 0, displayScale: 0.28 };
     const needDough = d.stage === 'empty' && state.wokSlots.some((s) => s.stage === 'empty') && (state.save.stock.buns || 0) > 0;
     const isReady = d.stage === 'ready';
 
     ctx.save();
-    // Sleek cream-white marble Martabak dough-slapping slab!
-    const marbleGrad = ctx.createLinearGradient(z.x, z.y, z.x + z.w, z.y + z.h);
-    marbleGrad.addColorStop(0, '#f5f0e6');
-    marbleGrad.addColorStop(0.5, '#e8e0d0');
-    marbleGrad.addColorStop(1, '#d8cebc');
-    ctx.fillStyle = marbleGrad;
-    ctx.strokeStyle = isReady ? '#4ade80' : (d.stage === 'stretching' || needDough ? '#f59e0b' : 'rgba(180, 160, 130, 0.75)');
-    ctx.lineWidth = (isReady || d.stage === 'stretching') ? 2.2 : 1.3;
-    ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 8); ctx.fill(); ctx.stroke();
+    // Clean oiled zinc work area directly on the middle Talenan Seng!
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.strokeStyle = isReady ? '#22c55e' : (d.stage === 'stretching' || needDough ? '#f59e0b' : 'rgba(51, 65, 85, 0.42)');
+    ctx.lineWidth = (isReady || d.stage === 'stretching') ? 2.1 : 1.1;
+    ctx.setLineDash(d.stage === 'empty' ? [4, 3] : []);
+    ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.fill(); ctx.stroke();
+    ctx.setLineDash([]);
 
     const imgAreaH = Math.max(20, z.h - 15);
     const cy = z.y + imgAreaH * 0.5 + 1;
@@ -1674,140 +1904,158 @@ export class GameRenderer {
     if (d.stage === 'empty') {
       const bowl = sprites.get('martabakDoughBowl');
       if (bowl && (state.save.stock.buns || 0) > 0) {
-        this._drawFit(ctx, bowl, z.cx, cy, z.w * 0.82, imgAreaH * 0.92);
+        this._drawFit(ctx, bowl, z.cx, cy, z.w * 0.78, imgAreaH * 0.90);
       }
     } else {
-      // Visual expanding spinning oily Martabak dough skin!
-      const prog = Math.min(1, d.stretches / Math.max(1, d.maxStretches));
-      const rx = z.w * (0.20 + prog * 0.24);
-      const ry = imgAreaH * (0.24 + prog * 0.22);
+      const sc = d.displayScale || Math.min(1, 0.30 + (d.stretches / Math.max(1, d.maxStretches)) * 0.70);
+      const rx = z.w * (0.14 + sc * 0.30);
+      const ry = imgAreaH * (0.18 + sc * 0.28);
       ctx.save();
       ctx.translate(z.cx, cy);
-      ctx.rotate(d.spinAngle || 0);
+      ctx.rotate(d.displaySpinAngle ?? d.spinAngle ?? 0);
       const dg = ctx.createRadialGradient(-2, -2, 2, 0, 0, Math.max(rx, ry));
-      dg.addColorStop(0, 'rgba(255, 252, 244, 0.94)');
-      dg.addColorStop(0.75, 'rgba(244, 232, 206, 0.86)');
+      dg.addColorStop(0, 'rgba(255, 252, 244, 0.95)');
+      dg.addColorStop(0.75, 'rgba(244, 232, 206, 0.88)');
       dg.addColorStop(1, 'rgba(222, 204, 168, 0.78)');
       ctx.fillStyle = dg;
-      ctx.strokeStyle = isReady ? '#86efac' : '#e5c993';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = isReady ? '#22c55e' : '#d97706';
+      ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
 
-    ctx.fillStyle = isReady ? 'rgba(21, 128, 61, 0.95)' : 'rgba(18, 12, 8, 0.88)';
+    ctx.fillStyle = isReady ? 'rgba(21, 128, 61, 0.95)' : 'rgba(15, 23, 42, 0.90)';
     ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + z.h - 13, z.w - 4, 11.5, 4); ctx.fill();
     ctx.fillStyle = isReady ? '#dcfce7' : (d.stage === 'stretching' ? '#fef08a' : '#ffe4b5');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const lbl = isReady
-      ? '✓ Bentang!'
+      ? '✓ Bentang ke Wajan!'
       : d.stage === 'stretching'
-        ? `🌀 Putar ${d.stretches}/${d.maxStretches}`
+        ? `🌀 Banting ${d.stretches}/${d.maxStretches}`
         : `⚪ Kulit (${state.save.stock.buns || 0})`;
     this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.6, 5.4, 800);
     ctx.restore();
   }
 
-  // ==================== STATION 2 (COL 2): GELAS KOCOKAN STAINLESS ====================
+  // ==================== LEFT ZONE: GELAS KOCOKAN STAINLESS (VISIBLE RISING UNLIMITED EGG LEVEL!) ====================
   _drawMixingCupStation(ctx, z, state) {
     const cup = state.mixingCup || {};
     const eggs = (cup.chickenEggs || 0) + (cup.duckEggs || 0);
     const hasMeat = !!cup.meatType;
     const isReady = cup.whiskProgress >= 95 && eggs > 0 && hasMeat;
     const canWhisk = eggs > 0 && hasMeat && !isReady;
+    const tier = getMartabakEggTier(cup.chickenEggs || 0, cup.duckEggs || 0);
 
     ctx.save();
-    ctx.fillStyle = 'rgba(24, 28, 36, 0.66)';
-    ctx.strokeStyle = isReady ? '#4ade80' : (canWhisk ? '#fde047' : 'rgba(200, 210, 220, 0.35)');
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.strokeStyle = isReady ? '#4ade80' : (canWhisk ? '#fde047' : 'rgba(200, 210, 220, 0.38)');
     ctx.lineWidth = (isReady || canWhisk) ? 2 : 1.1;
     ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 8); ctx.fill(); ctx.stroke();
+
+    // Rising visual golden/orange egg liquid gauge bar along left rim of cup!
+    if (eggs > 0) {
+      const fillFrac = Math.min(1, eggs / 8);
+      const barH = Math.max(8, (z.h - 28) * fillFrac);
+      const barY = z.y + z.h - 15 - barH;
+      ctx.fillStyle = tier.isRichDuck ? '#f97316' : '#facc15';
+      ctx.beginPath(); ctx.roundRect(z.x + 3, barY, 4.5, barH, 2.5); ctx.fill();
+    }
 
     const imgAreaH = Math.max(20, z.h - 15);
     const cupImg = sprites.get('martabakCup');
     if (cupImg) {
       ctx.save();
       ctx.globalAlpha = eggs > 0 || hasMeat ? 1.0 : 0.55;
-      this._drawFit(ctx, cupImg, z.cx, z.y + imgAreaH * 0.52 + 1, z.w * 0.78, imgAreaH * 0.90);
+      this._drawFit(ctx, cupImg, z.cx + 2, z.y + imgAreaH * 0.52 + 1, z.w * 0.78, imgAreaH * 0.88);
       ctx.restore();
     }
 
-    // Top mini contents badge inside cup (e.g. "🥚2 🥩 🥬")
+    // Top live egg count & tier badge (shows UNLIMITED eggs + Tier like "🥚6 Super Jumbo"!)
     if (eggs > 0 || hasMeat || cup.hasCheese) {
       const parts = [];
-      if (cup.chickenEggs > 0) parts.push(`🥚${cup.chickenEggs}`);
-      if (cup.duckEggs > 0) parts.push(`🦆${cup.duckEggs}`);
-      if (cup.meatType === 'beef') parts.push('🥩');
-      else if (cup.meatType === 'chicken') parts.push('🍗');
-      else if (cup.meatType === 'lamb') parts.push('🐐');
+      if (eggs > 0) parts.push(tier.badge);
+      if (hasMeat) parts.push('🥩');
       if (cup.hasScallion) parts.push('🥬');
       if (cup.hasCheese) parts.push('🧀');
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 11, 3.5); ctx.fill();
-      ctx.fillStyle = '#fef08a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, parts.join(''), z.cx, z.y + 7.6, z.w - 6, 7.2, 5.2, 800);
+      ctx.fillStyle = tier.isViral ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.90)';
+      ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 12, 4); ctx.fill();
+      ctx.fillStyle = tier.isViral ? '#fef08a' : '#fde047';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, parts.join(' '), z.cx, z.y + 8.1, z.w - 6, 7.6, 5.2, 900);
     }
 
-    ctx.fillStyle = isReady ? 'rgba(21, 128, 61, 0.95)' : (canWhisk ? 'rgba(146, 64, 14, 0.95)' : 'rgba(18, 12, 8, 0.88)');
+    ctx.fillStyle = isReady ? 'rgba(21, 128, 61, 0.96)' : (canWhisk ? 'rgba(180, 83, 9, 0.96)' : 'rgba(15, 23, 42, 0.92)');
     ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + z.h - 13, z.w - 4, 11.5, 4); ctx.fill();
     ctx.fillStyle = isReady ? '#dcfce7' : (canWhisk ? '#fef08a' : '#e2e8f0');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const lbl = isReady
-      ? '✓ Tuang!'
+      ? `✓ Tuang (${tier.tier})`
       : canWhisk
         ? `🥄 Kocok ${Math.round(cup.whiskProgress)}%`
         : eggs === 0
-          ? '🥤 +Telur'
-          : '🥤 +Daging';
-    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.6, 5.4, 800);
+          ? '🥤 +Telur Kanan'
+          : '🥤 +🥩 Sapi Depan';
+    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.4, 5.2, 800);
     ctx.restore();
   }
 
-  // ==================== STATION 3 (COL 3): TALENAN POTONG KAPE & DUS TERBUKA ====================
+  // ==================== MIDDLE-RIGHT ON TALENAN SENG: TALENAN POTONG KAPE & KEMAS DUS ====================
   _drawCutBoardStation(ctx, z, state, hands) {
     const cb = state.cutBoard || { stage: 'none' };
+    const tier = getMartabakEggTier(cb.chickenEggs || 0, cb.duckEggs || 0);
     const pulse = 0.65 + Math.sin(this.time * 7) * 0.35;
 
     ctx.save();
-    // Warm wooden Martabak chopping block
+    // Wooden chopping block resting directly on the middle Talenan Seng!
     const wg = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-    wg.addColorStop(0, '#7c4c28'); wg.addColorStop(1, '#4f2c14');
+    wg.addColorStop(0, '#854d27'); wg.addColorStop(1, '#542e14');
     ctx.fillStyle = wg;
     ctx.strokeStyle = cb.stage === 'boxed'
       ? `rgba(74, 222, 128, ${pulse})`
       : (cb.stage === 'cooked' || cb.stage === 'sliced')
         ? `rgba(253, 224, 71, ${pulse})`
-        : 'rgba(210, 168, 120, 0.45)';
-    ctx.lineWidth = cb.stage !== 'none' ? 2 : 1.2;
-    ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 8); ctx.fill(); ctx.stroke();
+        : 'rgba(210, 168, 120, 0.52)';
+    ctx.lineWidth = cb.stage !== 'none' ? 2.1 : 1.2;
+    ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.fill(); ctx.stroke();
 
     const imgAreaH = Math.max(20, z.h - 15);
     const cy = z.y + imgAreaH * 0.52 + 1;
+    const sc = Math.min(1.06, 0.78 * tier.sizeScale);
+    const thickPx = Math.round(Math.min(8, 2 + tier.thickness * 2.5));
 
     if (cb.stage === 'none' || cb.stage === 'delivering') {
       if (hands.action !== 'cutMartabak') {
         this._drawRestingMiniCleaver(ctx, z.cx, cy, -0.2);
       }
     } else if (cb.stage === 'cooked') {
-      this._drawFit(ctx, sprites.get('martabakGolden'), z.cx, cy, z.w * 0.84, imgAreaH * 0.88);
-      // Dashed slice guide lines!
+      // Visible thickness shadow under cooked Martabak on cutting board!
+      ctx.fillStyle = '#5c2408';
+      ctx.beginPath(); ctx.roundRect(z.cx - z.w * 0.33 * sc, cy - imgAreaH * 0.30 * sc + thickPx, z.w * 0.66 * sc, imgAreaH * 0.60 * sc, 7); ctx.fill();
+      this._drawFit(ctx, sprites.get('martabakGolden'), z.cx, cy, z.w * 0.86 * sc, imgAreaH * 0.88 * sc);
       ctx.strokeStyle = `rgba(254, 240, 138, ${pulse})`; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(z.cx - z.w * 0.32, cy); ctx.lineTo(z.cx + z.w * 0.32, cy);
       ctx.moveTo(z.cx, cy - imgAreaH * 0.34); ctx.lineTo(z.cx, cy + imgAreaH * 0.34);
       ctx.stroke(); ctx.setLineDash([]);
     } else if (cb.stage === 'sliced') {
-      this._drawFit(ctx, sprites.get('martabakCut'), z.cx, cy, z.w * 0.88, imgAreaH * 0.90);
+      this._drawFit(ctx, sprites.get('martabakCut'), z.cx, cy, z.w * 0.90 * sc, imgAreaH * 0.92 * sc);
     } else if (cb.stage === 'boxed') {
       const bob = Math.sin(this.time * 6) * 2;
       this._drawFit(ctx, sprites.get('martabakBoxOpen') || sprites.get('martabakBoxClosed'), z.cx, cy + bob, z.w * 0.88, imgAreaH * 0.94);
     }
 
-    const vIc = cb.meatType === 'lamb' ? '🐐' : cb.meatType === 'chicken' ? '🍗' : '🥩';
+    if (cb.stage !== 'none' && cb.stage !== 'delivering' && tier.total > 0) {
+      ctx.fillStyle = tier.isViral ? 'rgba(153, 27, 27, 0.92)' : 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 11, 3.5); ctx.fill();
+      ctx.fillStyle = '#fef08a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `${tier.badge} ${tier.tier}`, z.cx, z.y + 7.6, z.w - 6, 7.2, 5.2, 900);
+    }
+
     ctx.fillStyle = cb.stage === 'boxed'
-      ? 'rgba(21, 128, 61, 0.95)'
+      ? 'rgba(21, 128, 61, 0.96)'
       : cb.stage === 'sliced'
-        ? 'rgba(180, 83, 9, 0.95)'
-        : 'rgba(18, 10, 6, 0.88)';
+        ? 'rgba(180, 83, 9, 0.96)'
+        : 'rgba(18, 10, 6, 0.90)';
     ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + z.h - 13, z.w - 4, 11.5, 4); ctx.fill();
     ctx.fillStyle = cb.stage === 'boxed' ? '#dcfce7' : (cb.stage !== 'none' ? '#fef08a' : '#f5dfc0');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1816,9 +2064,9 @@ export class GameRenderer {
       : cb.stage === 'sliced'
         ? `📦 Masuk Dus!`
         : cb.stage === 'boxed'
-          ? `✓ ${vIc} Pajang/Saji`
-          : '🔪 Talenan';
-    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.6, 5.4, 800);
+          ? `✓ Pajang / Saji`
+          : '🔪 Potong Kape';
+    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.5, 5.2, 800);
     ctx.restore();
   }
 
@@ -1873,9 +2121,10 @@ export class GameRenderer {
       ctx.fillStyle = 'rgba(6, 10, 20, 0.38)';
       ctx.fillRect(0, L.eaveY, w, h - L.eaveY);
     }
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.52, w * 0.32, w * 0.5, h * 0.52, h * 0.68);
+    const maxR = Math.hypot(w * 0.5, h * 0.5);
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.50, maxR * 0.58, w * 0.5, h * 0.50, maxR * 1.06);
     vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vig.addColorStop(1, isDark ? 'rgba(6, 4, 8, 0.36)' : 'rgba(12, 8, 6, 0.14)');
+    vig.addColorStop(1, isDark ? 'rgba(6, 4, 10, 0.34)' : 'rgba(12, 8, 6, 0.12)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
 
