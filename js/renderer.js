@@ -2135,11 +2135,12 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 6. Resting chrome Sutil Martabak on right rim of wok
+    // 6. Resting chrome Sutil Martabak tucked neatly on outer right rim of wok (clear of center hints!)
     if (!hands || !['foldMartabak', 'splashOil', 'flipMartabak'].includes(hands.action)) {
       ctx.save();
-      ctx.translate(cx + rx * 0.70, cy + ry * 0.30);
-      ctx.rotate(-0.50);
+      ctx.translate(cx + rx * 0.78, cy + ry * 0.36);
+      ctx.scale(0.86, 0.86);
+      ctx.rotate(-0.46);
       ctx.fillStyle = '#d4dde6'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(-7, -10, 14, 12, 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#94a3b8'; ctx.fillRect(-1.6, 2, 3.2, 12);
@@ -2164,9 +2165,9 @@ export class GameRenderer {
       ctx.setLineDash([]);
       ctx.fillStyle = isTargetEmpty ? '#86efac' : 'rgba(255, 232, 196, 0.66)';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, isTargetEmpty ? `⬇️ Ketuk: Bentang Kulit ${state.doughWork?.batchPortions || 1}P!` : '🍳 Wajan Martabak', cx, cy - 4, rx * 1.5, 9.2, 6.6, 800);
+      this._drawFitText(ctx, isTargetEmpty ? `⬇️ Ketuk: Bentang Kulit ${state.doughWork?.batchPortions || 1}P!` : '🍳 Wajan Martabak', cx, cy - 6, rx * 1.42, 9.0, 6.4, 800);
       ctx.fillStyle = 'rgba(254, 240, 138, 0.56)';
-      this._drawFitText(ctx, isTargetEmpty ? 'Kulit tipis siap goreng' : 'Pilih 1P/2P/3P & putar kulit', cx, cy + 9, rx * 1.5, 7.4, 5.6, 700);
+      this._drawFitText(ctx, isTargetEmpty ? 'Kulit tipis siap goreng' : 'Pilih 1P/2P/3P & putar kulit', cx, cy + 6, rx * 1.38, 7.2, 5.4, 700);
       this._drawWokStatusPill(
         ctx,
         wz,
@@ -2515,11 +2516,11 @@ export class GameRenderer {
     const lbl = isReady
       ? `✓ Bentang ${activeBatch}P ke Wajan!`
       : d.stage === 'stretching'
-        ? `🌀 Banting ${d.stretches}/${d.maxStretches} (${activeBatch}P)`
+        ? `🌀 Banting ${d.stretches}/${d.maxStretches} • ${activeBatch}P`
         : selBatch > 1
-          ? `⚪ Gabung ${selBatch} Kulit (Stok ${bunsStock})`
-          : `⚪ Ambil 1 Kulit (Stok ${bunsStock})`;
-    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.4, 5.2, 800);
+          ? `⚪ Gabung ${selBatch} Kulit (${bunsStock})`
+          : `⚪ Ambil 1 Kulit (${bunsStock})`;
+    this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 8, 7.2, 4.8, 800);
     ctx.restore();
   }
 

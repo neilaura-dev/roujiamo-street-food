@@ -349,13 +349,15 @@ function showToast(msg, durationMs = 2600) {
 let _lastHudKey = '';
 function updateHud(force = false) {
   const econ = state.getEconomy();
-  const ev = state.rt.events.primary;
+  const evList = state.rt.events.list || [];
+  // Avoid duplicating "Happy New Year" right above the cart's own Happy New Year neon fascia signboard!
+  const bannerEv = evList.find((x) => x.id !== 'new_year_decor') || null;
   const hPct = Math.round(state.save.hunger);
   const clk = state.getClockText();
   const lowStock = state.hasLowStock();
   const onlineOn = !!state.save.onlineSellingEnabled;
   const bgmOff = !!state.save.bgmMuted;
-  const evTxt = (ev && state.mode === 'playing') ? `${ev.icon} ${ev.title} ▸` : '';
+  const evTxt = (bannerEv && state.mode === 'playing') ? `${bannerEv.icon} ${bannerEv.title} ▸` : '';
   const hudKey = `${state.rt.dayShort}|${clk}|${state.liveWeather.icon}|${state.liveWeather.tempC}|${hPct}|${state.save.isSick}|${econ.currencyCode}|${state.save.cash}|${state.save.dana}|${lowStock}|${onlineOn}|${bgmOff}|${evTxt}`;
   if (!force && hudKey === _lastHudKey) return;
   _lastHudKey = hudKey;
@@ -2689,6 +2691,13 @@ function showEndOfDayModal() {
   document.getElementById('eod-portions').textContent = `${s.portionsSold || 0}p`;
   document.getElementById('eod-display').textContent = `${s.matchedServed || 0}p`;
   document.getElementById('eod-rating').textContent = `★ ${avgStar}`;
+  const econ = state.getEconomy();
+  const cashSalesLbl = document.getElementById('eod-cash-sales-lbl');
+  const danaSalesLbl = document.getElementById('eod-dana-sales-lbl');
+  const balLbl = document.getElementById('eod-bal-lbl');
+  if (cashSalesLbl) cashSalesLbl.textContent = `${econ.cashIcon} Penjualan Tunai`;
+  if (danaSalesLbl) danaSalesLbl.textContent = `${econ.ewalletIcon} ${econ.ewalletName} (Bersih Delivery/QRIS)`;
+  if (balLbl) balLbl.textContent = `${econ.cashIcon} Tunai • ${econ.ewalletIcon} ${econ.ewalletName}`;
   document.getElementById('eod-cash-sales').textContent = fmt(s.cashSales || 0);
   document.getElementById('eod-dana-sales').textContent = fmt(s.danaSales || 0);
   document.getElementById('eod-ojol-comm').textContent = fmt(s.ojolCommission || 0);
@@ -3024,7 +3033,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=44').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=45').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
