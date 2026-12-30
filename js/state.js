@@ -69,6 +69,8 @@ export function createInitialSave() {
     createdAtMs: now,
     lastActiveMs: now,
     lastDateKey: rt.dateKey,
+    lastSettledAtMs: now,
+    lastLapakPaidCycle: 0,
     // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown; new day always starts at 14:00!)
     gameMinutes: 14 * 60,
     gameDow: rt.dow, // 0=Minggu, 1=Senin, 2=Selasa, 3=Rabu, 4=Kamis, 5=Jumat, 6=Sabtu
@@ -691,17 +693,45 @@ export class GameState {
       ownedChairs: Array.isArray(parsed.ownedChairs) ? parsed.ownedChairs : ['none'],
       sessionSnapshot: parsed.sessionSnapshot && typeof parsed.sessionSnapshot === 'object' ? parsed.sessionSnapshot : null
     };
-    if (typeof merged.gameMinutes !== 'number' || !Number.isFinite(merged.gameMinutes)) merged.gameMinutes = base.gameMinutes;
-    if (typeof merged.gameDow !== 'number' || !Number.isFinite(merged.gameDow)) merged.gameDow = base.gameDow;
-    if (typeof merged.cycleDay !== 'number' || !Number.isFinite(merged.cycleDay)) merged.cycleDay = 1;
-    if (typeof merged.servicePct !== 'number' || !Number.isFinite(merged.servicePct)) merged.servicePct = 100;
-    if (typeof merged.odometerKm !== 'number' || !Number.isFinite(merged.odometerKm)) merged.odometerKm = 0;
+    const clampNum = (v, min, max, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+    };
+    merged.cash = Math.round(clampNum(merged.cash, 0, 1e13, base.cash));
+    merged.dana = Math.round(clampNum(merged.dana, 0, 1e13, base.dana));
+    merged.rating = Number(clampNum(merged.rating, 1.0, 5.0, base.rating).toFixed(2));
+    merged.lpgPercent = clampNum(merged.lpgPercent, 0, 100, 100);
+    merged.wokOilPct = clampNum(merged.wokOilPct, 0, 100, 82);
+    merged.fuelPct = clampNum(merged.fuelPct, 0, 100, 85);
+    merged.oilPct = clampNum(merged.oilPct, 0, 100, 100);
+    merged.servicePct = clampNum(merged.servicePct, 0, 100, 100);
+    merged.odometerKm = Number(clampNum(merged.odometerKm, 0, 1e7, 0).toFixed(1));
+    merged.hunger = clampNum(merged.hunger, 0, 100, 90);
+    merged.health = clampNum(merged.health, 15, 100, 100);
+    merged.hygiene = clampNum(merged.hygiene, 0, 100, 96);
+    merged.homeKwh = Number(clampNum(merged.homeKwh, 0, 1e5, 14.0).toFixed(1));
+    merged.dataGb = Number(clampNum(merged.dataGb, 0, 1e5, 8.5).toFixed(2));
+    merged.gameMinutes = clampNum(merged.gameMinutes, 0, 1439.99, base.gameMinutes);
+    merged.gameDow = Math.floor(clampNum(merged.gameDow, 0, 6, base.gameDow));
+    merged.cycleDay = Math.max(1, Math.floor(clampNum(merged.cycleDay, 1, 1e7, 1)));
+    merged.lastLapakPaidCycle = Math.floor(clampNum(merged.lastLapakPaidCycle, 0, 1e7, 0));
+    merged.lastSettledAtMs = Math.floor(clampNum(merged.lastSettledAtMs, 0, 1e15, 0));
     if (typeof merged.onlineSellingEnabled !== 'boolean') merged.onlineSellingEnabled = false;
     if (!['auto', 'employee', 'ojol'].includes(merged.onlineDeliveryMode)) merged.onlineDeliveryMode = 'auto';
     if (typeof merged.bgmMuted !== 'boolean') merged.bgmMuted = false;
-    if (typeof merged.lastBlackoutCycleDay !== 'number' || !Number.isFinite(merged.lastBlackoutCycleDay)) merged.lastBlackoutCycleDay = -20;
-    if (typeof merged.stock.oil !== 'number' || !Number.isFinite(merged.stock.oil)) merged.stock.oil = 32;
-    if (typeof merged.wokOilPct !== 'number' || !Number.isFinite(merged.wokOilPct)) merged.wokOilPct = 82;
+    merged.lastBlackoutCycleDay = Math.floor(clampNum(merged.lastBlackoutCycleDay, -100, 1e7, -20));
+    for (const sk of Object.keys(base.stock)) {
+      merged.stock[sk] = Math.round(clampNum(merged.stock[sk], 0, 1e5, base.stock[sk]));
+    }
+    if (merged.finance) {
+      merged.finance.bankBalance = Math.round(clampNum(merged.finance.bankBalance, 0, 1e13, 0));
+      merged.finance.tabunganKhusus = Math.round(clampNum(merged.finance.tabunganKhusus, 0, 1e13, 0));
+      merged.finance.loanDebt = Math.round(clampNum(merged.finance.loanDebt, 0, 1e13, 0));
+      merged.finance.goldGrams = Number(clampNum(merged.finance.goldGrams, 0, 1e6, 0).toFixed(2));
+      merged.finance.depositBalance = Math.round(clampNum(merged.finance.depositBalance, 0, 1e13, 0));
+      merged.finance.taxOwed = Math.round(clampNum(merged.finance.taxOwed, 0, 1e12, 0));
+      merged.finance.slikKol = Math.floor(clampNum(merged.finance.slikKol, 1, 5, 1));
+    }
     return merged;
   }
 
@@ -718,7 +748,7 @@ export class GameState {
       }
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.cash === 'number') {
+      if (parsed && typeof parsed === 'object' && ('cash' in parsed)) {
         this.save = this._migrateParsedSave(parsed);
         this.hasSavedProgress = true;
         if (migratedFromOld) this.persist();
@@ -729,7 +759,7 @@ export class GameState {
   }
 
   applyExternalSave(rawSave) {
-    if (!rawSave || typeof rawSave.cash !== 'number') return false;
+    if (!rawSave || typeof rawSave !== 'object' || !('cash' in rawSave)) return false;
     this.save = this._migrateParsedSave(rawSave);
     this.hasSavedProgress = true;
     this.refreshRealTime();
@@ -811,6 +841,7 @@ export class GameState {
       this.customers = Array.isArray(snap.customers) ? snap.customers.map((c) => this._hydrateCustomer(c)) : [];
       this.customerIdSeq = Math.max(snap.customerIdSeq || 1, this.customers.reduce((m, c) => Math.max(m, (c.id || 0) + 1), 1));
       this.spawnTimer = typeof snap.spawnTimer === 'number' ? Math.max(1.5, snap.spawnTimer) : 5.0;
+      this._resyncStagedBoxesToFront();
       return { ok: true, mode: 'playing' };
     }
     this.mode = 'home';
@@ -1101,10 +1132,14 @@ export class GameState {
     return Math.round(this.getStockMax(item) * ratio);
   }
 
+  getCycleKey() {
+    return `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+  }
+
   // Dynamic market price (fluctuates each 24h cycle + active country's real costIndex + event multiplier + RX-King + Pasar Induk wholesale!)
-  // When selling at cart, emergency warung purchases (eggs & LPG) carry a realistic +10% convenience markup!
+  // When selling at cart, emergency warung purchases (eggs, oil & LPG) carry a realistic +10% convenience markup!
   getStockMarketInfo(item) {
-    const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+    const cycleKey = this.getCycleKey();
     const mult = getDailyMarketMultiplier(cycleKey, item.id, this.rt.events.marketPriceMult);
     const atCartWarung = this.isAtCart() && !!item.warungAvailable;
     const vehDisc = atCartWarung ? 0 : (this.getActiveVehicleObj().marketDiscount || 0);
@@ -1122,7 +1157,7 @@ export class GameState {
     if (this.isAtCart()) {
       return { ok: false, reason: '🏠 Pasar Induk hanya bisa dikunjungi saat di Rumah / lapak tutup!' };
     }
-    const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+    const cycleKey = this.getCycleKey();
     if (this.save.wholesalePassDate === cycleKey) {
       return { ok: false, reason: 'Diskon Grosir Pasar Induk sudah aktif!' };
     }
@@ -1162,9 +1197,12 @@ export class GameState {
       return { ok: false, reason: `Butuh Tunai ${this.fmt(cost)} untuk pindah ke ${spot.district}` };
     }
     if (cost === 0 && distKm <= 35 && this.hasMotor() && !isFreeFirstIndo) {
-      const fuelNeed = Math.max(6, Math.min(28, Math.round(distKm * 0.8)));
+      if ((this.save.servicePct ?? 100) <= 10) return { ok: false, reason: '🔧 Motor mogok! Servis di Bengkel dulu' };
+      const tripKm = Math.max(2, Math.min(35, distKm));
+      const veh = this.getActiveVehicleObj();
+      const fuelNeed = Math.round(tripKm * (veh.fuelPerKm || 1.6));
       if (this.save.fuelPct < fuelNeed) return { ok: false, reason: `Bensin kendaraan kurang (${fuelNeed}%)` };
-      this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
+      this.consumeVehicleTrip(tripKm);
     }
 
     if (isFreeFirstIndo) this.save.freeFirstRelocateUsed = true;
@@ -1259,6 +1297,14 @@ export class GameState {
     const prevKey = this.save.lastDateKey || curKey;
 
     if (prevKey !== curKey) {
+      // Anti-double-billing guard: if an in-game midnight cycle was JUST settled (< 10 min ago),
+      // only sync the calendar key without charging Kos/Living/Spoilage/Employee salary a second time!
+      if ((nowMs - (this.save.lastSettledAtMs || 0)) < 10 * 60 * 1000) {
+        this.save.dailyLogDate = curKey;
+        this.save.lastDateKey = curKey;
+        this.persist();
+        return;
+      }
       const prevDate = new Date(`${prevKey}T00:00:00Z`);
       const curDate = new Date(`${curKey}T00:00:00Z`);
       const daysPassed = Math.max(1, Math.min(7, Math.round((curDate - prevDate) / 86400000)));
@@ -1331,6 +1377,7 @@ export class GameState {
       this.save.dailyStats.livingCost = dailyLiving;
       this.save.dailyLogDate = curKey;
       this.save.lastDateKey = curKey;
+      this.save.lastSettledAtMs = nowMs;
       this.persist();
     }
   }
@@ -1387,6 +1434,7 @@ export class GameState {
       this.save.lapakContract.daysLeft = Math.max(0, this.save.lapakContract.daysLeft - 1);
     }
     this.save.claimedMissions = [];
+    this.save.lastSettledAtMs = Date.now();
     this.persist();
   }
 
@@ -1521,8 +1569,9 @@ export class GameState {
     this.save.hygiene = Math.max(25, this.save.hygiene - Math.round(soldPortions * 0.55));
     if (umrRatio >= 1.0) this.save.hygiene = Math.min(95, this.save.hygiene + 18);
 
+    const econ = this.getEconomy();
     if (grossCash > 0) this.addTransaction('Tunai', grossCash, `Jaga Offline ${emp.name}`);
-    if (grossDana > 0) this.addTransaction('DANA', grossDana, `Offline QRIS/Ojol ${emp.name}`);
+    if (grossDana > 0) this.addTransaction(econ.ewalletName, grossDana, `Offline QRIS/Ojol ${emp.name}`);
 
     const mins = Math.round(elapsedSec / 60);
     const durLabel = mins >= 60 ? `${Math.floor(mins / 60)}j ${mins % 60}m` : `${mins} menit`;
@@ -1607,8 +1656,10 @@ export class GameState {
     const veh = this.getActiveVehicleObj();
     const loc = this.getActiveLocationObj();
 
-    // Only charge daily transport/lapak once per opening if not yet charged today (scaled to active country!)
-    if (this.save.dailyStats.transportLapakCost === 0) {
+    // Charge daily transport/commute & Lapak rent ONCE per in-game cycleDay (not stuck forever after Day 1!)
+    const curCycle = this.save.cycleDay || 1;
+    if ((this.save.lastLapakPaidCycle || 0) !== curCycle) {
+      this.save.lastLapakPaidCycle = curCycle;
       if (veh.id === 'jalan_kaki') {
         const fare = this.getScaledCost(veh.marketTransportFee, 'local');
         if (this.spendMoney(fare, false, 'Ongkos Transport Pasar')) {
@@ -1688,7 +1739,7 @@ export class GameState {
     this.storeOpen = !!isOpen;
     this.closingQueueMode = false;
     if (this.storeOpen) {
-      this.shiftOpenClock = this.rt.clockText;
+      // Preserve original shiftOpenClock so pausing/resuming mid-shift never corrupts EOD opening time!
       this.spawnTimer = Math.min(this.spawnTimer, 1.5);
       callbacks.onToast?.(`🔥 Antrean DIBUKA (${this.rt.clockText})! Pembeli baru mulai berdatangan!`);
     } else {
@@ -1702,8 +1753,10 @@ export class GameState {
     this.mode = 'playing';
     this.closingQueueMode = true;
     const rem = this.customers.filter((c) => !c.leaving).length;
-    if (rem === 0) this.closeNow(callbacks);
-    else callbacks.onToast?.(`🚪 Menunggu ${rem} antrean selesai lalu tutup toko`);
+    const hasCourierOut = !!this.employeeDelivery;
+    if (rem === 0 && !hasCourierOut) this.closeNow(callbacks);
+    else if (rem > 0) callbacks.onToast?.(`🚪 Menunggu ${rem} antrean selesai lalu tutup toko`);
+    else callbacks.onToast?.(`🛵 Menunggu ${this.save.employee?.name || 'karyawan'} pulang antar pesanan lalu tutup toko`);
   }
 
   closeNow(callbacks = {}) {
@@ -1903,8 +1956,16 @@ export class GameState {
         if (item.id === 'kecap_manis' && this.cutBoard.hasKecap) return { ok: false, reason: '🍯 Kecap sudah masuk dus!' };
         if (item.id === 'sambal_cabai' && this.cutBoard.hasSambal) return { ok: false, reason: '🌶️ Sambal sudah masuk dus!' };
         const needQty = Math.max(1, this.cutBoard.splitCount || 1);
-        if ((this.save.stock[sk] || 0) < needQty) {
-          return { ok: false, reason: `${item.name} kurang (butuh ${needQty})!` };
+        // Guard shared stockKey reservation (kecap_manis & sambal_cabai both deduct from 'spices' at stageCutBoardBoxes!)
+        let alreadyReserved = 0;
+        if (sk === 'spices') {
+          if (this.cutBoard.hasKecap) alreadyReserved += needQty;
+          if (this.cutBoard.hasSambal) alreadyReserved += needQty;
+        } else if (sk === 'veggies') {
+          if (this.cutBoard.hasAcar) alreadyReserved += needQty;
+        }
+        if ((this.save.stock[sk] || 0) < alreadyReserved + needQty) {
+          return { ok: false, reason: `${item.name} kurang (butuh ${alreadyReserved + needQty}, sisa ${this.save.stock[sk] || 0})!` };
         }
         if (item.id === 'acar_timun') this.cutBoard.hasAcar = true;
         else if (item.id === 'kecap_manis') this.cutBoard.hasKecap = true;
@@ -1977,20 +2038,34 @@ export class GameState {
     if ((this.save.stock.beef || 0) < scale) {
       return { ok: false, reason: `🥩 Daging Sapi kurang untuk ${batchN} Porsi / ${totalEggs}T (butuh ${scale}, sisa ${this.save.stock.beef || 0})!` };
     }
-    if ((this.save.stock.oil || 0) < batchN) {
-      return { ok: false, reason: `🛢️ Minyak Goreng kurang untuk ${batchN} Porsi (butuh ${batchN}, sisa ${this.save.stock.oil || 0})! Beli di Warung (🏪) / Pasar` };
+    // ZERO DOUBLE-CHARGE OIL RESERVOIR PHYSICS:
+    // Frying strictly absorbs oil from the shimmering wok oil pool (wokOilPct: 1P=26%, 2P=50%, 3P=72%).
+    // Only when the wok oil pool is too low does it auto-pour fresh units from stock.oil (+36% per unit)!
+    const needOilPct = batchN === 1 ? 26 : batchN === 2 ? 50 : 72;
+    let simWokOil = this.save.wokOilPct ?? 82;
+    let autoPourUnits = 0;
+    const availOilStock = this.save.stock.oil || 0;
+    while (simWokOil < needOilPct && autoPourUnits < availOilStock) {
+      autoPourUnits++;
+      simWokOil = Math.min(100, simWokOil + 36);
     }
+    if (simWokOil < needOilPct) {
+      return {
+        ok: false,
+        reason: `🛢️ Minyak di wajan tinggal ${Math.round(this.save.wokOilPct ?? 0)}% & stok Minyak Goreng kurang untuk ${batchN} Porsi! Beli di Warung (🏪) / Pasar`
+      };
+    }
+
     const vegCount = (cup.hasScallion ? 1 : 0) + (cup.hasFriedOnion ? 1 : 0) + (cup.hasChili ? 1 : 0);
-    if (vegCount > 0 && (this.save.stock.veggies || 0) < vegCount * scale) {
-      this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - Math.min(this.save.stock.veggies || 0, vegCount * scale));
-    } else if (vegCount > 0) {
-      this.save.stock.veggies -= vegCount * scale;
+    if (vegCount > 0) {
+      this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - vegCount * scale);
     }
     this.save.stock.beef -= scale;
-    this.save.stock.oil -= batchN;
-    // Wok frying absorbs real oil from the shimmering wok pool (auto-refreshes slightly from the poured oil, drifts down so player pours fresh oil from the bottle!)
-    const curWokOil = this.save.wokOilPct ?? 82;
-    this.save.wokOilPct = Math.max(8, Math.round(curWokOil - (9 * batchN)));
+    if (autoPourUnits > 0) {
+      this.save.stock.oil -= autoPourUnits;
+      this.oilDrizzleAnim = 0.85;
+    }
+    this.save.wokOilPct = Math.max(0, Math.round(simWokOil - needOilPct));
 
     slot.stage = 'filled';
     slot.meatType = 'beef';
@@ -2009,7 +2084,7 @@ export class GameState {
     this.activeWokSlot = 0;
     this.mixingCup = this._emptyMixingCup();
     this.save.hygiene = Math.max(0, this.save.hygiene - 0.35 * batchN);
-    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, batchPortions: batchN, portionScale: scale, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
+    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, batchPortions: batchN, portionScale: scale, autoPourUnits, wokOilPct: this.save.wokOilPct, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
   }
 
   // STAGE 4 & 5: Interaksi 1 Wajan Datar Kanan (Lipat 4 Sisi SMOOTH -> Siram Minyak -> Balik 3D -> Angkat!)
@@ -2285,33 +2360,26 @@ export class GameState {
     return { ok: true, equipped: false, chair: ch, cost };
   }
 
-  // Place boxed Martabak Sapi onto the Warm Glass Display Rack!
-  putWrappedIntoDisplay() {
-    const cb = this.cutBoard;
-    if (cb.stage !== 'boxed') return { ok: false, reason: 'Masukkan Martabak ke Dus dulu!' };
-    const slotCap = this.getDisplayCapacity();
-    const curSlot = (this.save.displayRoujiamo || []).length;
-    if (curSlot >= slotCap) {
-      return { ok: false, reason: `Etalase Sapi penuh (${slotCap}/${slotCap})` };
+  _resyncStagedBoxesToFront() {
+    if (!Array.isArray(this.stagedBoxes) || this.stagedBoxes.length === 0) return;
+    const front = this.getFrontCustomer();
+    if (!front || !Array.isArray(front.order?.items)) {
+      for (const box of this.stagedBoxes) box.matchedItemIdx = -1;
+      return;
     }
-    const extraCost = cb.extraCost || 0;
-    const price = this.getMartabakTotalPrice(cb);
-    const tier = getMartabakEggTier(cb.chickenEggs || 0, cb.duckEggs || 0);
-    this.save.displayRoujiamo.push({
-      variant: 'beef',
-      chickenEggs: cb.chickenEggs || 0,
-      duckEggs: cb.duckEggs || 0,
-      eggTier: tier.tier,
-      extraCost,
-      price,
-      temp: Math.max(76, cb.serveTemp || 95),
-      chopQuality: Math.max(75, cb.quality || 92),
-      eggDesc: tier.badge,
-      label: `Sapi ${tier.tier}`
-    });
-    this.cutBoard = this._emptyCutBoard();
-    this.persist();
-    return { ok: true, variant: 'beef', count: curSlot + 1, price, extraCost, label: tier.tier, tier };
+    for (const it of front.order.items) it.fulfilled = false;
+    for (const box of this.stagedBoxes) {
+      box.matchedItemIdx = -1;
+      const bestIdx = this._findBestUnfulfilledItemIndex(front.order.items, box);
+      if (bestIdx >= 0) {
+        front.order.items[bestIdx].fulfilled = true;
+        box.matchedItemIdx = bestIdx;
+      }
+    }
+    this._syncCustomerOrderSummary(front);
+    if (this.stagedBoxes.length >= front.qtyWanted && !front.isHomeDelivery) {
+      front.visitPhase = 'collecting';
+    }
   }
 
   discardWorkstation() {
@@ -2338,6 +2406,18 @@ export class GameState {
       this.wokSlots[0] = this._emptyWokSlot(0);
       return { ok: true, msg: 'Wajan dikosongkan' };
     }
+    if (this.stagedBoxes.length > 0) {
+      const n = this.stagedBoxes.length;
+      this.stagedBoxes = [];
+      const front = this.getFrontCustomer();
+      if (front && Array.isArray(front.order?.items)) {
+        for (const it of front.order.items) it.fulfilled = false;
+        this._syncCustomerOrderSummary(front);
+        if (front.visitPhase === 'collecting') front.visitPhase = 'waiting_standing';
+      }
+      this.persist();
+      return { ok: true, msg: `${n} dus simpanan dibuang` };
+    }
     return { ok: false, msg: 'Meja sudah bersih' };
   }
 
@@ -2359,80 +2439,6 @@ export class GameState {
       if (ing && ing.priceBonus) extraCost += this.getScaledCost(ing.priceBonus, 'local');
     }
     return extraCost;
-  }
-
-  // Smart Employee fries meat on SIDE STOVE -> prioritizes whichever of Sapi / Ayam / Kambing display is lowest or requested!
-  employeeFryRoujiamoToDisplay() {
-    const slotCap = this.getDisplaySlotCap();
-    const candidates = ['beef', 'chicken', 'lamb']
-      .map((v) => ({ v, count: this.getDisplayItems(v).length, stock: this.save.stock[v] || 0 }))
-      .filter((x) => x.count < slotCap && x.stock > 0);
-    if (!candidates.length) return { ok: false, reason: 'Etalase penuh / stok daging habis' };
-    if (this.save.lpgPercent <= 1) return { ok: false, reason: 'Gas LPG habis' };
-    if (this.save.stock.buns <= 0 || this.save.stock.wrappers <= 0) {
-      return { ok: false, reason: 'Stok roti/bungkus kurang' };
-    }
-
-    const front = this.getFrontCustomer();
-    let chosen = candidates.find((x) => front && x.v === front.wantedVariant && x.count === 0);
-    if (!chosen) {
-      candidates.sort((a, b) => a.count - b.count);
-      chosen = candidates[0];
-    }
-
-    this.save.stock.buns--;
-    this.save.stock.wrappers--;
-    this.save.stock[chosen.v]--;
-
-    const usedSeasonings = [];
-    if (this.save.stock.veggies > 0) { this.save.stock.veggies--; usedSeasonings.push('cabai_rawit', 'daun_bawang'); }
-    if (this.save.stock.spices > 0) { this.save.stock.spices--; usedSeasonings.push('kecap_kaldu', 'sambal_cabai'); }
-
-    const lpgSave = Math.max(0.4, 1 - (this.save.upgrades.lpg_tank - 1) * 0.06);
-    this.save.lpgPercent = Math.max(0, this.save.lpgPercent - 0.55 * lpgSave);
-
-    const variant = chosen.v;
-    const price = this.estimateCurrentPortionPrice(variant, false, usedSeasonings, []);
-    const label = variant === 'lamb' ? 'Kambing' : variant === 'chicken' ? 'Ayam' : 'Sapi';
-    this.save.displayRoujiamo.push({ variant, price, temp: 92, chopQuality: 92, label });
-    this.persist();
-    return { ok: true, variant, label, price, count: this.save.displayRoujiamo.length };
-  }
-
-  // Hand 1 ready Martabak Sapi box straight from the Warm Display Cabinet into the front customer's bag!
-  serveDisplayRoujiamo(callbacks = {}, byEmployee = false, preferredVariant = null) {
-    const front = this.getFrontCustomer();
-    if (!front) return { ok: false, reason: 'Belum ada pembeli' };
-    if (front.qtyReceived >= front.qtyWanted) return { ok: false, reason: 'Pesanan sudah lengkap' };
-    if (!this.save.displayRoujiamo.length) return { ok: false, reason: 'Etalase kosong!' };
-
-    const [pack] = this.save.displayRoujiamo.splice(0, 1);
-    const rackTemp = Math.max(pack.temp || 75, Math.round(this.griddle.temp * 0.85));
-    const isPipingHot = rackTemp >= 64;
-    const isWellChopped = (pack.chopQuality || 85) >= 68;
-    const tier = getMartabakEggTier(pack.chickenEggs ?? 2, pack.duckEggs ?? 0);
-    const portionPrice = this.getMartabakTotalPrice(pack);
-
-    front.qtyReceived++;
-    front.pendingTotal += portionPrice;
-    front.bagBounce = 1.0;
-    front.matchedCount = (front.matchedCount || 0) + 1;
-    this.save.dailyStats.matchedServed = (this.save.dailyStats.matchedServed || 0) + 1;
-    if (tier.total >= 3) {
-      this.save.dailyStats.jumboSold = (this.save.dailyStats.jumboSold || 0) + 1;
-    }
-    if (this.save.geo?.isInternational) {
-      this.addCountryFame(Math.max(2, tier.fameBonus));
-    }
-    if (tier.isViral) {
-      callbacks.onToast?.(`📸 VIRAL! Martabak ${tier.total} Telur (${tier.tier}) bikin antrean heboh!`);
-    }
-    this.save.dailyStats.portionsSold++;
-    this.save.dailyStats.displaySold++;
-    this.save.totalPortionsSold++;
-
-    const done = this._checkCustomerOrderComplete(front, isPipingHot, isWellChopped, callbacks, byEmployee, true, tier);
-    return { ok: true, price: portionPrice, done, customer: front, label: pack.label || 'Sapi', variant: 'beef', matchedVariant: true, tier };
   }
 
   // Clean the hot aluminum griddle (Hygiene)
@@ -2707,6 +2713,9 @@ export class GameState {
         leaveTimer: 0
       });
     }
+    if (this.stagedBoxes.length > 0 && this.customers.filter((c) => !c.leaving).length === 1) {
+      this._resyncStagedBoxesToFront();
+    }
   }
 
   getFrontCustomer() {
@@ -2791,14 +2800,16 @@ export class GameState {
 
   giveJumatBerkah() {
     if (this.rt.dow !== 5) return { ok: false, reason: 'Khusus hari Jumat!' };
-    if (this.save.jumatBerkahDoneDate === this.rt.dateKey) return { ok: false, reason: 'Sudah berbagi Jumat Berkah hari ini ✓' };
-    if (this.save.stock.buns < 5 || (this.save.stock.beef || 0) < 5 || this.save.stock.wrappers < 5) {
-      return { ok: false, reason: 'Butuh minimal 5 kulit, 5 daging sapi & 5 dus' };
+    const cycleKey = this.getCycleKey();
+    if (this.save.jumatBerkahDoneDate === cycleKey) return { ok: false, reason: 'Sudah berbagi Jumat Berkah di hari Jumat ini ✓' };
+    if ((this.save.stock.buns || 0) < 5 || (this.save.stock.eggs || 0) < 10 || (this.save.stock.beef || 0) < 5 || (this.save.stock.wrappers || 0) < 5) {
+      return { ok: false, reason: 'Butuh minimal 5 kulit, 10 telur, 5 daging sapi & 5 dus' };
     }
     this.save.stock.buns -= 5;
+    this.save.stock.eggs -= 10;
     this.save.stock.wrappers -= 5;
     this.save.stock.beef = Math.max(0, this.save.stock.beef - 5);
-    this.save.jumatBerkahDoneDate = this.rt.dateKey;
+    this.save.jumatBerkahDoneDate = cycleKey;
     this.save.rating = Number(Math.min(5.0, this.save.rating + 0.15).toFixed(2));
     this.addTransaction('Tunai', 0, '🤲 Jumat Berkah (5 porsi sedekah)');
     this.persist();
@@ -2867,11 +2878,14 @@ export class GameState {
   }
 
   fireEmployee() {
-    if (!this.save.employee.hired) return false;
+    if (!this.save.employee.hired) return { ok: false, reason: 'Belum punya karyawan' };
+    if (this.employeeDelivery) {
+      return { ok: false, reason: `${this.save.employee.name} sedang dalam perjalanan mengantar pesanan! Tunggu pulang dulu.` };
+    }
     this.save.employee.hired = false;
     this.save.employee.id = null;
     this.persist();
-    return true;
+    return { ok: true };
   }
 
   update(dt, callbacks = {}) {
@@ -3498,7 +3512,7 @@ export class GameState {
       }
     }
 
-    if (this.closingQueueMode && this.customers.length === 0) {
+    if (this.closingQueueMode && this.customers.length === 0 && !this.employeeDelivery) {
       this.closeNow(callbacks);
     }
   }
@@ -3721,6 +3735,8 @@ export class GameState {
       customer.mood = isPipingHot ? 'delighted' : 'happy';
       customer.leaving = true;
       customer.leaveTimer = 0;
+      // Re-match any leftover stagedBoxes (e.g. from cooking 2P/3P for a 1-box customer) to the NEXT front buyer!
+      this._resyncStagedBoxesToFront();
       this.save.totalServed++;
       this.save.dailyStats.served++;
       if (customer.isOjol || customer.isHomeDelivery) this.save.dailyStats.ojolServed++;
@@ -4129,9 +4145,10 @@ export class GameState {
       br.pendingIncome = 0;
     }
     if (total <= 0) return 0;
+    const econ = this.getEconomy();
     this.save.dana += total;
-    this.save.dailyStats.danaSales += total;
-    this.addTransaction('DANA', total, `Laba ${this.save.branches.length} Cabang`);
+    // Passive branch profit goes to digital wallet without falsely inflating cart shift sales!
+    this.addTransaction(econ.ewalletName, total, `Laba ${this.save.branches.length} Cabang`);
     this.persist();
     return total;
   }
@@ -4166,7 +4183,7 @@ export class GameState {
     const gain = Math.round(this.getTodayGoldPrice() * grams * 0.97); // 3% realistic buyback spread
     this.save.finance.goldGrams = Number((this.save.finance.goldGrams - grams).toFixed(2));
     this.save.dana += gain;
-    this.addTransaction('DANA', gain, `Jual Emas Antam ${grams}g`);
+    this.addTransaction(this.getEconomy().ewalletName, gain, `Jual Emas Antam ${grams}g`);
     this.persist();
     return true;
   }
@@ -4334,7 +4351,7 @@ export class GameState {
   getValasRate(code) {
     const item = VALAS_CATALOG.find((v) => v.code === code);
     if (!item) return 16200;
-    const cycleKey = `${this.rt.dateKey}#c${this.save.cycleDay || 1}`;
+    const cycleKey = this.getCycleKey();
     const mult = getDailyMarketMultiplier(cycleKey, `fx_${code}`, 1.0);
     // Gentle realistic daily FX fluctuation (-5% to +6%)
     const rate = item.baseRate * (0.97 + (mult - 0.88) * 0.25);
@@ -4393,6 +4410,9 @@ export class GameState {
 
   pawnVehicle(vehId = 'rxking') {
     if (!this.save.ownedVehicles.includes(vehId)) return { ok: false, reason: 'Kendaraan belum dimiliki' };
+    if (this.employeeDelivery && this.employeeDelivery.vehicleId === vehId) {
+      return { ok: false, reason: 'Kendaraan sedang dipakai karyawan mengantar pesanan! Tunggu pulang dulu.' };
+    }
     if ((this.save.finance.pawned || []).some((p) => p.type === 'vehicle' && p.vehId === vehId)) {
       return { ok: false, reason: 'Kendaraan sedang digadai!' };
     }
@@ -4402,6 +4422,10 @@ export class GameState {
     const redeemCost = Math.round(loanCash * 1.06);
     this.save.ownedVehicles = this.save.ownedVehicles.filter((v) => v !== vehId);
     if (this.save.activeVehicle === vehId) this.save.activeVehicle = this.save.ownedVehicles[0] || 'jalan_kaki';
+    const rawLoc = LOCATIONS.find((l) => l.id === this.save.activeLocation);
+    if (rawLoc?.requiresVehicle && !this.hasMotor()) {
+      this.save.activeLocation = 'gang';
+    }
     if (!Array.isArray(this.save.finance.pawned)) this.save.finance.pawned = [];
     this.save.finance.pawned.push({
       id: `pgd_${Date.now()}`,
@@ -4489,7 +4513,7 @@ export class GameState {
     if (amt <= 0) return false;
     this.save.finance.depositBalance = bal - amt;
     this.save.dana += amt;
-    this.addTransaction('DANA', amt, 'Tarik Deposito Bank');
+    this.addTransaction(this.getEconomy().ewalletName, amt, 'Tarik Deposito Bank');
     this.persist();
     return true;
   }
@@ -4506,17 +4530,20 @@ export class GameState {
     return true;
   }
 
-  // Pre-Order Bukber / Borongan Katering (15 porsi sekaligus!)
+  // Pre-Order Bukber / Borongan Katering (15 porsi Martabak Telor Sapi sekaligus!)
   acceptCateringOrder() {
-    if (this.save.finance.lastCateringDate === this.rt.dateKey) {
-      return { ok: false, reason: 'Borongan/Pre-Order hari ini sudah selesai ✓' };
+    const cycleKey = this.getCycleKey();
+    if (this.save.finance.lastCateringDate === cycleKey) {
+      return { ok: false, reason: 'Borongan/Pre-Order di hari ini sudah selesai ✓' };
     }
-    if ((this.save.stock.buns || 0) < 15 || (this.save.stock.beef || 0) < 15 || (this.save.stock.wrappers || 0) < 15) {
-      return { ok: false, reason: 'Butuh minimal 15 kulit, 15 daging sapi & 15 dus!' };
+    if ((this.save.stock.buns || 0) < 15 || (this.save.stock.eggs || 0) < 30 || (this.save.stock.beef || 0) < 15 || (this.save.stock.oil || 0) < 10 || (this.save.stock.wrappers || 0) < 15) {
+      return { ok: false, reason: 'Butuh minimal 15 kulit, 30 telur, 15 daging sapi, 10 minyak & 15 dus!' };
     }
     this.save.stock.buns -= 15;
+    this.save.stock.eggs -= 30;
+    this.save.stock.beef -= 15;
+    this.save.stock.oil -= 10;
     this.save.stock.wrappers -= 15;
-    this.save.stock.beef = Math.max(0, (this.save.stock.beef || 0) - 15);
 
     const perPortion = this.getBaseMenuPrice('beef');
     const totalPay = Math.round(perPortion * 15 * 1.15); // +15% paket lengkap!
@@ -4524,7 +4551,12 @@ export class GameState {
     this.save.dailyStats.danaSales += totalPay;
     this.save.dailyStats.portionsSold += 15;
     this.save.totalPortionsSold += 15;
-    this.save.finance.lastCateringDate = this.rt.dateKey;
+    if (this.shiftStats) {
+      this.shiftStats.danaSales += totalPay;
+      this.shiftStats.portionsSold += 15;
+      this.shiftStats.estimatedHpp += 15 * this.estimateBoxHpp({ chickenEggs: 2, duckEggs: 0 });
+    }
+    this.save.finance.lastCateringDate = cycleKey;
     const label = this.rt.events.isRamadhan ? 'Pre-Order Bukber (15p)' : 'Borongan Katering Kantor (15p)';
     this.addTransaction(this.getEconomy().ewalletName, totalPay, label);
     this._pushReview('Panitia Acara', 'Google Maps', 5, `Pesan 15 porsi ${label} datang hangat semua, top!`);

@@ -150,7 +150,6 @@ const prepChiliBtn = document.getElementById('prep-chili');
 const prepShopContent = document.getElementById('prep-shop-content');
 const prepTabBtns = document.querySelectorAll('.prep-tab-btn');
 const btnPrepRestockAll = document.getElementById('btn-prep-restock-all');
-const btnOpenCartCook = document.getElementById('btn-open-cart-cook');
 const btnOpenCart = document.getElementById('btn-open-cart');
 
 // In-Shift Shop
@@ -262,37 +261,6 @@ let currentEmpireTab = 'branches';
 let empireReturnMode = 'playing';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
-const rotateOverlay = document.getElementById('rotate-overlay');
-const btnRotateLandscape = document.getElementById('btn-rotate-landscape');
-const btnDismissRotate = document.getElementById('btn-dismiss-rotate');
-let rotateDismissed = false;
-
-function checkOrientationPrompt() {
-  // Back to native Portrait-first mobile design — never block with forced landscape overlay!
-  if (rotateOverlay) rotateOverlay.classList.add('hidden');
-}
-
-if (btnRotateLandscape) {
-  btnRotateLandscape.addEventListener('click', async () => {
-    try {
-      if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      }
-      if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock('landscape');
-      }
-    } catch { /* browser requires manual rotate */ }
-    rotateDismissed = true;
-    rotateOverlay.classList.add('hidden');
-    setTimeout(resizeCanvas, 180);
-  });
-}
-if (btnDismissRotate) {
-  btnDismissRotate.addEventListener('click', () => {
-    rotateDismissed = true;
-    rotateOverlay.classList.add('hidden');
-  });
-}
 
 function syncHudClearance() {
   if (!hudBar || hudBar.classList.contains('hidden')) return;
@@ -327,7 +295,6 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   syncHudClearance();
   renderer.computeLayout(viewW, viewH);
-  checkOrientationPrompt();
 }
 window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 180));
@@ -693,18 +660,6 @@ function actionTapWokSlot(slotIndex = 0) {
   }
 }
 
-function actionCycleSplit() {
-  const L = renderer.layout;
-  const res = state.cycleCutBoardSplit();
-  if (!res.ok) {
-    sound.playError();
-    particles.spawnPopup(L.cutZone.cx, L.cutZone.y - 6, res.reason, '#fca5a5', 10);
-    return;
-  }
-  sound.playSwitchClick();
-  particles.spawnPopup(L.cutZone.cx, L.cutZone.y - 6, `✂️ Bagi ${res.splitCount} Dus (~${res.eggsEach}T/dus)`, '#7dd3fc', 11);
-}
-
 function actionTapCutBoard() {
   const L = renderer.layout;
   const cb = state.cutBoard;
@@ -889,7 +844,6 @@ canvas.addEventListener('pointerup', (e) => {
     case 'doughZone': actionTapDoughStation(); break;
     case 'cupZone': actionTapCupStation(); break;
     case 'wokSlot': actionTapWokSlot(zone.slotIndex); break;
-    case 'splitBtn': actionCycleSplit(); break;
     case 'cutZone': actionTapCutBoard(); break;
     case 'boxZone': actionTapBoxStack(); break;
     case 'flameBtn': actionSetFlame(zone.level); break;
@@ -898,7 +852,10 @@ canvas.addEventListener('pointerup', (e) => {
 });
 
 // ==================== MODALS: REAL-TIME PREP, MENU, STAFF UMR 2026, OFFLINE REPORT, LV10 ====================
+let offlineReturnMode = 'home';
 function showOfflineReportModal(rep) {
+  offlineReturnMode = state.mode;
+  if (state.mode === 'playing') state.mode = 'paused';
   offEmpName.textContent = rep.employeeName;
   const totalSales = rep.grossCash + rep.grossDana;
   const econ = state.getEconomy();
@@ -919,6 +876,7 @@ function showOfflineReportModal(rep) {
 btnCloseOfflineReport.addEventListener('click', () => {
   offlineReportModal.classList.add('hidden');
   state.offlineReport = null;
+  if (offlineReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
   if (state.mode === 'home') renderPrepModal();
   updateHud();
 });
@@ -1404,13 +1362,13 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     });
 
     const isFri = state.rt.dow === 5;
-    const doneFri = state.save.jumatBerkahDoneDate === state.rt.dateKey;
+    const doneFri = state.save.jumatBerkahDoneDate === state.getCycleKey();
     const jbCard = document.createElement('div');
     jbCard.className = 'shop-item';
     jbCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">🤲 Jumat Berkah (5 Porsi Sedekah)</div>
-        <div class="shop-item-desc">${isFri ? 'Hari Jumat! Bagikan 5 dus Martabak gratis untuk naikkan rating & berkah' : 'Aktif otomatis setiap hari Jumat'}</div>
+        <div class="shop-item-desc">${isFri ? 'Hari Jumat! Bagikan 5 dus Martabak (5 kulit, 10 telur, 5 sapi, 5 dus) untuk naikkan rating & berkah' : 'Aktif otomatis setiap hari Jumat'}</div>
       </div>
       <button class="shop-buy-btn ${doneFri ? 'owned' : ''}" ${!isFri || doneFri ? 'disabled' : ''}>${doneFri ? 'Selesai ✓' : 'Bagikan'}</button>
     `;
@@ -1458,8 +1416,14 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     });
     onlineCard.querySelectorAll('.btn-omode').forEach((b) => {
       b.addEventListener('click', () => {
-        state.setOnlineDeliveryMode(b.dataset.mode);
+        const m = b.dataset.mode;
+        state.setOnlineDeliveryMode(m);
         sound.playSwitchClick();
+        if (m === 'employee') {
+          const chk = state.canUseEmployeeCourier();
+          if (!chk.ok) showToast(`⚠️ Mode Kurir Motor dipilih, tapi belum bisa jalan: ${chk.reason}`, 3200);
+          else showToast(`🛵 Mode Kurir ${state.save.employee.name} (0% Komisi!) aktif!`, 2200);
+        }
         onRefresh();
       });
     });
@@ -1576,7 +1540,9 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         if (state.payEmployeeSalary()) { sound.playDanaQris(); showToast(`💸 Gaji ${emp.name} dibayar!`); onRefresh(); updateHud(); }
       });
       payCard.querySelector('.btn-fire').addEventListener('click', () => {
-        state.fireEmployee(); sound.playError(); showToast('Karyawan diberhentikan'); onRefresh();
+        const res = state.fireEmployee();
+        if (res && res.ok === false) { sound.playError(); showToast(res.reason, 2800); }
+        else { sound.playError(); showToast('Karyawan diberhentikan'); onRefresh(); }
       });
       container.appendChild(payCard);
     }
@@ -1600,7 +1566,10 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       </button>
     `;
     rxCard.querySelector('button').addEventListener('click', () => {
-      if (ownsRx) { state.save.activeVehicle = 'rxking'; state.persist(); sound.playBunPickup(); onRefresh(); }
+      if (ownsRx) {
+        if (state.employeeDelivery) { sound.playError(); showToast('🛵 Kendaraan sedang dipakai mengantar pesanan!'); return; }
+        state.save.activeVehicle = 'rxking'; state.persist(); sound.playBunPickup(); onRefresh();
+      }
       else if (state.buyVehicle('rxking')) { sound.playUpgrade(); showToast('🏍️ Yamaha RX-King 135 terparkir!'); onRefresh(); updateHud(); }
     });
     container.appendChild(rxCard);
@@ -1621,7 +1590,10 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         </button>
       `;
       puCard.querySelector('button').addEventListener('click', () => {
-        if (ownsPickup) { state.save.activeVehicle = 'pickup'; state.persist(); sound.playBunPickup(); onRefresh(); }
+        if (ownsPickup) {
+          if (state.employeeDelivery) { sound.playError(); showToast('🛵 Kendaraan sedang dipakai mengantar pesanan!'); return; }
+          state.save.activeVehicle = 'pickup'; state.persist(); sound.playBunPickup(); onRefresh();
+        }
         else if (state.buyVehicle('pickup')) { sound.playUpgrade(); showToast('🛻 Mobil Pick-Up Operasional siap angkut stok & cabang!'); onRefresh(); updateHud(); }
       });
       container.appendChild(puCard);
@@ -1847,7 +1819,7 @@ function renderWorldMapModal() {
   btnWmIntl.classList.toggle('active-filter', worldFilterMode === 'intl');
   btnWmBack.classList.toggle('hidden', !selectedWorldRegion);
 
-  const pasarDone = state.save.wholesalePassDate === state.rt.dateKey;
+  const pasarDone = state.save.wholesalePassDate === state.getCycleKey();
   btnWmPasar.textContent = pasarDone ? '🏪 Grosir Aktif ✓' : '🏪 Pasar Induk (-16%)';
 
   renderWorldMapCanvas(worldMapCanvas, g, worldFilterMode, state.save.branches || [], selectedWorldRegion);
@@ -1889,7 +1861,12 @@ function renderWorldMapModal() {
       const isCurrent = g.id === spot.id || (g.district === spot.district && g.provId === spot.provId);
       const hasBranch = (state.save.branches || []).some((b) => b.id === spot.id);
       const isFreeFirst = !state.save.freeFirstRelocateUsed && !spot.isInternational;
-      const moveCost = isFreeFirst ? 0 : (distKm <= 35 && !spot.isInternational ? (state.hasMotor() ? 0 : 25000) : spot.relocateCost);
+      const passportDisc = state.save.finance?.hasPassport ? 0.80 : 1.0;
+      const moveCost = isFreeFirst
+        ? 0
+        : (distKm <= 35 && !spot.isInternational
+          ? (state.hasMotor() ? 0 : state.getScaledCost(25000, 'local'))
+          : Math.round((spot.relocateCost || (spot.isInternational ? 12000000 : 250000)) * (spot.isInternational ? passportDisc : 1.0)));
       const brCost = spot.branchSetupCost || (spot.isInternational ? 180000000 : 22000000);
       const sb = resolveStreetBiome(spot, state.rt.month, state.weather);
 
@@ -1986,7 +1963,7 @@ function renderEmpireModal() {
 
   if (currentEmpireTab === 'branches') {
     // 1. Pre-Order Bukber / Borongan Katering 15 porsi!
-    const catDone = f.lastCateringDate === state.rt.dateKey;
+    const catDone = f.lastCateringDate === state.getCycleKey();
     const catLabel = state.rt.events.isRamadhan ? '🌙 Pre-Order Bukber (15 Porsi)' : '📦 Borongan Katering Kantor (15 Porsi)';
     const catCard = document.createElement('div');
     catCard.className = 'shop-item';
@@ -1994,7 +1971,7 @@ function renderEmpireModal() {
     catCard.innerHTML = `
       <div class="shop-item-info">
         <div class="shop-item-title">${catLabel}</div>
-        <div class="shop-item-desc">Pakai 15 roti, 15 daging &amp; 15 bungkus → bayar langsung +15% ke ${econ.ewalletName}!</div>
+        <div class="shop-item-desc">Pakai 15 kulit, 30 telur, 15 daging sapi, 10 minyak &amp; 15 dus → bayar langsung +15% ke ${econ.ewalletName}!</div>
       </div>
       <button class="shop-buy-btn ${catDone ? 'owned' : ''}" ${catDone ? 'disabled' : ''}>${catDone ? 'Selesai ✓' : 'Terima'}</button>
     `;
@@ -2307,6 +2284,7 @@ function renderEmpireModal() {
       rxPawn.querySelector('button').addEventListener('click', () => {
         const r = state.pawnVehicle('rxking');
         if (r.ok) { sound.playPayment(false, true); showToast(`⚖️ RX-King digadai → +${fmt(r.loanCash)} Tunai!`); renderEmpireModal(); updateHud(); }
+        else { sound.playError(); showToast(r.reason, 2800); }
       });
       empireContent.appendChild(rxPawn);
     }
@@ -2675,7 +2653,7 @@ function showEndOfDayModal() {
 // Active Real-World Event Info Modal (tapping HUD event banner, clock/weather pill, or prep event strip!)
 let eventReturnMode = 'playing';
 function openEventModal() {
-  eventReturnMode = state.mode === 'prep' ? 'prep' : 'playing';
+  eventReturnMode = state.mode;
   if (state.mode === 'playing') state.mode = 'paused';
   eventModal.classList.remove('hidden');
   const ev = state.rt.events;
@@ -2954,7 +2932,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=38').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=39').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
