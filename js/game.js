@@ -419,11 +419,11 @@ function detectZone(x, y) {
   if (L.addChickenEggBtn && hitRect(x, y, L.addChickenEggBtn, 3)) return { type: 'addChickenEgg' };
   if (L.addDuckEggBtn && hitRect(x, y, L.addDuckEggBtn, 3)) return { type: 'addDuckEgg' };
   if (hitRect(x, y, L.trashBtn, 3)) return { type: 'trashBtn' };
+  if (L.batchBtns && state.doughWork.stage === 'empty') {
+    for (const bb of L.batchBtns) if (hitRect(x, y, bb, 2)) return { type: 'batchBtn', n: bb.n };
+  }
   if (L.doughZone && hitRect(x, y, L.doughZone, 3)) return { type: 'doughZone' };
   if (L.cupZone && hitRect(x, y, L.cupZone, 3)) return { type: 'cupZone' };
-  if (L.splitBtn && (state.cutBoard.stage === 'cooked' || state.cutBoard.stage === 'sliced') && (state.cutBoard.maxSplit || 1) >= 2 && hitRect(x, y, L.splitBtn, 3)) {
-    return { type: 'splitBtn' };
-  }
   if (L.cutZone && hitRect(x, y, L.cutZone, 3)) return { type: 'cutZone' };
   if (L.boxZone && hitRect(x, y, L.boxZone, 3)) return { type: 'boxZone' };
   if (L.wokZone && hitRect(x, y, L.wokZone, 3)) return { type: 'wokSlot', slotIndex: 0 };
@@ -485,6 +485,21 @@ function actionTapDisplayRack() {
   }
 }
 
+function actionSelectBatchSize(n) {
+  const L = renderer.layout;
+  const res = state.setBatchSize(n);
+  if (!res.ok) {
+    sound.playError();
+    particles.spawnPopup(L.doughZone.cx, L.doughZone.y - 6, res.reason, '#fca5a5', 10);
+    return;
+  }
+  sound.playSwitchClick();
+  const msg = n === 1
+    ? '⚪ 1 Porsi (1 Bola Kulit → 1 Dus)'
+    : `⚪ ${n} Porsi Sekaligus (${n} Bola Kulit → Potong ${n} Dus!)`;
+  particles.spawnPopup(L.doughZone.cx, L.doughZone.y - 6, msg, n > 1 ? '#7dd3fc' : '#fef08a', 10.5);
+}
+
 // ==================== AUTHENTIC MARTABAK TELOR ACTIONS (7 REAL STAGES!) ====================
 function actionTapDoughStation() {
   const L = renderer.layout;
@@ -500,15 +515,18 @@ function actionTapDoughStation() {
     hands.trigger('spreadDough', { slotIndex: res.slotIndex });
     sound.playOilSplash(0.75);
     particles.spawnSteam(ws.cx, ws.cy - 4, 5, 0.9, 0.25);
-    particles.spawnPopup(ws.cx, ws.cy - 10, '⚪ Kulit di Wajan Kanan!', '#86efac', 11);
+    const bp = res.batchPortions || 1;
+    particles.spawnPopup(ws.cx, ws.cy - 10, bp > 1 ? `⚪ Kulit BESAR ${bp}P di Wajan!` : '⚪ Kulit 1P di Wajan!', '#86efac', 11);
     return;
   }
   hands.trigger('tossDough');
   sound.playDoughSlap(res.stretches || 1);
   state.screenShake = 0.45;
   particles.spawnChopBurst(dz.cx, dz.cy, ['#fffbeb', '#fde68a', '#f5e6cc'], 6);
-  if (res.ready) {
-    particles.spawnPopup(dz.cx, dz.cy - 12, '✨ Kulit Tipis! Ketuk Wajan', '#86efac', 11);
+  if (res.action === 'start' && (res.batchPortions || 1) > 1) {
+    particles.spawnPopup(dz.cx, dz.cy - 12, `⚪ Gabung ${res.batchPortions} Bola Kulit!`, '#7dd3fc', 11);
+  } else if (res.ready) {
+    particles.spawnPopup(dz.cx, dz.cy - 12, `✨ Kulit ${res.batchPortions || 1}P Tipis! Ketuk Wajan`, '#86efac', 11);
     if (res.amazedForeign) {
       const front = state.getFrontCustomer();
       const fx = front ? front.visualX * L.w : L.w * 0.35;
@@ -529,7 +547,12 @@ function actionAddEgg() {
   sound.playEggCrack();
   hands.trigger('addTopping', { tx: btn.x + btn.w / 2, ty: btn.y, dx: L.cupZone.cx, dy: L.cupZone.cy, tool: 'tongs' });
   particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, '#fde047', false, 9);
-  const tLbl = res.tier ? ` • ${res.tier.tier}!` : '';
+  const activeB = state.wokSlots[0]?.stage === 'skin'
+    ? (state.wokSlots[0].batchPortions || 1)
+    : (state.doughWork.stage !== 'empty' ? (state.doughWork.batchPortions || 1) : (state.selectedBatchSize || 1));
+  const tLbl = activeB > 1
+    ? ` • ${activeB}P (~${Math.floor(res.totalEggs / activeB)}T/dus)`
+    : (res.tier ? ` • ${res.tier.tier}!` : '');
   particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, `🥚 +Telur Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
 }
 
@@ -581,7 +604,8 @@ function actionTapCupStation() {
     sound.playOilSplash(1.25);
     particles.spawnSplash(ws.cx, ws.cy, '#facc15', false, 14);
     particles.spawnSteam(ws.cx, ws.cy - 6, 7, 1.0, 0.30);
-    particles.spawnPopup(ws.cx, ws.cy - 12, 'CSSSH! Ketuk 4x Lipat!', '#fde047', 11);
+    const bp = res.batchPortions || 1;
+    particles.spawnPopup(ws.cx, ws.cy - 12, bp > 1 ? `CSSSH! Lipat 4x (Adonan ${bp}P → ${bp} Dus!)` : 'CSSSH! Ketuk 4x Lipat!', '#fde047', 10.5);
     return;
   }
   hands.trigger('whiskCup');
@@ -645,8 +669,9 @@ function actionTapWokSlot(slotIndex = 0) {
     hands.trigger('flipMartabak', { slotIndex });
     sound.playBunPickup();
     particles.spawnSteam(L.cutZone.cx, L.cutZone.cy - 6, 6, 1.0, 0.28);
-    const splitMsg = res.maxSplit >= 2 ? ` • ✂️ Bagi ${res.splitCount} Dus!` : '';
-    particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, `🔪 Potong 3x!${splitMsg}`, '#fde047', 10.5);
+    const cutsNeed = res.maxCuts || 3;
+    const splitMsg = res.splitCount > 1 ? ` → Bagi ${res.splitCount} Dus!` : '!';
+    particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, `🔪 Potong ${cutsNeed}x${splitMsg}`, '#fde047', 10.5);
   } else if (res.action === 'discard_burnt') {
     sound.playError();
     particles.spawnPopup(ws.cx, ws.cy - 8, '🗑️ Gosong dibuang', '#fca5a5', 11);
@@ -849,6 +874,7 @@ canvas.addEventListener('pointerup', (e) => {
     case 'addDuckEgg': actionAddEgg('duck'); break;
     case 'addCheese': actionAddCheeseToCup(); break;
     case 'trashBtn': actionDiscardBun(); break;
+    case 'batchBtn': actionSelectBatchSize(zone.n); break;
     case 'doughZone': actionTapDoughStation(); break;
     case 'cupZone': actionTapCupStation(); break;
     case 'wokSlot': actionTapWokSlot(zone.slotIndex); break;
@@ -1300,11 +1326,11 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     const addChick = state.getScaledCost(5000, 'local');
     eggInfoCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🥚 Telur Ayam Bebas &amp; Bagi 2–3 Porsi!</div>
+        <div class="shop-item-title">🥚 Telur Ayam Bebas &amp; Masak 1P / 2P / 3P Sekaligus!</div>
         <div class="shop-item-desc">
-          • <strong>1 Telur (Tipis):</strong> -${fmt(addChick)} • <strong>2 Telur (Reguler):</strong> ${fmt(curB)} • <strong>3–12+ Telur:</strong> +${fmt(addChick)}/butir<br/>
-          • <strong>Martabak Besar (4–6 Telur):</strong> Bisa dipotong &amp; dibagi jadi <strong>2 atau 3 dus</strong> sekaligus untuk pelanggan pesan banyak!<br/>
-          • <em>Bahan sapi &amp; sayur cukup tekan 1x — pemakaian stok otomatis menyesuaikan jumlah telur/porsi!</em>
+          • <strong>1 Telur:</strong> -${fmt(addChick)} • <strong>2 Telur:</strong> ${fmt(curB)} • <strong>3+ Telur:</strong> +${fmt(addChick)}/butir<br/>
+          • <strong>Pilih 1P / 2P / 3P di Talenan Kulit:</strong> <strong>1P</strong> = 1 bola kulit → 1 Dus; <strong>2P</strong> = 2 bola kulit → potong 2 Dus; <strong>3P</strong> = 3 bola kulit → potong 3 Dus!<br/>
+          • <em>Sapi &amp; sayur cukup tekan 1x — pemakaian stok otomatis ikut jumlah porsi/telur!</em>
         </div>
       </div>
     `;
@@ -2802,7 +2828,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=31').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=32').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

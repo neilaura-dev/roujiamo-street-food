@@ -257,6 +257,7 @@ export class GameState {
     this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145 };
     // AUTHENTIC MARTABAK TELOR WORKSTATIONS (1 GIANT FLAT CAST-IRON WOK!):
     this.doughWork = this._emptyDoughWork();
+    this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
     this.mixingCup = this._emptyMixingCup();
     this.wokSlots = [this._emptyWokSlot(0)];
     this.activeWokSlot = 0;
@@ -290,7 +291,7 @@ export class GameState {
   }
 
   _emptyDoughWork() {
-    return { stage: 'empty', stretches: 0, maxStretches: 4, quality: 100, spinAngle: 0, displaySpinAngle: 0, displayScale: 0.25 };
+    return { stage: 'empty', batchPortions: 1, stretches: 0, maxStretches: 4, quality: 100, spinAngle: 0, displaySpinAngle: 0, displayScale: 0.25 };
   }
 
   _emptyMixingCup() {
@@ -316,6 +317,7 @@ export class GameState {
       hasScallion: false,
       hasFriedOnion: false,
       hasChili: false,
+      batchPortions: 1, // 1, 2, or 3 portions (determined logically by how many dough balls were combined!)
       portionScale: 1,
       skinQuality: 100,
       folds: 0,                  // 0..4 targeted smooth folds (Atas, Bawah, Kiri, Kanan)
@@ -345,8 +347,9 @@ export class GameState {
       extraCost: 0,
       quality: 100,
       serveTemp: 95,
-      cuts: 0,       // 0..3 crispy Kape cuts -> squares!
-      splitCount: 1, // 1..3 portions when splitting a giant multi-egg Martabak!
+      cuts: 0,       // 0..maxCuts crispy Kape cuts!
+      maxCuts: 3,    // 1P=3 chops, 2P=4 chops, 3P=5 chops
+      splitCount: 1, // Locked logically to batchPortions (1P->1 Dus, 2P->2 Dus, 3P->3 Dus)!
       maxSplit: 1,
       hasAcar: false,
       hasKecap: false,
@@ -700,6 +703,7 @@ export class GameState {
       griddle: clone(this.griddle),
       glass: { userTarget: this.glass.userTarget, target: this.glass.target, pos: this.glass.pos },
       doughWork: clone(this.doughWork),
+      selectedBatchSize: this.selectedBatchSize || 1,
       mixingCup: clone(this.mixingCup),
       wokSlots: clone(this.wokSlots),
       cutBoard: clone(this.cutBoard),
@@ -729,6 +733,7 @@ export class GameState {
       this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145, ...(snap.griddle || {}) };
       this.glass = { userTarget: 1.0, target: 1.0, pos: 1.0, autoReturn: false, ...(snap.glass || {}) };
       this.doughWork = { ...this._emptyDoughWork(), ...(snap.doughWork || {}) };
+      this.selectedBatchSize = Math.max(1, Math.min(3, snap.selectedBatchSize || 1));
       this.mixingCup = { ...this._emptyMixingCup(), ...(snap.mixingCup || {}) };
       this.wokSlots = Array.isArray(snap.wokSlots) && snap.wokSlots.length
         ? [{ ...this._emptyWokSlot(0), ...snap.wokSlots[0] }]
@@ -1389,6 +1394,7 @@ export class GameState {
     this.deliverBundle = null;
     this.cutBoard = this._emptyCutBoard();
     this.doughWork = this._emptyDoughWork();
+    this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
     this.mixingCup = this._emptyMixingCup();
     this.wokSlots = [this._emptyWokSlot(0)];
     if (!this.hasMotor() && this.getActiveLocationObj().requiresVehicle) {
@@ -1456,6 +1462,7 @@ export class GameState {
     this.griddle.temp = this.griddle.flameLevel > 0 ? 152 : 32;
     this.griddle.bunTemp = this.griddle.temp - 6;
     this.doughWork = this._emptyDoughWork();
+    this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
     this.mixingCup = this._emptyMixingCup();
     this.wokSlots = [this._emptyWokSlot(0)];
     this.activeWokSlot = 0;
@@ -1580,21 +1587,50 @@ export class GameState {
   }
 
   // ==================== REALISTIC MARTABAK TELOR SAPI 7-STAGE COOKING ENGINE ====================
-  // STAGE 1: Ambil Bola Adonan & Banting-Putar Kulit di Talenan Seng Tengah Sampai Tipis Transparan!
+  // Logical Batch Size Selector (1P = 1 kulit -> 1 Dus | 2P = 2 kulit -> potong 2 Dus | 3P = 3 kulit -> potong 3 Dus!)
+  setBatchSize(n) {
+    const clamped = Math.max(1, Math.min(3, Math.round(Number(n) || 1)));
+    if (this.doughWork.stage !== 'empty') {
+      return { ok: false, reason: 'Selesaikan atau buang adonan kulit yang sedang dibanting dulu!' };
+    }
+    this.selectedBatchSize = clamped;
+    return { ok: true, batchSize: clamped };
+  }
+
+  // Returns recommended batch size (2 or 3) if front customer wants 2-3 identical boxes, else 1!
+  getRecommendedBatchSize() {
+    const front = this.getFrontCustomer();
+    if (!front || !front.order || !front.order.isSameSpec) return 1;
+    const rem = (front.order.items || []).filter((it) => !it.fulfilled).length;
+    return Math.max(1, Math.min(3, rem));
+  }
+
+  // STAGE 1: Ambil N Bola Adonan Kulit (1P=1 kulit, 2P=2 kulit, 3P=3 kulit!) & Banting-Putar di Talenan Seng!
   startOrSpinDough() {
     const d = this.doughWork;
     if (d.stage === 'empty') {
-      if ((this.save.stock.buns || 0) <= 0) return { ok: false, reason: 'Bola kulit habis! Belanja di 🛒' };
-      this.save.stock.buns--;
+      const batchN = Math.max(1, Math.min(3, this.selectedBatchSize || 1));
+      if ((this.save.stock.buns || 0) < batchN) {
+        return {
+          ok: false,
+          reason: batchN > 1
+            ? `Adonan kulit kurang untuk ${batchN} Porsi (butuh ${batchN} bola, sisa ${this.save.stock.buns || 0})! Pilih 1P atau belanja Pasar`
+            : 'Bola kulit habis! Belanja di Pasar (Rumah)'
+        };
+      }
+      this.save.stock.buns -= batchN;
       d.stage = 'stretching';
+      d.batchPortions = batchN;
       d.stretches = 1;
-      d.maxStretches = this.prepTasks.veggies ? 4 : 5;
+      // Bigger combined dough balls (2P/3P) need 1-2 extra tosses to stretch wide & thin!
+      const baseStretch = this.prepTasks.veggies ? 4 : 5;
+      d.maxStretches = baseStretch + (batchN - 1);
       d.quality = 100;
       d.spinAngle = 0.7;
       d.displaySpinAngle = 0;
       d.displayScale = 0.30;
-      this.save.hunger = Math.max(0, this.save.hunger - 0.12);
-      return { ok: true, action: 'start', stretches: d.stretches, max: d.maxStretches, ready: false };
+      this.save.hunger = Math.max(0, this.save.hunger - 0.12 * batchN);
+      return { ok: true, action: 'start', batchPortions: batchN, stretches: d.stretches, max: d.maxStretches, ready: false };
     }
     if (d.stage === 'stretching') {
       d.stretches++;
@@ -1607,7 +1643,7 @@ export class GameState {
           this.addCountryFame(2);
         }
       }
-      return { ok: true, action: 'spin', stretches: d.stretches, max: d.maxStretches, ready, amazedForeign: ready && !!this.save.geo?.isInternational };
+      return { ok: true, action: 'spin', batchPortions: d.batchPortions || 1, stretches: d.stretches, max: d.maxStretches, ready, amazedForeign: ready && !!this.save.geo?.isInternational };
     }
     if (d.stage === 'ready') {
       return this.spreadDoughToWok(0);
@@ -1621,12 +1657,13 @@ export class GameState {
     if (this.wokSlots[0].stage !== 'empty') return { ok: false, reason: 'Wajan sedang dipakai! Selesaikan goreng dulu' };
     const slot = this._emptyWokSlot(idx);
     slot.stage = 'skin';
+    slot.batchPortions = Math.max(1, Math.min(3, this.doughWork.batchPortions || 1));
     slot.skinQuality = this.doughWork.quality;
     slot.temp = this.griddle.temp;
     this.wokSlots[idx] = slot;
     this.activeWokSlot = idx;
     this.doughWork = this._emptyDoughWork();
-    return { ok: true, action: 'spread', slotIndex: idx };
+    return { ok: true, action: 'spread', slotIndex: idx, batchPortions: slot.batchPortions };
   }
 
   // STAGE 2: Pecahkan Telur Ayam BERAPAPUN BUTIR + Daging Sapi & Bumbu di Gelas Stainless!
@@ -1643,11 +1680,14 @@ export class GameState {
     return { ok: true, kind: 'chicken', totalEggs, chickenEggs: cup.chickenEggs, duckEggs: 0, tier };
   }
 
-  // Portion multiplier based on eggs in the mixing cup (1-2T=1x, 3-4T=2x, 5-6T=3x, etc.)!
-  getCupPortionScale(cup = null) {
+  // Portion scale = max(active dough batchPortions, ceil(eggs / 2)) so 2P/3P batches ALWAYS consume >= 2x/3x beef & veggies!
+  getCupPortionScale(cup = null, batchPortions = null) {
     const c = cup || this.mixingCup;
     const total = Math.max(1, (c?.chickenEggs || 0) + (c?.duckEggs || 0));
-    return Math.max(1, Math.ceil(total / 2));
+    const bp = batchPortions ?? (this.wokSlots?.[0]?.stage === 'skin'
+      ? (this.wokSlots[0].batchPortions || 1)
+      : (this.doughWork?.stage !== 'empty' ? (this.doughWork.batchPortions || 1) : (this.selectedBatchSize || 1)));
+    return Math.max(1, bp, Math.ceil(total / 2));
   }
 
   addIngredientToCupOrBox(item) {
@@ -1723,13 +1763,20 @@ export class GameState {
     const slot = this.wokSlots[0];
     if (!slot || slot.stage !== 'skin') return { ok: false, reason: 'Bentangkan kulit tipis ke Wajan Kanan dulu!' };
 
-    const scale = this.getCupPortionScale(cup);
+    const batchN = Math.max(1, Math.min(3, slot.batchPortions || 1));
+    if (totalEggs < batchN) {
+      return {
+        ok: false,
+        reason: `Kulit ${batchN} Porsi butuh minimal ${batchN} telur (1/porsi)! Tambah +🥚 Telur lagi`
+      };
+    }
+
+    const scale = this.getCupPortionScale(cup, batchN);
     if ((this.save.stock.beef || 0) < scale) {
-      return { ok: false, reason: `🥩 Daging Sapi kurang untuk adonan ${scale} porsi (butuh ${scale}, sisa ${this.save.stock.beef || 0})!` };
+      return { ok: false, reason: `🥩 Daging Sapi kurang untuk ${batchN} Porsi / ${totalEggs}T (butuh ${scale}, sisa ${this.save.stock.beef || 0})!` };
     }
     const vegCount = (cup.hasScallion ? 1 : 0) + (cup.hasFriedOnion ? 1 : 0) + (cup.hasChili ? 1 : 0);
     if (vegCount > 0 && (this.save.stock.veggies || 0) < vegCount * scale) {
-      // Allow pouring if at least 1 veggie remains, deducting what's available cleanly
       this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - Math.min(this.save.stock.veggies || 0, vegCount * scale));
     } else if (vegCount > 0) {
       this.save.stock.veggies -= vegCount * scale;
@@ -1743,6 +1790,7 @@ export class GameState {
     slot.hasScallion = cup.hasScallion;
     slot.hasFriedOnion = cup.hasFriedOnion;
     slot.hasChili = cup.hasChili;
+    slot.batchPortions = batchN;
     slot.portionScale = scale;
     slot.folds = 0;
     slot.foldProgress = [0, 0, 0, 0];
@@ -1751,8 +1799,8 @@ export class GameState {
     slot.extraCost = this.getMartabakExtraCost(cup);
     this.activeWokSlot = 0;
     this.mixingCup = this._emptyMixingCup();
-    this.save.hygiene = Math.max(0, this.save.hygiene - 0.35);
-    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, portionScale: scale, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
+    this.save.hygiene = Math.max(0, this.save.hygiene - 0.35 * batchN);
+    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, batchPortions: batchN, portionScale: scale, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
   }
 
   // STAGE 4 & 5: Interaksi 1 Wajan Datar Kanan (Lipat 4 Sisi SMOOTH -> Siram Minyak -> Balik 3D -> Angkat!)
@@ -1830,19 +1878,12 @@ export class GameState {
     if (tier.total === 1) q -= 6;
     else if (tier.total >= 3) q += Math.min(8, tier.total * 2);
 
-    // Giant multi-portion Martabak splitting: 4+ eggs can be sliced into 2 boxes, 6+ eggs into 3 boxes!
-    const maxSplit = Math.min(3, Math.max(1, Math.floor((slot.chickenEggs || 0) / 2)));
-    let defaultSplit = 1;
-    const front = this.getFrontCustomer();
-    if (front && maxSplit >= 2) {
-      const remNeeded = Math.max(0, front.qtyWanted - this.stagedBoxes.length);
-      const unfulfilled = (front.order?.items || []).filter((it) => !it.fulfilled);
-      // If customer wants 2+ boxes with smaller per-box egg counts (e.g., 3x 2-telur from a 6-egg giant Martabak!), default split to match!
-      const smallItems = unfulfilled.filter((it) => it.eggCount <= Math.ceil((slot.chickenEggs || 0) / 2));
-      if (remNeeded >= 2 && smallItems.length >= 2) {
-        defaultSplit = Math.min(maxSplit, remNeeded, smallItems.length);
-      }
-    }
+    // 100% Logical Splitting:
+    // - 1 Kulit (1P) ALWAYS yields 1 Dus (even if 6-egg Sultan!)
+    // - 2 Kulit (2P) ALWAYS yields 2 Dus (sliced right down the middle!)
+    // - 3 Kulit (3P) ALWAYS yields 3 Dus (sliced cleanly into 3 equal portions!)
+    const batchN = Math.max(1, Math.min(3, slot.batchPortions || 1));
+    const maxCuts = 2 + batchN; // 1P=3 chops, 2P=4 chops, 3P=5 chops
 
     this.cutBoard = {
       stage: 'cooked',
@@ -1856,8 +1897,9 @@ export class GameState {
       quality: Math.max(60, Math.min(100, q)),
       serveTemp: Math.round(Math.max(85, this.griddle.temp * 0.65)),
       cuts: 0,
-      splitCount: defaultSplit,
-      maxSplit,
+      maxCuts,
+      splitCount: batchN,
+      maxSplit: batchN,
       hasAcar: false,
       hasKecap: false,
       hasSambal: false,
@@ -1866,32 +1908,33 @@ export class GameState {
     };
     this.wokSlots[0] = this._emptyWokSlot(0);
     this.save.hygiene = Math.max(0, this.save.hygiene - 0.35);
-    return { ok: true, action: 'lift', slotIndex: 0, meatType: 'beef', tier, splitCount: defaultSplit, maxSplit };
+    return { ok: true, action: 'lift', slotIndex: 0, meatType: 'beef', tier, splitCount: batchN, maxSplit: batchN, maxCuts };
   }
 
   cycleCutBoardSplit() {
     const cb = this.cutBoard;
-    if ((cb.stage !== 'cooked' && cb.stage !== 'sliced') || (cb.maxSplit || 1) < 2) {
-      return { ok: false, reason: 'Butuh minimal 4 telur untuk dibagi jadi 2–3 porsi!' };
-    }
-    cb.splitCount = ((cb.splitCount || 1) % cb.maxSplit) + 1;
-    return { ok: true, splitCount: cb.splitCount, maxSplit: cb.maxSplit, eggsEach: Math.floor(cb.chickenEggs / cb.splitCount) };
+    return {
+      ok: false,
+      reason: `Jumlah porsi (${cb.splitCount || 1} Dus) sudah sesuai jumlah kulit (${cb.splitCount || 1}P) saat buat adonan!`
+    };
   }
 
   sliceCutBoard() {
     const cb = this.cutBoard;
     if (cb.stage !== 'cooked') return { ok: false, reason: 'Angkat Martabak matang ke talenan dulu!' };
+    const needCuts = cb.maxCuts || (2 + (cb.splitCount || 1));
     cb.cuts++;
     this.save.hunger = Math.max(0, this.save.hunger - 0.08);
-    const done = cb.cuts >= 3;
+    const done = cb.cuts >= needCuts;
     if (done) cb.stage = 'sliced';
-    return { ok: true, cuts: cb.cuts, done, splitCount: cb.splitCount || 1 };
+    return { ok: true, cuts: cb.cuts, maxCuts: needCuts, done, splitCount: cb.splitCount || 1 };
   }
 
-  // STAGE 7: Masukkan Potongan Martabak ke Dus Batik (bisa 1, 2, atau 3 dus sekaligus dari Martabak besar!)
+  // STAGE 7: Masukkan Potongan Martabak ke Dus Batik (1P=1 dus, 2P=2 dus, 3P=3 dus sesuai jumlah kulit!)
   boxCutBoard() {
     const cb = this.cutBoard;
-    if (cb.stage === 'cooked') return { ok: false, reason: `Potong kotak dulu (${cb.cuts}/3)!` };
+    const needCuts = cb.maxCuts || (2 + (cb.splitCount || 1));
+    if (cb.stage === 'cooked') return { ok: false, reason: `Potong kotak dulu (${cb.cuts}/${needCuts})!` };
     if (cb.stage !== 'sliced') return { ok: false, reason: 'Belum ada Martabak potong di talenan!' };
     const count = Math.max(1, cb.splitCount || 1);
     if ((this.save.stock.wrappers || 0) < count) {
@@ -2315,7 +2358,7 @@ export class GameState {
     const front = activeCusts[0];
     const unfulfilledFront = (front.order?.items || []).filter((it) => !it.fulfilled);
     const wokBusy = this.wokSlots[0] && ['filled', 'frying1', 'frying2'].includes(this.wokSlots[0].stage);
-    const wokPortions = wokBusy ? Math.max(1, this.wokSlots[0].portionScale || 1) : 0;
+    const wokPortions = wokBusy ? Math.max(1, this.wokSlots[0].batchPortions || 1) : 0;
     const boardBusy = this.cutBoard.stage !== 'none' ? Math.max(1, this.cutBoard.splitCount || 1) : 0;
     const inFlight = wokPortions + boardBusy;
     if (inFlight < unfulfilledFront.length) {
@@ -2818,7 +2861,9 @@ export class GameState {
         // 95°C -> ~1.4%/s | 118°C (Kecil) -> ~3.0%/s | 158°C (Sedang) -> ~7.2%/s | 196°C (Besar) -> ~12.1%/s
         const tempNorm = Math.max(0, Math.min(1.18, (this.griddle.temp - 86) / 106));
         const oilRate = 0.8 + Math.pow(tempNorm, 1.35) * 10.8;
-        const rate = oilRate * tier.cookRateMult;
+        const batchN = Math.max(1, slot.batchPortions || 1);
+        const batchCookMult = batchN === 1 ? 1.0 : batchN === 2 ? 0.86 : 0.76; // Bigger 2P/3P dough+filling cooks slightly slower!
+        const rate = oilRate * tier.cookRateMult * batchCookMult;
         if (slot.stage === 'frying1') {
           const prev = slot.side1Cook;
           slot.side1Cook = Math.min(burnLimit + 5, slot.side1Cook + rate * dt);
