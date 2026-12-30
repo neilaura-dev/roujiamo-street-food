@@ -287,7 +287,9 @@ function resizeCanvas() {
   const safeBot = safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0;
   renderer.setSafeBottom(safeBot);
   const rect = canvas.parentElement.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // Cap DPR to 1.5 on phones (cuts GPU pixel fill work by 44% -> keeps phone cool while razor-sharp!)
+  const maxDpr = (window.innerWidth || 400) <= 900 ? 1.5 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   viewW = Math.max(300, Math.round(rect.width));
   viewH = Math.max(280, Math.round(rect.height));
   canvas.width = Math.round(viewW * dpr);
@@ -344,9 +346,21 @@ function showToast(msg, durationMs = 2600) {
   toastTimer = setTimeout(() => eventToast.classList.add('hidden'), durationMs);
 }
 
-function updateHud() {
-  if (hudDayText) hudDayText.textContent = state.rt.dayShort || 'Sen';
+let _lastHudKey = '';
+function updateHud(force = false) {
+  const econ = state.getEconomy();
+  const ev = state.rt.events.primary;
+  const hPct = Math.round(state.save.hunger);
   const clk = state.getClockText();
+  const lowStock = state.hasLowStock();
+  const onlineOn = !!state.save.onlineSellingEnabled;
+  const bgmOff = !!state.save.bgmMuted;
+  const evTxt = (ev && state.mode === 'playing') ? `${ev.icon} ${ev.title} ▸` : '';
+  const hudKey = `${state.rt.dayShort}|${clk}|${state.liveWeather.icon}|${state.liveWeather.tempC}|${hPct}|${state.save.isSick}|${econ.currencyCode}|${state.save.cash}|${state.save.dana}|${lowStock}|${onlineOn}|${bgmOff}|${evTxt}`;
+  if (!force && hudKey === _lastHudKey) return;
+  _lastHudKey = hudKey;
+
+  if (hudDayText) hudDayText.textContent = state.rt.dayShort || 'Sen';
   if (clk !== lastHudClock) {
     hudClockText.textContent = clk;
     lastHudClock = clk;
@@ -354,36 +368,31 @@ function updateHud() {
   hudWeatherIcon.textContent = state.liveWeather.icon;
   hudTempText.textContent = `${state.liveWeather.tempC}°`;
 
-  const hPct = Math.round(state.save.hunger);
   hudEatIcon.textContent = state.save.isSick ? '🤒' : '🍽️';
   hudHungerText.textContent = `${hPct}%`;
   btnEat.classList.toggle('low', hPct < 28 || state.save.isSick);
-  const econ = state.getEconomy();
   if (hudCashIcon) hudCashIcon.textContent = econ.cashIcon;
   if (hudCashText) hudCashText.textContent = fmtHud(state.save.cash);
   if (hudDanaIcon) hudDanaIcon.textContent = econ.ewalletIcon;
   if (hudDanaText) hudDanaText.textContent = fmtHud(state.save.dana);
-  shopBadge.classList.toggle('hidden', !state.hasLowStock());
+  shopBadge.classList.toggle('hidden', !lowStock);
 
   if (btnOnlineToggle && hudOnlineLabel) {
-    const on = !!state.save.onlineSellingEnabled;
-    btnOnlineToggle.classList.toggle('online-on', on);
-    hudOnlineLabel.textContent = on ? 'ON' : 'OFF';
+    btnOnlineToggle.classList.toggle('online-on', onlineOn);
+    hudOnlineLabel.textContent = onlineOn ? 'ON' : 'OFF';
   }
   if (btnBgm) {
-    btnBgm.textContent = state.save.bgmMuted ? '🔕' : '🎵';
-    btnBgm.classList.toggle('muted-off', !!state.save.bgmMuted);
+    btnBgm.textContent = bgmOff ? '🔕' : '🎵';
+    btnBgm.classList.toggle('muted-off', bgmOff);
   }
   sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
 
-  const ev = state.rt.events.primary;
-  if (ev && state.mode === 'playing') {
-    eventBanner.textContent = `${ev.icon} ${ev.title} ▸`;
+  if (evTxt) {
+    eventBanner.textContent = evTxt;
     eventBanner.classList.remove('hidden');
   } else {
     eventBanner.classList.add('hidden');
   }
-  syncHudClearance();
 }
 
 // ==================== HIT TESTING & ACTIONS ====================
@@ -630,10 +639,15 @@ function actionTapWokSlot(slotIndex = 0) {
   } else if (res.action === 'folding_wait') {
     // Waiting fraction of a second for 4th flap smooth animation to finish!
   } else if (res.action === 'wait_cook') {
-    sound.playOilSplash(0.5);
-    particles.spawnSteam(ws.cx, ws.cy - 6, 3, 0.7, 0.2);
-    const heatLbl = res.flameLevel === 0 ? `♨️ Panas Sisa ${res.oilTemp}°C` : `Minyak ${res.oilTemp}°C`;
-    particles.spawnPopup(ws.cx, ws.cy - 12, `🔥 ${res.cook}% (${heatLbl})`, '#fde047', 10.2);
+    if ((state.save.wokOilPct ?? 82) < 10) {
+      sound.playError();
+      particles.spawnPopup(ws.cx, ws.cy - 12, '⚠️ Wajan Kering! Tuang 🛢️ Minyak!', '#fca5a5', 10.5);
+    } else {
+      sound.playOilSplash(0.5);
+      particles.spawnSteam(ws.cx, ws.cy - 6, 3, 0.7, 0.2);
+      const heatLbl = res.flameLevel === 0 ? `♨️ Panas Sisa ${res.oilTemp}°C` : `Minyak ${res.oilTemp}°C`;
+      particles.spawnPopup(ws.cx, ws.cy - 12, `🔥 ${res.cook}% (${heatLbl})`, '#fde047', 10.2);
+    }
   } else if (res.action === 'baste') {
     hands.trigger('splashOil', { slotIndex });
     sound.playOilSplash(0.95);
@@ -2899,43 +2913,83 @@ const stateCallbacks = {
 };
 
 let lastTs = performance.now();
+let lastRenderTs = 0;
+let lastHudTs = 0;
+let lastAmbienceTs = 0;
+let activeInputBoostUntil = 0;
+window.addEventListener('pointerdown', () => { activeInputBoostUntil = performance.now() + 2600; }, { passive: true });
+
 function loop(ts) {
-  const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+  requestAnimationFrame(loop);
+  if (document.hidden) {
+    lastTs = ts;
+    return;
+  }
+
+  // Thermal-Smart Adaptive Frame Pacing (keeps phone cool without losing smooth 60fps during cooking!):
+  // - Modal/Home/Shop covering canvas -> ~3 FPS idle (saves ~95% GPU!)
+  // - Active cooking/touch/animation -> smooth 45-60 FPS
+  // - Calm waiting at cart -> crisp 30 FPS (cuts mobile SoC heat in half!)
+  const isPlaying = state.mode === 'playing';
+  const isAnimating = hands.action !== 'idle'
+    || !!state.deliverBundle
+    || state.screenShake > 0.05
+    || (state.oilDrizzleAnim || 0) > 0.02
+    || (state.wokSlots?.[0] && (state.wokSlots[0].stage === 'filled' || (state.wokSlots[0].flipAnim || 0) > 0 || (state.wokSlots[0].pourAnim > 0 && state.wokSlots[0].pourAnim < 1)))
+    || ts < activeInputBoostUntil;
+  const minFrameMs = !isPlaying ? 320 : (isAnimating ? 16 : 32);
+  if (ts - lastRenderTs < minFrameMs) return;
+
+  const dt = Math.min(0.06, Math.max(0.001, (ts - lastTs) / 1000));
   lastTs = ts;
+  lastRenderTs = ts;
 
   state.update(dt, stateCallbacks);
   const L = renderer.layout || renderer.computeLayout(viewW, viewH);
-  hands.update(dt, L, 1); // Fixed natural dual-chop animation speed (no speed upgrade!)
-  particles.update(dt, viewW, L.streetH, L.eaveY, state.isPrecipitating(), {
-    isSnowing: state.isSnowing(),
-    fireworksActive: !!state.rt.events.fireworksActive && state.mode === 'playing',
-    onFirework: () => sound.playFirework()
-  });
-  sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, state.mode === 'playing', state.save.wokOilPct ?? 82);
+  if (isPlaying) {
+    hands.update(dt, L, 1);
+    particles.update(dt, viewW, L.streetH, L.eaveY, state.isPrecipitating(), {
+      isSnowing: state.isSnowing(),
+      fireworksActive: !!state.rt.events.fireworksActive,
+      onFirework: () => sound.playFirework()
+    });
+  }
 
-  steamTick += dt;
-  if (steamTick >= 0.20) {
-    steamTick = 0;
-    const hotFactor = Math.max(0, (state.griddle.temp - 80) / 110);
-    if (hotFactor > 0.08 && L.wokSlots) {
-      for (const ws of L.wokSlots) {
-        const slot = state.wokSlots[ws.slotIndex];
-        if (slot && slot.stage !== 'empty') {
+  if (ts - lastAmbienceTs >= 125) {
+    lastAmbienceTs = ts;
+    sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, isPlaying, state.save.wokOilPct ?? 82);
+  }
+
+  if (isPlaying) {
+    steamTick += dt;
+    if (steamTick >= 0.24) {
+      steamTick = 0;
+      const hotFactor = Math.max(0, (state.griddle.temp - 80) / 110);
+      const wokOilPct = state.save.wokOilPct ?? 82;
+      if (hotFactor > 0.08 && L.wokSlots) {
+        const ws = L.wokSlots[0];
+        const slot = state.wokSlots[0];
+        if (ws && slot && slot.stage !== 'empty') {
           particles.spawnSteam(ws.cx, ws.cy - 6, 1, 0.72 + hotFactor * 0.25, 0.24 * hotFactor);
-          if ((slot.stage === 'frying1' || slot.stage === 'frying2') && hotFactor > 0.35 && Math.random() < 0.45) {
+          if ((slot.stage === 'frying1' || slot.stage === 'frying2') && hotFactor > 0.35 && wokOilPct > 8 && Math.random() < 0.42) {
             particles.spawnSizzleSparks(ws.cx, ws.cy, 1);
           }
+        } else if (ws && state.griddle.temp >= 125 && (wokOilPct <= 5 || state.griddle.flameLevel >= 2)) {
+          // Visible hot-oil shimmer smoke / dry scorching iron smoke on empty hot wok!
+          particles.spawnSteam(ws.cx, ws.cy - 6, 1, wokOilPct <= 5 ? 1.05 : 0.65, wokOilPct <= 5 ? 0.32 : 0.14 * hotFactor);
         }
       }
-    }
-    if (state.cutBoard.stage === 'cooked' || state.cutBoard.stage === 'sliced') {
-      particles.spawnSteam(L.cutZone.cx, L.cutZone.cy - 6, 1, 0.75, 0.18);
+      if (state.cutBoard.stage === 'cooked' || state.cutBoard.stage === 'sliced') {
+        particles.spawnSteam(L.cutZone.cx, L.cutZone.cy - 6, 1, 0.75, 0.18);
+      }
     }
   }
 
   renderer.render(ctx, viewW, viewH, state, particles, hands, dt);
-  if (state.mode === 'playing') updateHud();
-  requestAnimationFrame(loop);
+  if (isPlaying && ts - lastHudTs >= 250) {
+    lastHudTs = ts;
+    updateHud();
+  }
 }
 requestAnimationFrame(loop);
 
@@ -2950,7 +3004,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=40').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=41').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

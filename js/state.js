@@ -240,6 +240,7 @@ export class GameState {
     this.rainWarnCooldown = 0;
     this.hungryWarnCooldown = 0;
     this.hygieneWarnCooldown = 0;
+    this.oilWarnCooldown = 0;
     this.persistTimer = 0;
 
     this.cartLightOn = this.rt.sun.isDark;
@@ -1090,7 +1091,7 @@ export class GameState {
     return 'ngantri';
   }
 
-  // Drizzle real Minyak Goreng from bottle onto the flat wok (consumes 1 oil stock, refills wokOilPct bar +36%, boosts crispness & oil clarity!)
+  // Drizzle real Minyak Goreng from bottle onto the flat wok (consumes 1 oil stock, refills wokOilPct bar +38%, boosts crispness & oil clarity!)
   drizzleWokOil() {
     if ((this.save.stock.oil || 0) <= 0) {
       return { ok: false, reason: '🛢️ Minyak Goreng habis! Beli di Warung (🏪) atau Pasar!' };
@@ -1099,7 +1100,7 @@ export class GameState {
       return { ok: false, reason: '🛢️ Minyak di wajan sudah penuh (100%)!' };
     }
     this.save.stock.oil--;
-    this.save.wokOilPct = Math.min(100, Math.round((this.save.wokOilPct ?? 82) + 36));
+    this.save.wokOilPct = Math.min(100, Number(((this.save.wokOilPct ?? 82) + 38).toFixed(1)));
     this.oilDrizzleAnim = 1.0;
     this.save.hygiene = Math.min(100, (this.save.hygiene || 80) + 5);
     const slot = this.wokSlots && this.wokSlots[0];
@@ -1109,7 +1110,7 @@ export class GameState {
       else slot.oilBasted2++;
     }
     this.persist();
-    return { ok: true, remaining: this.save.stock.oil, wokOilPct: this.save.wokOilPct };
+    return { ok: true, remaining: this.save.stock.oil, wokOilPct: Math.round(this.save.wokOilPct) };
   }
 
   getHomeObj() {
@@ -2127,21 +2128,17 @@ export class GameState {
     if ((this.save.stock.beef || 0) < scale) {
       return { ok: false, reason: `🥩 Daging Sapi kurang untuk ${batchN} Porsi / ${totalEggs}T (butuh ${scale}, sisa ${this.save.stock.beef || 0})!` };
     }
-    // ZERO DOUBLE-CHARGE OIL RESERVOIR PHYSICS:
-    // Frying strictly absorbs oil from the shimmering wok oil pool (wokOilPct: 1P=26%, 2P=50%, 3P=72%).
-    // Only when the wok oil pool is too low does it auto-pour fresh units from stock.oil (+36% per unit)!
-    const needOilPct = batchN === 1 ? 26 : batchN === 2 ? 50 : 72;
-    let simWokOil = this.save.wokOilPct ?? 82;
-    let autoPourUnits = 0;
-    const availOilStock = this.save.stock.oil || 0;
-    while (simWokOil < needOilPct && autoPourUnits < availOilStock) {
-      autoPourUnits++;
-      simWokOil = Math.min(100, simWokOil + 36);
-    }
-    if (simWokOil < needOilPct) {
+    // DYNAMIC REAL-WORLD COOKING OIL PHYSICS:
+    // Pouring batter does NOT instantly deduct oil! Instead, wokOilPct drains CONTINUOUSLY every second
+    // via thermal evaporation (even on an empty hot wok!) + active dough absorption while frying!
+    // We only block pouring onto a bone-dry scorching iron wok (< 8% oil).
+    const curWokOil = this.save.wokOilPct ?? 82;
+    if (curWokOil < 8) {
       return {
         ok: false,
-        reason: `🛢️ Minyak di wajan tinggal ${Math.round(this.save.wokOilPct ?? 0)}% & stok Minyak Goreng kurang untuk ${batchN} Porsi! Beli di Warung (🏪) / Pasar`
+        reason: (this.save.stock.oil || 0) > 0
+          ? `🛢️ Wajan kering (${Math.round(curWokOil)}%)! Ketuk bar 🛢️ Minyak di bawah untuk tuang minyak dulu!`
+          : '🛢️ Wajan kering & stok Minyak Goreng habis! Beli di Warung (🏪) / Pasar!'
       };
     }
 
@@ -2150,11 +2147,6 @@ export class GameState {
       this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - vegCount * scale);
     }
     this.save.stock.beef -= scale;
-    if (autoPourUnits > 0) {
-      this.save.stock.oil -= autoPourUnits;
-      this.oilDrizzleAnim = 0.85;
-    }
-    this.save.wokOilPct = Math.max(0, Math.round(simWokOil - needOilPct));
 
     slot.stage = 'filled';
     slot.meatType = 'beef';
@@ -2173,7 +2165,7 @@ export class GameState {
     this.activeWokSlot = 0;
     this.mixingCup = this._emptyMixingCup();
     this.save.hygiene = Math.max(0, this.save.hygiene - 0.35 * batchN);
-    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, batchPortions: batchN, portionScale: scale, autoPourUnits, wokOilPct: this.save.wokOilPct, tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
+    return { ok: true, action: 'pour', slotIndex: 0, meatType: 'beef', totalEggs, batchPortions: batchN, portionScale: scale, wokOilPct: Math.round(curWokOil), tier: getMartabakEggTier(slot.chickenEggs, slot.duckEggs) };
   }
 
   // STAGE 4 & 5: Interaksi 1 Wajan Datar Kanan (Lipat 4 Sisi SMOOTH -> Siram Minyak -> Balik 3D -> Angkat!)
@@ -2251,6 +2243,7 @@ export class GameState {
     q += Math.min(9, (this.save.ownedRecipes?.length || 0) * 3); // Resep Rahasia bonus kualitas!
     if (slot.oilBasted1 > 0 || slot.oilBasted2 > 0) q += 4;
     if ((this.save.wokOilPct ?? 82) >= 35 && (this.save.hygiene ?? 90) >= 55) q += 5;
+    else if ((this.save.wokOilPct ?? 82) < 12) q -= 12;
     else if ((this.save.wokOilPct ?? 82) < 20) q -= 6;
     if (tier.total === 1) q -= 6;
     else if (tier.total >= 3) q += Math.min(8, tier.total * 2);
@@ -3181,6 +3174,46 @@ export class GameState {
       this.doughWork.displaySpinAngle += (this.doughWork.spinAngle - (this.doughWork.displaySpinAngle || 0)) * Math.min(1, dt * 10);
     }
 
+    // DYNAMIC CONTINUOUS COOKING OIL PHYSICS (Evaporation on Hot Empty Wok + Active Martabak Absorption while Frying!):
+    // Cool wok (< 100°C) = 0% drain! Hot empty wok steadily evaporates & dries out if left burning!
+    const activeWok = this.wokSlots && this.wokSlots[0];
+    const wokStage = activeWok ? activeWok.stage : 'empty';
+    const isActivelyFrying = wokStage === 'frying1' || wokStage === 'frying2';
+    const curOil = this.save.wokOilPct ?? 82;
+    if (this.oilWarnCooldown > 0) this.oilWarnCooldown = Math.max(0, this.oilWarnCooldown - dt);
+
+    if (this.griddle.temp >= 100 && curOil > 0) {
+      const heatRatio = Math.max(0, Math.min(1.25, (this.griddle.temp - 95) / 100));
+      // 1) Continuous thermal evaporation even when wok is EMPTY!
+      // Kecil (118°C) ~0.12%/s | Sedang (158°C) ~0.30%/s | Besar (196°C) ~0.53%/s
+      const evapPerSec = 0.08 + Math.pow(heatRatio, 1.55) * 0.44;
+      // 2) Active crispy dough absorption while frying (scales cleanly with 1P/2P/3P!)
+      let absorbPerSec = 0;
+      if (isActivelyFrying) {
+        const bN = Math.max(1, activeWok.batchPortions || 1);
+        absorbPerSec = (0.38 + (bN - 1) * 0.28) * (0.65 + 0.55 * heatRatio);
+      } else if (wokStage === 'filled') {
+        absorbPerSec = 0.15;
+      }
+      const nextOil = Math.max(0, curOil - (evapPerSec + absorbPerSec) * dt);
+      this.save.wokOilPct = Number(nextOil.toFixed(2));
+      if (nextOil <= 15 && this.oilWarnCooldown <= 0) {
+        this.oilWarnCooldown = 18;
+        callbacks.onToast?.(
+          nextOil <= 2
+            ? '🔥 Minyak wajan KERING! Matikan kompor atau tuang 🛢️ Minyak!'
+            : `🛢️ Minyak wajan tinggal ${Math.round(nextOil)}%! Ketuk bar 🛢️ Minyak untuk tuang!`
+        );
+      }
+    } else if (curOil <= 1 && this.griddle.flameLevel > 0 && this.griddle.temp >= 130) {
+      // Dry hot iron wok left on fire smokes & chars pan cleanliness!
+      this.save.hygiene = Math.max(0, this.save.hygiene - 0.9 * dt);
+      if (this.oilWarnCooldown <= 0) {
+        this.oilWarnCooldown = 16;
+        callbacks.onToast?.('🔥 Wajan kosong kekeringan & berasap! Matikan api LPG atau tuang 🛢️ Minyak!');
+      }
+    }
+
     // REALISTIC 1-WOK FLAT BLACK MARTABAK SMOOTH FOLDING, FLIPPING & EGG-THICKNESS PHYSICS!
     for (const slot of this.wokSlots) {
       slot.temp += (this.griddle.temp - slot.temp) * Math.min(1, foodFollow);
@@ -3212,6 +3245,7 @@ export class GameState {
       // RESIDUAL OIL HEAT FRYING PHYSICS:
       // Frying speed depends strictly on ACTUAL WOK OIL TEMPERATURE (griddle.temp >= 92°C) —
       // turning the LPG burner OFF while oil is still hot STILL FRIES smoothly as oil cools down!
+      // If wokOilPct runs dry (< 10%) while hot, dry iron pan scorches 1.85x faster!
       if ((slot.stage === 'frying1' || slot.stage === 'frying2') && this.griddle.temp >= 92) {
         const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
         const burnLimit = this.getWokBurnLimit(slot);
@@ -3220,7 +3254,8 @@ export class GameState {
         const oilRate = 0.8 + Math.pow(tempNorm, 1.35) * 10.8;
         const batchN = Math.max(1, slot.batchPortions || 1);
         const batchCookMult = batchN === 1 ? 1.0 : batchN === 2 ? 0.86 : 0.76; // Bigger 2P/3P dough+filling cooks slightly slower!
-        const rate = oilRate * tier.cookRateMult * batchCookMult;
+        const dryScorchMult = (this.save.wokOilPct ?? 82) < 10 ? 1.85 : 1.0;
+        const rate = oilRate * tier.cookRateMult * batchCookMult * dryScorchMult;
         if (slot.stage === 'frying1') {
           const prev = slot.side1Cook;
           slot.side1Cook = Math.min(burnLimit + 5, slot.side1Cook + rate * dt);
@@ -3356,6 +3391,14 @@ export class GameState {
         }
       } else {
         this.employeeServeTimer = Math.min(this.employeeServeTimer, 0.85);
+      }
+
+      // Auto-top up wok oil if running dry (<14%) while frying & UMR-compliant (prevents dry-pan scorching!)
+      if (umrRatio >= 0.90 && isActivelyFrying && (this.save.wokOilPct ?? 82) <= 14 && (this.save.stock.oil || 0) > 0) {
+        const oRes = this.drizzleWokOil();
+        if (oRes.ok) {
+          this.employeeBubble = { text: '🛢️ Tuang minyak wajan!', timer: 1.8 };
+        }
       }
 
       // Auto-clean wok & counter periodically when UMR-compliant (Mbak Dewi +35% lebih cepat!)

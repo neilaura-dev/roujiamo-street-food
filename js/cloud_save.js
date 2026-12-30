@@ -239,7 +239,7 @@ export class CloudSaveManager {
         return { ok: false, reason: 'Format dokumen Cloud tidak valid' };
       }
       const parsed = JSON.parse(data.payloadJson);
-      if (!parsed || typeof parsed.cash !== 'number') {
+      if (!parsed || typeof parsed !== 'object' || !Number.isFinite(Number(parsed.cash))) {
         this.status = 'connected';
         this._emit();
         return { ok: false, reason: 'Data save Cloud rusak' };
@@ -281,7 +281,7 @@ export class CloudSaveManager {
         ? decodeURIComponent(escape(atob(raw.slice(5).trim())))
         : raw;
       const obj = JSON.parse(jsonStr);
-      const save = obj?.data && typeof obj.data.cash === 'number' ? obj.data : (typeof obj?.cash === 'number' ? obj : null);
+      const save = obj?.data && Number.isFinite(Number(obj.data.cash)) ? obj.data : (Number.isFinite(Number(obj?.cash)) ? obj : null);
       if (!save) return { ok: false, reason: 'Bukan kode backup Martabak Telor yang valid' };
       if (obj?.syncId && isValidSyncId(obj.syncId)) {
         this.syncId = obj.syncId;

@@ -17,11 +17,30 @@ export class ParticleSystem {
     this.fireworks = [];  // New Year 2027 & festival fireworks in sky!
     this.fireworkTimer = 1.6;
     this.snowflakes = []; // 4-season real snow for winter locations!
+    this._steamSprite = null; // Pre-rendered offscreen soft steam sprite (ZERO per-frame radial gradients -> cool mobile GPU!)
+  }
+
+  _getSteamSprite() {
+    if (this._steamSprite) return this._steamSprite;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32;
+    const gctx = c.getContext('2d');
+    if (gctx) {
+      const grad = gctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+      grad.addColorStop(0, 'rgba(255, 245, 232, 1)');
+      grad.addColorStop(0.55, 'rgba(255, 235, 215, 0.45)');
+      grad.addColorStop(1, 'rgba(255, 235, 215, 0)');
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, 32, 32);
+    }
+    this._steamSprite = c;
+    return c;
   }
 
   spawnSteam(x, y, count = 1, scale = 1, alpha = 0.25) {
     for (let i = 0; i < count; i++) {
-      if (this.steam.length > 95) break;
+      if (this.steam.length > 48) break;
       this.steam.push({
         x: x + (Math.random() - 0.5) * 32 * scale,
         y: y + (Math.random() - 0.5) * 10,
@@ -127,9 +146,9 @@ export class ParticleSystem {
     const pal = palettes[Math.floor(Math.random() * palettes.length)];
     const cx = width * (0.14 + Math.random() * 0.72);
     const cy = eaveY + (streetH - eaveY) * (0.14 + Math.random() * 0.30);
-    const count = 22 + Math.floor(Math.random() * 14);
+    const count = 18 + Math.floor(Math.random() * 10);
     for (let i = 0; i < count; i++) {
-      if (this.fireworks.length > 220) break;
+      if (this.fireworks.length > 110) break;
       const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
       const spd = 28 + Math.random() * 68;
       this.fireworks.push({
@@ -228,10 +247,10 @@ export class ParticleSystem {
       f.vy *= 0.96;
     }
 
-    // ===== 1) SOFT ATMOSPHERIC BACKGROUND RAIN DROPLETS (No harsh flat lines!) =====
+    // ===== 1) SOFT ATMOSPHERIC BACKGROUND RAIN DROPLETS (Thermal-optimized mobile caps!) =====
     if (isRaining) {
-      for (let k = 0; k < 4; k++) {
-        if (this.rainMist.length < 110) {
+      for (let k = 0; k < 3; k++) {
+        if (this.rainMist.length < 68) {
           const depth = Math.random(); // 0 = far bokeh mist, 1 = mid-ground glistening droplet
           this.rainMist.push({
             x: Math.random() * (width + 80),
@@ -246,7 +265,7 @@ export class ParticleSystem {
       }
 
       // ===== 2) REALISTIC WATER DROPLETS LANDING & SLIDING ON THE SLIDING GLASS =====
-      if (this.glassDrops.length < 48 && Math.random() < dt * 11) {
+      if (this.glassDrops.length < 30 && Math.random() < dt * 9) {
         // Normalized coords (nx: 0..1 of glass pane width, ny: 0..1 of glass height)
         const r = 1.4 + Math.random() * 2.5;
         this.glassDrops.push({
@@ -393,13 +412,13 @@ export class ParticleSystem {
       ctx.save();
       for (const fw of this.fireworks) {
         const alpha = Math.max(0, 1 - fw.life / fw.maxLife);
-        ctx.globalAlpha = alpha;
+        const rad = fw.size * (0.65 + alpha * 0.45);
+        // Fast translucent halo glow instead of GPU-melting ctx.shadowBlur!
         ctx.fillStyle = fw.color;
-        ctx.shadowColor = fw.color;
-        ctx.shadowBlur = 7;
-        ctx.beginPath();
-        ctx.arc(fw.x, fw.y, fw.size * (0.65 + alpha * 0.45), 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.beginPath(); ctx.arc(fw.x, fw.y, rad * 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = alpha;
+        ctx.beginPath(); ctx.arc(fw.x, fw.y, rad, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -415,38 +434,32 @@ export class ParticleSystem {
     }
   }
 
-  // Soft atmospheric falling rain droplets (soft gradient teardrops — NO harsh flat lines!)
+  // Soft atmospheric falling rain droplets (zero per-drop gradient allocs -> cool phone CPU/GPU!)
   drawRainBackdrop(ctx) {
     if (!this.rainMist.length) return;
     ctx.save();
+    ctx.lineCap = 'round';
     for (const r of this.rainMist) {
       const dx = -r.stretch * 0.18;
       const dy = r.stretch;
-      const g = ctx.createLinearGradient(r.x, r.y, r.x + dx, r.y + dy);
-      g.addColorStop(0, 'rgba(200, 226, 250, 0)');
-      g.addColorStop(0.65, `rgba(210, 232, 252, ${r.alpha * 0.65})`);
-      g.addColorStop(1, `rgba(240, 248, 255, ${r.alpha})`);
-
-      ctx.strokeStyle = g;
-      ctx.lineWidth = r.r * 1.15;
-      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(215, 236, 254, ${r.alpha * 0.72})`;
+      ctx.lineWidth = r.r * 1.1;
       ctx.beginPath();
       ctx.moveTo(r.x, r.y);
       ctx.lineTo(r.x + dx, r.y + dy);
       ctx.stroke();
 
-      // Tiny soft glistening droplet head
       if (r.depth > 0.55) {
-        ctx.fillStyle = `rgba(240, 249, 255, ${r.alpha * 0.9})`;
+        ctx.fillStyle = `rgba(240, 249, 255, ${r.alpha * 0.92})`;
         ctx.beginPath();
-        ctx.arc(r.x + dx, r.y + dy, r.r * 0.72, 0, Math.PI * 2);
+        ctx.arc(r.x + dx, r.y + dy, r.r * 0.75, 0, Math.PI * 2);
         ctx.fill();
       }
     }
     ctx.restore();
   }
 
-  // Draw photorealistic refracting water droplets & sliding wet trails directly onto the Glass Pane!
+  // Draw photorealistic refracting water droplets & sliding wet trails directly onto the Glass Pane (gradient-free fast GPU!)
   drawGlassDroplets(ctx, paneX, paneY, paneW, paneH) {
     if (paneW < 12 || (!this.glassDrops.length && !this.glassTrails.length)) return;
     ctx.save();
@@ -472,35 +485,20 @@ export class ParticleSystem {
       const rx = gd.r * (gd.moving ? 0.86 : 1.0);
       const ry = gd.r * (gd.moving ? 1.38 : 1.08);
 
-      // 1. Soft dark contact shadow directly underneath bead
       ctx.fillStyle = 'rgba(10, 18, 28, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(x + 0.6, y + 1.1, rx * 1.05, ry * 1.02, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + 0.6, y + 1.1, rx * 1.05, ry * 1.02, 0, 0, Math.PI * 2); ctx.fill();
 
-      // 2. Translucent lens refraction body (dark top meniscus -> warm bright refracted bottom crescent!)
-      const dropGrad = ctx.createRadialGradient(x, y + ry * 0.35, rx * 0.1, x, y, ry * 1.15);
-      dropGrad.addColorStop(0, 'rgba(255, 244, 224, 0.72)');
-      dropGrad.addColorStop(0.52, 'rgba(195, 225, 248, 0.32)');
-      dropGrad.addColorStop(0.86, 'rgba(25, 42, 62, 0.34)');
-      dropGrad.addColorStop(1, 'rgba(220, 242, 255, 0.45)');
-      ctx.fillStyle = dropGrad;
-      ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = 'rgba(205, 232, 252, 0.42)';
+      ctx.strokeStyle = 'rgba(40, 62, 84, 0.38)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-      // 3. Bright lower lens arc reflection (hallmark of real water droplets on glass!)
-      ctx.strokeStyle = 'rgba(255, 250, 235, 0.65)';
+      ctx.strokeStyle = 'rgba(255, 250, 235, 0.68)';
       ctx.lineWidth = Math.max(0.7, rx * 0.25);
-      ctx.beginPath();
-      ctx.arc(x, y, rx * 0.72, 0.2 * Math.PI, 0.8 * Math.PI);
-      ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, rx * 0.70, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
 
-      // 4. Tiny sharp upper-left white specular pinpoint
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.beginPath();
-      ctx.arc(x - rx * 0.32, y - ry * 0.34, Math.max(0.6, rx * 0.26), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(x - rx * 0.32, y - ry * 0.34, Math.max(0.6, rx * 0.26), 0, Math.PI * 2); ctx.fill();
     }
 
     ctx.restore();
@@ -584,19 +582,22 @@ export class ParticleSystem {
 
   drawSteam(ctx) {
     if (!this.steam.length) return;
+    const spr = this._getSteamSprite();
     ctx.save();
     for (const p of this.steam) {
       const t = p.life / p.maxLife;
       const fade = Math.sin(t * Math.PI) * p.alpha;
       if (fade <= 0.005) continue;
-      const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r);
-      grad.addColorStop(0, `rgba(255, 245, 232, ${fade})`);
-      grad.addColorStop(0.55, `rgba(255, 235, 215, ${fade * 0.45})`);
-      grad.addColorStop(1, 'rgba(255, 235, 215, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (spr) {
+        ctx.globalAlpha = fade;
+        const d = p.r * 2;
+        ctx.drawImage(spr, p.x - p.r, p.y - p.r, d, d);
+      } else {
+        ctx.fillStyle = `rgba(255, 240, 224, ${fade * 0.7})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

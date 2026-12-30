@@ -26,6 +26,7 @@ function easeInOutCubic(t) {
 export class GameRenderer {
   constructor() {
     this.layout = null;
+    this._layoutKey = '';
     this.time = 0;
     this.safeTop = 36;
     this.safeBottom = 0;
@@ -33,13 +34,15 @@ export class GameRenderer {
 
   setSafeTop(px) {
     if (Number.isFinite(px) && px >= 24) {
-      this.safeTop = Math.min(138, Math.round(px));
+      const next = Math.min(138, Math.round(px));
+      if (next !== this.safeTop) { this.safeTop = next; this._layoutKey = ''; }
     }
   }
 
   setSafeBottom(px) {
     if (Number.isFinite(px) && px >= 0) {
-      this.safeBottom = Math.min(64, Math.round(px));
+      const next = Math.min(64, Math.round(px));
+      if (next !== this.safeBottom) { this.safeBottom = next; this._layoutKey = ''; }
     }
   }
 
@@ -66,6 +69,9 @@ export class GameRenderer {
   }
 
   computeLayout(w, h) {
+    const key = `${w}x${h}_${this.safeTop}_${this.safeBottom}`;
+    if (this.layout && this._layoutKey === key) return this.layout;
+    this._layoutKey = key;
     const isLand = w >= h * 1.15;
     const pad = Math.max(4, Math.round(w * 0.014));
     const sideRailW = isLand
@@ -905,12 +911,15 @@ export class GameRenderer {
         const bx = 14 + (i / (bulbCount - 1)) * (w - 28);
         const by = eaveY + 1 + Math.sin(i * 0.9) * 1.8;
         const tw = 0.62 + 0.38 * Math.sin(this.time * 5.2 + i * 1.15);
+        if (isNewYear) {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+          ctx.globalAlpha = tw;
+          ctx.beginPath(); ctx.arc(bx, by, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.fillStyle = bulbColors[i % bulbColors.length];
         ctx.globalAlpha = tw;
-        if (isNewYear) { ctx.shadowColor = '#fde047'; ctx.shadowBlur = 7; }
         ctx.beginPath(); ctx.arc(bx, by, isNewYear ? 3.0 : 2.7, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
 
@@ -920,9 +929,6 @@ export class GameRenderer {
       const sx = (w - sw) / 2, sy = Math.max((L.safeTop || 60) + 1, eaveY - sh - 2);
       ctx.save();
       if (isNewYear) {
-        const nyPulse = 8 + Math.sin(this.time * 4.5) * 4;
-        ctx.shadowColor = '#fbbf24';
-        ctx.shadowBlur = nyPulse;
         const nyG = ctx.createLinearGradient(sx, sy, sx + sw, sy);
         nyG.addColorStop(0, '#7f1d1d');
         nyG.addColorStop(0.5, '#b91c1c');
@@ -930,24 +936,17 @@ export class GameRenderer {
         ctx.fillStyle = nyG;
         ctx.strokeStyle = '#fef08a';
       } else if (spandukLvl >= 6) {
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 12;
         ctx.fillStyle = '#0f172a';
         ctx.strokeStyle = '#fde047';
       } else if (spandukLvl >= 3) {
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 9;
         ctx.fillStyle = '#991b1b';
         ctx.strokeStyle = '#fde047';
       } else {
-        ctx.shadowColor = 'rgba(251, 191, 36, 0.55)';
-        ctx.shadowBlur = 6;
         ctx.fillStyle = '#1e3a8a';
         ctx.strokeStyle = '#fbbf24';
       }
       ctx.lineWidth = isNewYear ? 1.8 : 1.5;
       ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 4.5); ctx.fill(); ctx.stroke();
-      ctx.shadowBlur = 0;
       ctx.fillStyle = isNewYear ? '#fef08a' : (spandukLvl >= 6 ? '#7dd3fc' : '#fef08a');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const isIntl = !!state.save.geo?.isInternational;
@@ -992,10 +991,12 @@ export class GameRenderer {
 
     ctx.fillStyle = lampLvl >= 2 ? '#e2e8f0' : '#1e242a';
     ctx.beginPath(); ctx.moveTo(lampX - 10, eaveY); ctx.lineTo(lampX + 10, eaveY); ctx.lineTo(lampX + 17, eaveY + 8); ctx.lineTo(lampX - 17, eaveY + 8); ctx.closePath(); ctx.fill();
+    if (state.cartLightOn) {
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.30)';
+      ctx.beginPath(); ctx.arc(lampX, eaveY + 8, 10, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = state.cartLightOn ? '#fffbeb' : '#52525b';
-    if (state.cartLightOn) { ctx.shadowColor = '#fde047'; ctx.shadowBlur = 14; }
     ctx.beginPath(); ctx.arc(lampX, eaveY + 8, 4.6, 0, Math.PI); ctx.fill();
-    ctx.shadowBlur = 0;
 
     // Interactive Cart Light Switch
     const needLight = isDark && !state.cartLightOn;
@@ -1313,12 +1314,12 @@ export class GameRenderer {
     const readyCount = state?.stagedBoxes?.length || 0;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath(); ctx.roundRect(bx + 1, by + 3, bw, bh, 10); ctx.fill();
     ctx.fillStyle = isPhoneOrder ? 'rgba(240, 253, 244, 0.98)' : 'rgba(255, 250, 240, 0.97)';
     ctx.strokeStyle = isPhoneOrder ? '#16a34a' : (customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#d97706'));
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill(); ctx.stroke();
-    ctx.shadowBlur = 0;
 
     if (!isPhoneOrder) {
       ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
@@ -1446,7 +1447,10 @@ export class GameRenderer {
     const qImg = sprites.get('qrisStand');
     if (qImg) {
       ctx.save();
-      if (state.qrisFlashTimer > 0.05) { ctx.shadowColor = `rgba(16, 142, 233, ${state.qrisFlashTimer})`; ctx.shadowBlur = 18; }
+      if (state.qrisFlashTimer > 0.05) {
+        ctx.fillStyle = `rgba(56, 189, 248, ${state.qrisFlashTimer * 0.45})`;
+        ctx.beginPath(); ctx.roundRect(qrisStand.x - 3, qrisStand.y - 3, qrisStand.w + 6, qrisStand.h + 6, 6); ctx.fill();
+      }
       ctx.drawImage(qImg, qrisStand.x, qrisStand.y, qrisStand.w, qrisStand.h);
       ctx.restore();
     }
@@ -1704,8 +1708,12 @@ export class GameRenderer {
     const heatRatio = Math.max(0, Math.min(1, (temp - 28) / 100));
 
     ctx.save();
-    // Warm polished Indonesian Teak Wood Gerobak Martabak Workbench (100% NEW visual replacing old silver zinc plate!)
-    if (heatRatio > 0.25) { ctx.shadowColor = `rgba(245, 158, 11, ${heatRatio * 0.42})`; ctx.shadowBlur = 18; }
+    // Warm polished Indonesian Teak Wood Gerobak Martabak Workbench (fast border halo, ZERO full-table shadowBlur!)
+    if (heatRatio > 0.25) {
+      ctx.strokeStyle = `rgba(245, 158, 11, ${heatRatio * 0.45})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(plate.x - 1, plate.y - 1, plate.w + 2, plate.h + 2, 13); ctx.stroke();
+    }
     const frameGrad = ctx.createLinearGradient(plate.x, plate.y, plate.x, plate.y + plate.h);
     frameGrad.addColorStop(0, '#784421');
     frameGrad.addColorStop(0.5, '#593016');
@@ -1713,7 +1721,6 @@ export class GameRenderer {
     // Warm teak wood frame for outer Gerobak Martabak counter
     ctx.fillStyle = frameGrad;
     ctx.beginPath(); ctx.roundRect(plate.x, plate.y, plate.w, plate.h, 12); ctx.fill();
-    ctx.shadowBlur = 0;
 
     ctx.save();
     ctx.beginPath(); ctx.roundRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6, 9); ctx.clip();
@@ -2007,46 +2014,48 @@ export class GameRenderer {
     const ry = Math.max(22, Math.min((wz.h - 16) * 0.47, rx * 0.88));
 
     ctx.save();
-    // 1. REALISTIC HIGH-RES BUMP-MAPPED CAST-IRON MARTABAK WOK SPRITE!
+    // 1. REALISTIC HIGH-RES BUMP-MAPPED CAST-IRON MARTABAK WOK SPRITE (fast halo glow, ZERO mobile shadowBlur!)
     const wokImg = sprites.get('realWokPan');
-    ctx.save();
-    ctx.shadowColor = isHot
-      ? (isBurnDanger ? 'rgba(239, 68, 68, 0.72)' : 'rgba(251, 146, 60, 0.52)')
-      : 'rgba(0, 0, 0, 0.65)';
-    ctx.shadowBlur = isHot ? 15 : 9;
+    const wokOilPct = Math.max(0, Math.min(100, state.save.wokOilPct ?? 82));
+    const isDryWok = wokOilPct < 8;
+    ctx.fillStyle = isHot
+      ? (isBurnDanger || isDryWok ? 'rgba(239, 68, 68, 0.36)' : 'rgba(251, 146, 60, 0.24)')
+      : 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 2, rx + 6, ry + 6, 0, 0, Math.PI * 2); ctx.fill();
     if (wokImg) {
       ctx.drawImage(wokImg, cx - rx * 1.18, cy - ry * 1.12, rx * 2.36, ry * 2.24);
     } else {
       ctx.fillStyle = '#1c1917';
       ctx.beginPath(); ctx.ellipse(cx, cy, rx + 3, ry + 3, 0, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.restore();
 
     ctx.strokeStyle = slot.stage === 'burnt'
       ? '#ef4444'
-      : isBurnDanger
+      : (isBurnDanger || isDryWok)
         ? `rgba(239, 68, 68, ${pulse})`
         : (isFlipReady || isLiftReady || isTargetEmpty)
           ? `rgba(74, 222, 128, ${pulse})`
           : (isTargetSkin || slot.stage === 'filled')
             ? `rgba(253, 224, 71, ${pulse})`
             : isHot ? 'rgba(251, 146, 60, 0.62)' : 'rgba(113, 113, 122, 0.5)';
-    ctx.lineWidth = (isTargetEmpty || isTargetSkin || isFlipReady || isLiftReady || isBurnDanger) ? 2.4 : 1.6;
+    ctx.lineWidth = (isTargetEmpty || isTargetSkin || isFlipReady || isLiftReady || isBurnDanger || isDryWok) ? 2.4 : 1.6;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx + 1, ry + 1, 0, 0, Math.PI * 2); ctx.stroke();
 
-    // 2. Dynamic Real-Time Hot Golden Frying Oil Pool (scales with wokOilPct & tints naturally with hygiene/freshness!)
-    const wokOilPct = Math.max(0, Math.min(100, state.save.wokOilPct ?? 82));
-    const oilScale = 0.35 + (wokOilPct / 100) * 0.56;
-    const fresh = Math.max(0, Math.min(1, (state.save.hygiene ?? 90) / 100));
-    const oilR = Math.round(145 + fresh * 105);
-    const oilG = Math.round(82 + fresh * 104);
-    const oilB = Math.round(14 + fresh * 34);
-    const oilGrad = ctx.createRadialGradient(cx, cy + 2, 4, cx, cy + 2, rx * oilScale);
-    oilGrad.addColorStop(0, `rgba(${oilR}, ${oilG}, ${oilB}, ${isHot ? 0.44 : 0.22})`);
-    oilGrad.addColorStop(0.65, `rgba(${Math.round(oilR * 0.85)}, ${Math.round(oilG * 0.65)}, ${oilB}, ${isHot ? 0.26 : 0.11})`);
-    oilGrad.addColorStop(1, 'rgba(20, 16, 14, 0)');
-    ctx.fillStyle = oilGrad;
-    ctx.beginPath(); ctx.ellipse(cx, cy, (rx - 4) * Math.min(1, oilScale + 0.08), (ry - 4) * Math.min(1, oilScale + 0.08), 0, 0, Math.PI * 2); ctx.fill();
+    // 2. Dynamic Real-Time Hot Golden Frying Oil Pool (shrinks smoothly to dry iron as oil evaporates & fries!)
+    const oilScale = 0.22 + (wokOilPct / 100) * 0.68;
+    if (wokOilPct > 1) {
+      const fresh = Math.max(0, Math.min(1, (state.save.hygiene ?? 90) / 100));
+      const oilR = Math.round(145 + fresh * 105);
+      const oilG = Math.round(82 + fresh * 104);
+      const oilB = Math.round(14 + fresh * 34);
+      const oilAlpha = Math.min(1, wokOilPct / 18);
+      const oilGrad = ctx.createRadialGradient(cx, cy + 2, 4, cx, cy + 2, rx * oilScale);
+      oilGrad.addColorStop(0, `rgba(${oilR}, ${oilG}, ${oilB}, ${(isHot ? 0.44 : 0.22) * oilAlpha})`);
+      oilGrad.addColorStop(0.65, `rgba(${Math.round(oilR * 0.85)}, ${Math.round(oilG * 0.65)}, ${oilB}, ${(isHot ? 0.26 : 0.11) * oilAlpha})`);
+      oilGrad.addColorStop(1, 'rgba(20, 16, 14, 0)');
+      ctx.fillStyle = oilGrad;
+      ctx.beginPath(); ctx.ellipse(cx, cy, (rx - 4) * Math.min(1, oilScale + 0.08), (ry - 4) * Math.min(1, oilScale + 0.08), 0, 0, Math.PI * 2); ctx.fill();
+    }
 
     // Animated golden oil stream pouring right into the hot wok when topping up!
     if ((state.oilDrizzleAnim || 0) > 0.05) {
@@ -2144,7 +2153,15 @@ export class GameRenderer {
       this._drawFitText(ctx, isTargetEmpty ? `⬇️ Ketuk: Bentang Kulit ${state.doughWork?.batchPortions || 1}P!` : '🍳 Wajan Martabak', cx, cy - 4, rx * 1.5, 9.2, 6.6, 800);
       ctx.fillStyle = 'rgba(254, 240, 138, 0.56)';
       this._drawFitText(ctx, isTargetEmpty ? 'Kulit tipis siap goreng' : 'Pilih 1P/2P/3P & putar kulit', cx, cy + 9, rx * 1.5, 7.4, 5.6, 700);
-      this._drawWokStatusPill(ctx, wz, isTargetEmpty ? `⬇️ BENTANG KULIT ${state.doughWork?.batchPortions || 1}P KE WAJAN` : '🔥 WAJAN DATAR SIAP', isTargetEmpty ? '#15803d' : '#1e293b', isTargetEmpty ? '#dcfce7' : '#fde68a');
+      this._drawWokStatusPill(
+        ctx,
+        wz,
+        isDryWok
+          ? '⚠️ WAJAN KERING! TUANG 🛢️ MINYAK'
+          : (isTargetEmpty ? `⬇️ BENTANG KULIT ${state.doughWork?.batchPortions || 1}P KE WAJAN` : '🔥 WAJAN DATAR SIAP'),
+        isDryWok ? '#991b1b' : (isTargetEmpty ? '#15803d' : '#1e293b'),
+        isDryWok ? '#fef08a' : (isTargetEmpty ? '#dcfce7' : '#fde68a')
+      );
     } else if (slot.stage === 'skin') {
       const skinSpr = sprites.get('realDoughStretched');
       const sFactor = batchN === 3 ? 1.84 : batchN === 2 ? 1.78 : 1.66;
@@ -2317,10 +2334,6 @@ export class GameRenderer {
       const e = easeInOutCubic(progress);
       const liftArch = Math.sin(e * Math.PI); // 0 -> 1 -> 0 smooth 3D lift mid-fold!
       ctx.save();
-      ctx.shadowColor = `rgba(42, 20, 6, ${0.18 + liftArch * 0.36})`;
-      ctx.shadowBlur = 4 + liftArch * 10;
-      ctx.shadowOffsetY = 1 + liftArch * 5;
-
       const flapGrad = ctx.createLinearGradient(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
       flapGrad.addColorStop(0, `rgba(255, 250, 232, ${0.86 + e * 0.12})`);
       flapGrad.addColorStop(0.55, `rgba(244, 224, 178, ${0.88 + e * 0.10})`);

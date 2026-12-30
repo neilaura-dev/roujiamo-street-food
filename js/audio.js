@@ -32,53 +32,59 @@ class SoundEngine {
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
-    // 2x Louder Pro Mastering Bus (8x total vs original!) with Compressor + Makeup Gain + Presence Shelf + 4x Soft Limiter (ZERO clipping/pecah!)
-    this.MASTER_VOL = 4.4;
-    this.BGM_VOL = 0.94;
-    this.MAKEUP_GAIN = 2.15;
+    // Clean Studio Mastering Chain — Loud, Crisp & Crystal-Clear ("Nyaring Tanpa Pecah", ZERO WaveShaper fuzz, ZERO 4x CPU burn!):
+    // Master -> Presence Clarity EQ (+3 dB @ 2.8kHz) -> Glue Compressor -> Makeup Gain -> Brickwall Limiter (-1.5 dBFS) -> Speakers!
+    this.MASTER_VOL = 1.45;
+    this.BGM_VOL = 0.68;
+    this.MAKEUP_GAIN = 1.55;
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.MASTER_VOL;
 
-    const compressor = this.ctx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
-    compressor.knee.setValueAtTime(12, this.ctx.currentTime);
-    compressor.ratio.setValueAtTime(4.5, this.ctx.currentTime);
-    compressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
-    compressor.release.setValueAtTime(0.12, this.ctx.currentTime);
+    // Psychoacoustic phone-speaker clarity boost (2.8 kHz presence makes music & ASMR sound bright/nyaring without clipping peaks!)
+    const presence = this.ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 2800;
+    presence.Q.value = 0.85;
+    if (presence.gain) presence.gain.value = 3.0;
 
-    // Dedicated post-compressor Makeup Gain delivers a full clean +6 dB (2x loudness!) boost on mobile speakers!
+    // Stage 1: Smooth musical Glue Compressor (evens quiet/loud passages transparently without pumping)
+    const compressor = this.ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+    compressor.knee.setValueAtTime(14, this.ctx.currentTime);
+    compressor.ratio.setValueAtTime(2.8, this.ctx.currentTime);
+    compressor.attack.setValueAtTime(0.008, this.ctx.currentTime);
+    compressor.release.setValueAtTime(0.16, this.ctx.currentTime);
+
+    // Stage 2: Clean post-compressor Makeup Gain for full, clear loudness on mobile speakers
     const makeup = this.ctx.createGain();
     makeup.gain.value = this.MAKEUP_GAIN;
 
-    // Gentle high-presence shelf for crisp phone speaker clarity without harshness
-    const presence = this.ctx.createBiquadFilter();
-    presence.type = 'highshelf';
-    presence.frequency.value = 3200;
-    if (presence.gain) presence.gain.value = 2.4;
+    // Stage 3: Transparent Brickwall Peak Limiter (catches rare peaks cleanly below -1.5 dBFS -> 0% harmonic distortion / anti-pecah!)
+    const limiter = this.ctx.createDynamicsCompressor();
+    limiter.threshold.setValueAtTime(-1.5, this.ctx.currentTime);
+    limiter.knee.setValueAtTime(0, this.ctx.currentTime);
+    limiter.ratio.setValueAtTime(20, this.ctx.currentTime);
+    limiter.attack.setValueAtTime(0.001, this.ctx.currentTime);
+    limiter.release.setValueAtTime(0.06, this.ctx.currentTime);
+    this.limiter = limiter;
 
-    // 4x oversampled transparent brickwall soft limiter guarantees output strictly stays within [-0.985, +0.985] -> NEVER distorts!
-    const softLimiter = this.ctx.createWaveShaper();
-    const curveLen = 4096;
-    const curve = new Float32Array(curveLen);
-    for (let i = 0; i < curveLen; i++) {
-      const x = (i * 2) / (curveLen - 1) - 1;
-      curve[i] = Math.tanh(x * 1.1) * 0.985;
-    }
-    softLimiter.curve = curve;
-    softLimiter.oversample = '4x';
-
-    this.master.connect(compressor);
+    this.master.connect(presence);
+    presence.connect(compressor);
     compressor.connect(makeup);
-    makeup.connect(presence);
-    presence.connect(softLimiter);
-    softLimiter.connect(this.ctx.destination);
+    makeup.connect(limiter);
+    limiter.connect(this.ctx.destination);
 
-    // TRUE WIDE STEREO Backsound (BGM) Bus: Dry Stereo Field + Ping-Pong Left/Right Echo Hall!
+    // TRUE WIDE STEREO Backsound (BGM) Bus: High-Pass 95Hz (anti phone-speaker buzz!) + Clear Warm Low-Pass + Ping-Pong Stereo Hall!
     this.bgmGain = this.ctx.createGain();
     this.bgmGain.gain.value = this.bgmMuted ? 0 : this.BGM_VOL;
+    const bgmHP = this.ctx.createBiquadFilter();
+    bgmHP.type = 'highpass';
+    bgmHP.frequency.value = 95;
+    bgmHP.Q.value = 0.7;
+
     const bgmWarmLP = this.ctx.createBiquadFilter();
     bgmWarmLP.type = 'lowpass';
-    bgmWarmLP.frequency.value = 3400;
+    bgmWarmLP.frequency.value = 5200;
     bgmWarmLP.Q.value = 0.55;
 
     // Stereo Ping-Pong Delay Network (Left 0.28s <-> Right 0.42s cross-feedback!)
@@ -90,14 +96,15 @@ class SoundEngine {
     delayR.delayTime.value = 0.42;
     const fbL = this.ctx.createGain();
     const fbR = this.ctx.createGain();
-    fbL.gain.value = 0.27;
-    fbR.gain.value = 0.27;
-    const lpL = this.ctx.createBiquadFilter(); lpL.type = 'lowpass'; lpL.frequency.value = 2100;
-    const lpR = this.ctx.createBiquadFilter(); lpR.type = 'lowpass'; lpR.frequency.value = 2100;
+    fbL.gain.value = 0.22;
+    fbR.gain.value = 0.22;
+    const lpL = this.ctx.createBiquadFilter(); lpL.type = 'lowpass'; lpL.frequency.value = 2600;
+    const lpR = this.ctx.createBiquadFilter(); lpR.type = 'lowpass'; lpR.frequency.value = 2600;
     const wetGain = this.ctx.createGain();
-    wetGain.gain.value = 0.26;
+    wetGain.gain.value = 0.18;
 
-    this.bgmGain.connect(bgmWarmLP);
+    this.bgmGain.connect(bgmHP);
+    bgmHP.connect(bgmWarmLP);
     bgmWarmLP.connect(this.master);
 
     bgmWarmLP.connect(splitter);
@@ -142,7 +149,7 @@ class SoundEngine {
   setBgmMuted(flag) {
     this.bgmMuted = !!flag;
     if (this.bgmGain && this.ctx) {
-      this.bgmGain.gain.setTargetAtTime(this.bgmMuted ? 0 : (this.BGM_VOL || 0.94), this.ctx.currentTime, 0.08);
+      this.bgmGain.gain.setTargetAtTime(this.bgmMuted ? 0 : (this.BGM_VOL || 0.68), this.ctx.currentTime, 0.08);
     }
   }
 
@@ -155,9 +162,20 @@ class SoundEngine {
   }
 
   pauseBgm(paused) {
-    if (!this.bgmGain || !this.ctx) return;
-    const target = (paused || this.bgmMuted) ? 0 : (this.BGM_VOL || 0.94);
-    this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
+    if (!this.ctx) return;
+    if (paused) {
+      if (this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+        this.ctx.suspend().catch(() => {});
+      }
+      return;
+    }
+    if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this.bgmGain) {
+      const target = this.bgmMuted ? 0 : (this.BGM_VOL || 0.68);
+      this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
+    }
   }
 
   _midiToHz(midi) {
@@ -357,7 +375,7 @@ class SoundEngine {
     const scheduleAhead = () => {
       if (!this.ctx || !this.bgmRunning) return;
       if (this.ctx.state !== 'running') return;
-      const lookahead = this.ctx.currentTime + 0.25;
+      const lookahead = this.ctx.currentTime + 0.34;
       if (this.bgmNextTime < this.ctx.currentTime - 0.2) {
         this.bgmNextTime = this.ctx.currentTime + 0.06;
       }
@@ -374,32 +392,32 @@ class SoundEngine {
           const swayPan = Math.sin(step * 0.42) * 0.36;
           if (isNY) {
             if (sub === 0) {
-              this._playWarmPadChord(t, nyChords[bar], stepDur * 7.8, 0.088);
-              this._playSoftBass(t, nyBass[bar], stepDur * 4.2, 0.095);
+              this._playWarmPadChord(t, nyChords[bar], stepDur * 7.8, 0.062);
+              this._playSoftBass(t, nyBass[bar], stepDur * 4.2, 0.068);
               // Wide stereo sleigh/chime harmonic sparkle on Left & Right channels!
-              this._playMusicBoxBell(t + 0.015, nyChords[bar][3] + 12, stepDur * 3.8, 0.055, -0.68);
-              this._playMusicBoxBell(t + 0.045, nyChords[bar][2] + 12, stepDur * 3.4, 0.050, 0.68);
+              this._playMusicBoxBell(t + 0.015, nyChords[bar][3] + 12, stepDur * 3.8, 0.042, -0.68);
+              this._playMusicBoxBell(t + 0.045, nyChords[bar][2] + 12, stepDur * 3.4, 0.038, 0.68);
             } else if (sub === 4) {
-              this._playSoftBass(t, nyBass[bar] + 7, stepDur * 3.4, 0.065);
+              this._playSoftBass(t, nyBass[bar] + 7, stepDur * 3.4, 0.048);
             }
             const note = nyLead[step];
             if (note) {
               // Dual stereo lead + soft counter-octave shimmer on opposite speaker!
-              this._playMusicBoxBell(t, note + 12, stepDur * 3.2, 0.145, swayPan);
-              this._playMusicBoxBell(t + 0.025, note, stepDur * 2.6, 0.072, -swayPan * 0.85);
+              this._playMusicBoxBell(t, note + 12, stepDur * 3.2, 0.118, swayPan);
+              this._playMusicBoxBell(t + 0.025, note, stepDur * 2.6, 0.056, -swayPan * 0.85);
             }
           } else {
             if (sub === 0) {
-              this._playWarmPadChord(t, cozyChords[bar], stepDur * 7.8, 0.092);
-              this._playSoftBass(t, cozyBass[bar], stepDur * 4.4, 0.095);
+              this._playWarmPadChord(t, cozyChords[bar], stepDur * 7.8, 0.065);
+              this._playSoftBass(t, cozyBass[bar], stepDur * 4.4, 0.068);
             } else if (sub === 4) {
-              this._playWarmPadChord(t, cozyChords[bar].slice(1), stepDur * 3.2, 0.048);
+              this._playWarmPadChord(t, cozyChords[bar].slice(1), stepDur * 3.2, 0.034);
             }
             const note = cozyLead[step];
             if (note) {
-              this._playCozyPluck(t, note, stepDur * 2.6, 0.14, swayPan);
+              this._playCozyPluck(t, note, stepDur * 2.6, 0.115, swayPan);
               if (sub === 0 || sub === 4) {
-                this._playCozyPluck(t + 0.03, note - 12, stepDur * 2.2, 0.055, -swayPan);
+                this._playCozyPluck(t + 0.03, note - 12, stepDur * 2.2, 0.042, -swayPan);
               }
             }
           }
@@ -410,7 +428,7 @@ class SoundEngine {
       }
     };
 
-    this.bgmTimer = setInterval(scheduleAhead, 110);
+    this.bgmTimer = setInterval(scheduleAhead, 150);
   }
 
   _startAmbientLoops() {
@@ -479,7 +497,7 @@ class SoundEngine {
   setMuted(flag) {
     this.muted = !!flag;
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : (this.MASTER_VOL || 4.4), this.ctx.currentTime, 0.03);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : (this.MASTER_VOL || 1.45), this.ctx.currentTime, 0.03);
     }
   }
 

@@ -96,10 +96,9 @@ class SpriteManager {
     this.proc.lpgMelon = this._makeLpgCylinder(110, 145, false);
     this.proc.lpgBright = this._makeLpgCylinder(110, 145, true);
 
-    // HIGH-RES TEXTURED REALISTIC MARTABAK HARDWARE, DOUGH, KECAP, CHAIRS & POV HANDS SPRITES (v30!)
+    // HIGH-RES TEXTURED REALISTIC MARTABAK HARDWARE, DOUGH, CHAIRS & POV HANDS SPRITES
     this.proc.realWokPan = this._makeRealisticCastIronWok(340, 320);
     this.proc.realDoughStretched = this._makeRealisticStretchedDough(260, 240);
-    this.proc.realKecapBasin = this._makeBasinKecapManis(128, 92);
     this.proc.realWaitingChairPlastic = this._makeWaitingChairPlastic(140, 175);
     this.proc.realWaitingBenchWood = this._makeWaitingBenchWood(240, 195);
     this.proc.realWaitingCafeSet = this._makeWaitingCafeSet(265, 205);
@@ -108,35 +107,16 @@ class SpriteManager {
     this.proc.realHandSutil = this._makeRealisticHandSprite(200, 280, false, 'sutil');
     this.proc.realHandKape = this._makeRealisticHandSprite(200, 280, false, 'kape');
 
-    // REALISTIC FOOD SPRITES: Breads, Stuffed, Packed
-    this.proc.bunWhole = this._makeBumpMappedBun(220, 170, false);
-    this.proc.bunSliced = this._makeBumpMappedBun(220, 170, true);
-    this.proc.wrapper = this._makeRealisticKraftWrapper(180, 190);
-    this.proc.packedRoujiamo = this._makePackedRoujiamo(220, 220);
-
-    // REALISTIC MAIN PROTEINS: Beef (Sapi), Chicken (Ayam), Mixed Minced!
-    this.proc.beefChunks = this._makeRealisticMeatMound(240, 180, 'beef', false);
-    this.proc.beefMinced = this._makeRealisticMeatMound(240, 180, 'beef', true);
-    this.proc.chickenChunks = this._makeRealisticMeatMound(240, 180, 'chicken', false);
-    this.proc.chickenMinced = this._makeRealisticMeatMound(240, 180, 'chicken', true);
-    this.proc.mixedMinced = this._makeRealisticMeatMound(240, 180, 'mixed', true);
-
-    // REALISTIC ADD-IN TRAYS: Telur Ayam, Cumi Cincin Segar, Tahu Goreng/Bacem!
+    // Lightweight fallbacks ONLY for active Martabak PNG cutouts while images finish loading (removed heavy unused Roujiamo FBM bump-maps -> faster, cooler mobile boot!)
+    this.proc.wrapper = this._makeRealisticKraftWrapper(140, 148);
+    this.proc.beefChunks = this._makeRealisticMeatMound(180, 135, 'beef', false);
     this.proc.tray_telur = this._makeEggTray(110, 86);
-    this.proc.tray_cumi = this._makeSquidTray(110, 86);
-    this.proc.tray_tahu = this._makeTahuTray(110, 86);
-
-    // REALISTIC 10 INDONESIAN BASIN SPRITES (Every single ingredient looks real!)
-    this.proc.basin_cabai_rawit = this._makeBasinChili(112, 76);
-    this.proc.basin_daun_bawang = this._makeBasinScallion(112, 76);
-    this.proc.basin_seledri = this._makeBasinCelery(112, 76);
-    this.proc.basin_bawang_goreng = this._makeBasinFriedShallot(112, 76);
-    this.proc.basin_acar_timun = this._makeBasinAcar(112, 76);
-    this.proc.basin_kecap_kaldu = this._makeBasinLiquid(112, 76, 'kecap');
-    this.proc.basin_sambal_cabai = this._makeBasinLiquid(112, 76, 'sambal');
-    this.proc.basin_bawang_putih = this._makeBasinSpice(112, 76, '#e2ca94', '#fff2cf', '#9c7c42', 51);
-    this.proc.basin_lada_rempah = this._makeBasinSpice(112, 76, '#7a634b', '#d4c3ad', '#2b2118', 59);
-    this.proc.basin_kaldu_bubuk = this._makeBasinSpice(112, 76, '#e5c16a', '#fff4c2', '#a87d28', 67);
+    this.proc.basin_cabai_rawit = this._makeBasinChili(96, 66);
+    this.proc.basin_daun_bawang = this._makeBasinScallion(96, 66);
+    this.proc.basin_bawang_goreng = this._makeBasinFriedShallot(96, 66);
+    this.proc.basin_acar_timun = this._makeBasinAcar(96, 66);
+    this.proc.basin_kecap_kaldu = this._makeBasinLiquid(96, 66, 'kecap');
+    this.proc.basin_sambal_cabai = this._makeBasinLiquid(96, 66, 'sambal');
   }
 
   _loadImage(key, src) {
