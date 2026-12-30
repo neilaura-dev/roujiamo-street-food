@@ -242,6 +242,18 @@ html, body {
   transform: scale(0.94);
 }
 
+.hud-action-btn.online-on {
+  background: linear-gradient(180deg, #15803d, #166534);
+  border-color: #86efac;
+  color: #f0fdf4;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.42);
+}
+
+.hud-icon-btn.muted-off {
+  opacity: 0.52;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
 .hud-icon-btn {
   position: relative;
   width: 26px;

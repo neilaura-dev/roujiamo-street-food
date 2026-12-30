@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=35" />
+  <link rel="stylesheet" href="./styles.css?v=36" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -40,11 +40,13 @@
         </div>
       </div>
       <div class="hud-row hud-row-actions">
+        <button id="btn-online-toggle" class="hud-action-btn" title="Aktifkan/Matikan Jual Online (Ojol / Kurir Karyawan)" aria-label="Jual Online">📱<span id="hud-online-label">OFF</span></button>
         <button id="btn-map" class="hud-action-btn" title="Peta Dunia &amp; Cabang" aria-label="Peta Dunia">🗺️<span>Peta</span></button>
         <button id="btn-empire" class="hud-action-btn" title="Cabang, Bank, Emas &amp; Ulasan" aria-label="Bisnis">🏢<span>Bisnis</span></button>
         <button id="btn-shop" class="hud-action-btn" title="Warung Darurat (Telur/LPG) &amp; Kelola" aria-label="Warung">🏪<span>Warung</span><span id="shop-badge" class="badge hidden">!</span></button>
         <button id="btn-close-store" class="hud-action-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪<span>Tutup</span></button>
-        <button id="btn-sound" class="hud-icon-btn" title="Suara" aria-label="Suara">🔊</button>
+        <button id="btn-bgm" class="hud-icon-btn" title="Musik Latar (BGM)" aria-label="Musik Latar">🎵</button>
+        <button id="btn-sound" class="hud-icon-btn" title="Suara Efek" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
       </div>
       <!-- Active Real-Time Event Banner Pill (clickable to view real-world event bonuses!) -->
@@ -320,7 +322,7 @@
         </div>
 
         <div class="eod-actions">
-          <button id="btn-next-day" class="btn-primary">🏠 Pulang ke Rumah / Menu</button>
+          <button id="btn-next-day" class="btn-primary">🏠 Pulang ke Rumah (Hari Baru • 14.00)</button>
         </div>
       </div>
     </section>
@@ -391,7 +393,8 @@
             <li><strong>2. Tanpa Request Ribet — Resep Original Kita!:</strong> Pelanggan hanya memesan varian telur (<strong>Reguler 2T</strong>, <strong>Spesial 3T</strong>, <strong>Istimewa 4T</strong>, <strong>Jumbo 5T</strong>) lalu duduk teduh di bawah Kursi Payung. Racikan isian &amp; pelengkap dus sepenuhnya pakai resep original gerobakmu!</li>
             <li><strong>3. Sekali Tekan Anti-Rugi &amp; Panas Sisa Minyak:</strong> <strong>🥩Sapi, 🧅Bwg Grg, 🥬D.Bwg, 🌶️Rawit</strong> cukup tekan 1x (otomatis hitung stok sesuai jumlah telur/porsi). Walau api LPG dimatikan, <strong>minyak yang masih panas tetap menggoreng</strong>!</li>
             <li><strong>4. Masak Sekaligus 1P / 2P / 3P (Logis!):</strong> Sebelum banting kulit, pilih <strong>1P</strong> (1 bola kulit → 1 Dus), <strong>2P</strong> (2 bola kulit → potong 2 Dus), atau <strong>3P</strong> (3 bola kulit → potong 3 Dus). Telur minimal 1/porsi, sapi &amp; sayur otomatis terhitung 2×/3×, dan pesanan baru diserahkan setelah seluruh dus lengkap!</li>
-            <li><strong>5. Asisten Dapur (Staff):</strong> Karyawan bergaji ≥ UMR akan sigap membantu <strong>cegah gosong di wajan</strong> (balik/angkat otomatis bila hampir gosong), <strong>potong Kape</strong>, <strong>kemas dus + Acar/Kecap/Sambal</strong>, <strong>antar pesanan lengkap</strong>, bersihkan wajan, dan tetap jualan real-time saat HP ditutup!</li>
+            <li><strong>5. Asisten Dapur &amp; Jual Online (Staff + Motor):</strong> Ketuk <strong>📱 Online</strong> di atas untuk mengaktifkan orderan online saat lapak sepi! Jika punya <strong>Karyawan + Motor/Pick-Up</strong> (bensin, oli &amp; servis terawat), karyawan akan mengantar pesanan langsung ke rumah pembeli (<strong>0% komisi Ojol + dapat ongkir!</strong>). Jika belum ada karyawan/motor, orderan online otomatis lewat <strong>Ojol (-18%)</strong>!</li>
+            <li><strong>6. Hari Baru, Kompor &amp; Musim Nyata:</strong> Setiap ganti hari selalu mulai <strong>jam 14.00</strong> (bisa maju/mundur jam, menit selalu <code>:00</code>) dengan <strong>kompor masih mati</strong> — jangan lupa nyalakan api LPG dulu! Bulan, tahun &amp; musim (Hujan/Kemarau/Dingin) tetap mengikuti dunia nyata.</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-help-cloud" class="btn-accent" type="button">☁️ Cloud Save</button>
@@ -403,6 +406,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=35"></script>
+  <script type="module" src="./js/game.js?v=36"></script>
 </body>
 </html>

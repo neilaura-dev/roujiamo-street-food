@@ -21,6 +21,7 @@ import {
   MEAL_OPTIONS,
   MEDICINE_OPTIONS,
   FUEL_OPTIONS,
+  SERVICE_OPTIONS,
   TOKEN_OPTIONS,
   DATA_PLANS,
   EMPLOYEE_CANDIDATES,
@@ -68,8 +69,8 @@ export function createInitialSave() {
     createdAtMs: now,
     lastActiveMs: now,
     lastDateKey: rt.dateKey,
-    // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown!)
-    gameMinutes: rt.hour * 60 + rt.minute,
+    // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown; new day always starts at 14:00!)
+    gameMinutes: 14 * 60,
     gameDow: rt.dow, // 0=Minggu, 1=Senin, 2=Selasa, 3=Rabu, 4=Kamis, 5=Jumat, 6=Sabtu
     cycleDay: 1,
     cash: 320000,
@@ -130,7 +131,12 @@ export function createInitialSave() {
     activeVehicle: 'jalan_kaki',
     fuelPct: 85,
     oilPct: 100,
+    servicePct: 100,
+    odometerKm: 0,
     hasRaincoat: false,
+    onlineSellingEnabled: false, // Toggleable ON/OFF Jual Online (Ojol -18% or Antar Karyawan pakai Motor 0% komisi!)
+    onlineDeliveryMode: 'auto',  // 'auto' | 'employee' | 'ojol'
+    bgmMuted: false,
     activeLocation: 'gang',
     lapakContract: { locationId: null, daysLeft: 0 },
     // 1 Employee with Customizable Salary vs UMR 2026 & Real-Time Offline Sales!
@@ -252,7 +258,11 @@ export class GameState {
     this.offlineReport = null; // Populated when returning after employee ran offline sales or date changed!
     this.spoilageNotice = null;
 
-    this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145 };
+    this.griddle = { flameLevel: 0, temp: 32, bunTemp: 30 }; // Kompor selalu mati saat mulai hari baru!
+    this.shiftMood = 'sepi'; // 'sepi' (3-4 walk-in/malam) | 'tenang' (4-6) | 'ramai' (6-9)
+    this.shiftCrossedMidnight = false;
+    this.onlineSpawnTimer = 28;
+    this.employeeDelivery = null; // { customerName, km, timer, totalTime, payout, deliveryFee, boxesCount, vehicleId }
     // AUTHENTIC MARTABAK TELOR WORKSTATIONS (1 GIANT FLAT CAST-IRON WOK!):
     this.doughWork = this._emptyDoughWork();
     this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
@@ -677,6 +687,11 @@ export class GameState {
     if (typeof merged.gameMinutes !== 'number' || !Number.isFinite(merged.gameMinutes)) merged.gameMinutes = base.gameMinutes;
     if (typeof merged.gameDow !== 'number' || !Number.isFinite(merged.gameDow)) merged.gameDow = base.gameDow;
     if (typeof merged.cycleDay !== 'number' || !Number.isFinite(merged.cycleDay)) merged.cycleDay = 1;
+    if (typeof merged.servicePct !== 'number' || !Number.isFinite(merged.servicePct)) merged.servicePct = 100;
+    if (typeof merged.odometerKm !== 'number' || !Number.isFinite(merged.odometerKm)) merged.odometerKm = 0;
+    if (typeof merged.onlineSellingEnabled !== 'boolean') merged.onlineSellingEnabled = false;
+    if (!['auto', 'employee', 'ojol'].includes(merged.onlineDeliveryMode)) merged.onlineDeliveryMode = 'auto';
+    if (typeof merged.bgmMuted !== 'boolean') merged.bgmMuted = false;
     return merged;
   }
 
@@ -740,6 +755,10 @@ export class GameState {
       customers: clone((this.customers || []).filter((c) => !c.leaving)),
       customerIdSeq: this.customerIdSeq,
       spawnTimer: this.spawnTimer,
+      onlineSpawnTimer: this.onlineSpawnTimer,
+      shiftMood: this.shiftMood || 'sepi',
+      shiftCrossedMidnight: !!this.shiftCrossedMidnight,
+      employeeDelivery: clone(this.employeeDelivery),
       shiftStats: clone(this.shiftStats || this._emptyShiftStats()),
       sessionElectricCost: Number(this.sessionElectricCost || 0)
     };
@@ -759,6 +778,10 @@ export class GameState {
     if (snap.mode === 'playing') {
       this.mode = 'playing';
       this.shiftOpenClock = snap.shiftOpenClock || this.rt.clockText;
+      this.shiftMood = snap.shiftMood || 'sepi';
+      this.shiftCrossedMidnight = !!snap.shiftCrossedMidnight;
+      this.onlineSpawnTimer = typeof snap.onlineSpawnTimer === 'number' ? Math.max(4, snap.onlineSpawnTimer) : 28;
+      this.employeeDelivery = snap.employeeDelivery ? { ...snap.employeeDelivery } : null;
       this.shiftStats = { ...this._emptyShiftStats(), ...(snap.shiftStats || {}) };
       this.sessionElectricCost = Number(snap.sessionElectricCost || 0);
       this.storeOpen = snap.storeOpen !== false;
@@ -856,8 +879,11 @@ export class GameState {
   }
 
   adjustStartHour(deltaHours) {
-    const cur = this.save.gameMinutes ?? (17 * 60);
-    this.save.gameMinutes = ((cur + deltaHours * 60) % 1440 + 1440) % 1440;
+    // Maju/mundur jam mulai di Rumah: MENIT SELALU RESET KE :00!
+    const normMin = (((this.save.gameMinutes ?? (14 * 60)) % 1440) + 1440) % 1440;
+    const curHour = Math.floor(normMin / 60);
+    const nextHour = ((curHour + Math.round(deltaHours)) % 24 + 24) % 24;
+    this.save.gameMinutes = nextHour * 60;
     this.refreshRealTime();
     this.cartLightOn = this.rt.sun.isDark;
     this.syncLiveWeather(true);
@@ -927,6 +953,63 @@ export class GameState {
     return this.save.ownedVehicles.includes('pickup') && this.save.activeVehicle === 'pickup';
   }
 
+  isMotorUsable(minFuel = 6) {
+    return this.hasMotor() && (this.save.fuelPct || 0) >= minFuel && (this.save.servicePct ?? 100) > 10;
+  }
+
+  // Real-world vehicle consumption: Bensin (fuel), Oli (oil), Kondisi Servis & Odometer (km)!
+  consumeVehicleTrip(roundTripKm = 4) {
+    if (!this.hasMotor() || roundTripKm <= 0) return { ok: true, km: 0, fuelUsed: 0, oilUsed: 0, serviceUsed: 0 };
+    const veh = this.getActiveVehicleObj();
+    const km = Math.max(0.5, Number(roundTripKm) || 4);
+    const oilLowMult = (this.save.oilPct ?? 100) < 20 ? 1.35 : 1.0;
+    const wearMult = (this.save.oilPct ?? 100) < 20 ? 2.0 : 1.0;
+    const fuelUsed = Number((km * (veh.fuelPerKm || 1.6) * oilLowMult).toFixed(1));
+    const oilUsed = Number((km * (veh.oilPerKm || 0.4)).toFixed(1));
+    const serviceUsed = Number((km * (veh.servicePerKm || 0.32) * wearMult).toFixed(1));
+
+    this.save.fuelPct = Math.max(0, Number(((this.save.fuelPct ?? 85) - fuelUsed).toFixed(1)));
+    this.save.oilPct = Math.max(0, Number(((this.save.oilPct ?? 100) - oilUsed).toFixed(1)));
+    this.save.servicePct = Math.max(0, Number(((this.save.servicePct ?? 100) - serviceUsed).toFixed(1)));
+    this.save.odometerKm = Number(((this.save.odometerKm || 0) + km).toFixed(1));
+    return { ok: true, km, fuelUsed, oilUsed, serviceUsed };
+  }
+
+  // Toggleable Online Selling (Ojol -18% or Employee Motorbike Home Delivery 0% commission!)
+  toggleOnlineSelling() {
+    if (!this.save.onlineSellingEnabled && (this.save.dataGb || 0) <= 0.05) {
+      return { ok: false, enabled: false, reason: '📶 Kuota internet habis! Beli Paket Data dulu di tab Aset' };
+    }
+    this.save.onlineSellingEnabled = !this.save.onlineSellingEnabled;
+    if (this.save.onlineSellingEnabled) {
+      this.onlineSpawnTimer = Math.min(this.onlineSpawnTimer || 22, 16);
+    }
+    this.persist();
+    return { ok: true, enabled: this.save.onlineSellingEnabled };
+  }
+
+  setOnlineDeliveryMode(mode) {
+    if (!['auto', 'employee', 'ojol'].includes(mode)) return false;
+    this.save.onlineDeliveryMode = mode;
+    this.persist();
+    return true;
+  }
+
+  canUseEmployeeCourier() {
+    if (!this.save.employee?.hired) return { ok: false, reason: 'Belum punya karyawan' };
+    if (!this.hasMotor()) return { ok: false, reason: 'Belum beli Motor RX-King / Pick-Up' };
+    if ((this.save.servicePct ?? 100) <= 10) return { ok: false, reason: 'Motor mogok! Servis di Bengkel dulu' };
+    if ((this.save.fuelPct || 0) < 10) return { ok: false, reason: 'Bensin motor kurang (<10%)! Isi di SPBU dulu' };
+    if (this.employeeDelivery) return { ok: false, reason: `${this.save.employee.name} sedang mengantar pesanan` };
+    return { ok: true };
+  }
+
+  getShiftMoodLabel() {
+    if (this.shiftMood === 'sepi') return '🌙 Suasana Sepi / Tenang';
+    if (this.shiftMood === 'ramai') return '🔥 Suasana Cukup Ramai';
+    return '✨ Suasana Normal';
+  }
+
   getHomeObj() {
     return HOMES.find((h) => h.id === this.save.homeId) || HOMES[0];
   }
@@ -990,10 +1073,10 @@ export class GameState {
       return { ok: false, reason: 'Diskon Grosir Pasar Induk sudah aktif!' };
     }
     if (this.hasMotor()) {
-      const fuelNeed = 18;
+      if ((this.save.servicePct ?? 100) <= 10) return { ok: false, reason: '🔧 Motor perlu servis bengkel dulu!' };
+      const fuelNeed = 16;
       if (this.save.fuelPct < fuelNeed) return { ok: false, reason: 'Bensin kendaraan kurang! Isi di SPBU dulu' };
-      this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
-      this.save.oilPct = Math.max(0, this.save.oilPct - 4);
+      this.consumeVehicleTrip(10);
     } else {
       const fare = this.getScaledCost(28000, 'local');
       if (!this.spendMoney(fare, false, 'Ongkos ke Pasar Induk')) return { ok: false, reason: `Uang tunai tidak cukup (${this.fmt(fare)})` };
@@ -1408,14 +1491,29 @@ export class GameState {
     return this.offlineReport;
   }
 
-  enterHomePhase() {
+  enterHomePhase(isNewDay = false) {
     this.mode = 'home';
+    if (isNewDay) {
+      // Ganti hari baru -> selalu mulai tepat jam 14.00! (Bulan, tahun & musim tetap ikut dunia nyata!)
+      if (!this.shiftCrossedMidnight) {
+        this.save.gameDow = (((this.save.gameDow ?? 1) + 1) % 7);
+        this.save.cycleDay = (this.save.cycleDay || 1) + 1;
+        this._settleMidnightCycle();
+      }
+      this.save.gameMinutes = 14 * 60;
+      this.shiftCrossedMidnight = false;
+    } else if (typeof this.save.gameMinutes === 'number') {
+      // Pastikan menit rapi saat berada di rumah
+      this.save.gameMinutes = Math.floor((((this.save.gameMinutes % 1440) + 1440) % 1440) / 60) * 60;
+    }
     this.refreshRealTime();
     this.checkCalendarDayRollover();
     this.prepTasks = { veggies: false, broth: false, chili: false };
     this.customers = [];
     this.stagedBoxes = [];
     this.deliverBundle = null;
+    this.employeeDelivery = null;
+    this.griddle = { flameLevel: 0, temp: 32, bunTemp: 30 }; // Kompor selalu mati di awal hari baru!
     this.cutBoard = this._emptyCutBoard();
     this.doughWork = this._emptyDoughWork();
     this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
@@ -1462,15 +1560,15 @@ export class GameState {
           this.shiftStats.transportLapakCost += fare;
         }
       } else {
-        const oilPenalty = this.save.oilPct < 25 ? 1.35 : 1.0;
-        const fuelNeed = Math.round((8 + loc.fuelCostPct) * oilPenalty);
-        if (this.save.fuelPct >= fuelNeed) {
-          this.save.fuelPct = Math.max(0, this.save.fuelPct - fuelNeed);
-          this.save.oilPct = Math.max(0, this.save.oilPct - 8);
+        const commuteKm = Math.max(3, Math.round(3 + (loc.fuelCostPct || 0) * 0.45));
+        const oilPenalty = (this.save.oilPct ?? 100) < 20 ? 1.35 : 1.0;
+        const estFuel = commuteKm * (veh.fuelPerKm || 1.6) * oilPenalty;
+        if (this.isMotorUsable(estFuel)) {
+          this.consumeVehicleTrip(commuteKm);
         } else {
           this.save.activeLocation = 'gang';
         }
-        if (this.isPrecipitating() && !this.save.hasRaincoat) {
+        if (this.isPrecipitating() && !this.save.hasRaincoat && !this.hasPickup()) {
           this.save.health = Math.max(25, this.save.health - 8);
         }
       }
@@ -1486,9 +1584,10 @@ export class GameState {
       }
     }
 
-    this.griddle.flameLevel = this.save.lpgPercent > 0 ? 2 : 0;
-    this.griddle.temp = this.griddle.flameLevel > 0 ? 152 : 32;
-    this.griddle.bunTemp = this.griddle.temp - 6;
+    // KOMPOR SELALU MATI saat memulai hari/buka lapak baru!
+    this.griddle.flameLevel = 0;
+    this.griddle.temp = 32;
+    this.griddle.bunTemp = 30;
     this.doughWork = this._emptyDoughWork();
     this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
     this.mixingCup = this._emptyMixingCup();
@@ -1497,6 +1596,7 @@ export class GameState {
     this.cutBoard = this._emptyCutBoard();
     this.stagedBoxes = [];
     this.deliverBundle = null;
+    this.employeeDelivery = null;
     this.activeMeat = 'beef';
     this.batches = {
       beef: this._emptyMeatPan('beef'),
@@ -1505,11 +1605,21 @@ export class GameState {
     };
     this.shiftOpenClock = this.rt.clockText;
     this.shiftCloseClock = null;
+    this.shiftCrossedMidnight = false;
     this.storeOpen = true;
     this.closingQueueMode = false;
     this.prepTasks = { veggies: true, broth: true, chili: true };
     this.customers = [];
-    this.spawnTimer = 0.7;
+
+    // Realistic evening crowd mood: sering ada hari sepi/tenang (~3-4 walk-in jam 17-24) sehingga Jual Online sangat terasa gunanya!
+    const moodRoll = Math.random();
+    const isWeekend = this.rt.dow === 0 || this.rt.dow === 6;
+    if (moodRoll < (isWeekend ? 0.35 : 0.56)) this.shiftMood = 'sepi';
+    else if (moodRoll < (isWeekend ? 0.72 : 0.86)) this.shiftMood = 'tenang';
+    else this.shiftMood = 'ramai';
+    // Natural unhurried first arrival so player can turn on the LPG stove & warm the oil first!
+    this.spawnTimer = 16 + Math.random() * 14;
+    this.onlineSpawnTimer = 22 + Math.random() * 16;
 
     const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
     this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
@@ -1541,6 +1651,10 @@ export class GameState {
 
   closeNow(callbacks = {}) {
     if (this.mode !== 'playing' && this.mode !== 'paused') return;
+    // Settle any in-progress employee courier delivery cleanly before closing so payout is never lost!
+    if (this.employeeDelivery) {
+      this._finishEmployeeDelivery(callbacks);
+    }
     this.shiftCloseClock = this.rt.clockText;
     // Charge ONLY this session's unpaid cart electricity once (never double-charge across shifts!)
     const elecBill = Math.round(this.sessionElectricCost || 0);
@@ -2408,18 +2522,12 @@ export class GameState {
     };
   }
 
-  spawnCustomer() {
+  spawnCustomer(channel = 'walkin') {
     if (this.customers.length >= 4) return;
-    const loc = this.getActiveLocationObj();
-    const phone = this.getPhoneObj();
     const canOnline = this.save.dataGb > 0.05;
-    const ojolChance = canOnline
-      ? Math.min(0.55, (0.24 + (loc.ojolBonus || 0) + (phone.ojolBonus || 0)) * this.rt.events.ojolMult)
-      : 0;
-    const isOjol = Math.random() < ojolChance;
     const wantedVariant = 'beef';
 
-    if (isOjol) {
+    if (channel === 'ojol') {
       const qtyWanted = Math.random() < 0.50 ? 1 : (Math.random() < 0.85 ? 2 : 3);
       const platform = OJOL_PLATFORMS[Math.floor(Math.random() * OJOL_PLATFORMS.length)];
       const skins = ['#d5a179', '#c9956e', '#c48f68', '#dfb08c'];
@@ -2427,6 +2535,7 @@ export class GameState {
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: true,
+        isHomeDelivery: false,
         isRegular: false,
         wantedVariant,
         order,
@@ -2460,6 +2569,42 @@ export class GameState {
         leaving: false,
         leaveTimer: 0
       });
+    } else if (channel === 'home_delivery') {
+      // Online Home-Delivery Order (Antar langsung ke rumah pembeli oleh Karyawan pakai Motor — 0% komisi Ojol + Ongkir!)
+      const biome = resolveStreetBiome(this.save.geo, this.rt.month, this.weather);
+      const pool = REGIONAL_CUSTOMER_STYLES[biome.style] || CUSTOMER_STYLES;
+      const style = pool[Math.floor(Math.random() * pool.length)];
+      const qtyWanted = Math.random() < 0.48 ? 1 : (Math.random() < 0.84 ? 2 : 3);
+      const order = this._generateCustomerOrder(qtyWanted, false, true);
+      const deliveryKm = Number((1.4 + Math.random() * 3.8).toFixed(1));
+      const deliveryFee = this.getScaledCost(Math.round(5000 + deliveryKm * 1500), 'local');
+      this.customers.push({
+        id: this.customerIdSeq++,
+        isOjol: false,
+        isHomeDelivery: true,
+        deliveryKm,
+        deliveryFee,
+        isRegular: false,
+        wantedVariant,
+        order,
+        matchedCount: 0,
+        platform: null,
+        style,
+        qtyWanted,
+        qtyReceived: 0,
+        pendingTotal: 0,
+        isQRIS: true,
+        waitTime: 0,
+        slotIndex: this.customers.length,
+        visitPhase: 'online_order', // Pesanan masuk lewat HP — tidak berdiri di depan gerobak!
+        orderTimer: 0,
+        seatSlot: -1,
+        visualX: 1.25,
+        bagBounce: 0,
+        mood: 'happy',
+        leaving: false,
+        leaveTimer: 0
+      });
     } else {
       const biome = resolveStreetBiome(this.save.geo, this.rt.month, this.weather);
       const pool = REGIONAL_CUSTOMER_STYLES[biome.style] || CUSTOMER_STYLES;
@@ -2473,6 +2618,7 @@ export class GameState {
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: false,
+        isHomeDelivery: false,
         isRegular,
         wantedVariant,
         order,
@@ -2720,6 +2866,7 @@ export class GameState {
         this.save.gameMinutes -= 1440;
         this.save.gameDow = (((this.save.gameDow ?? 1) + 1) % 7);
         this.save.cycleDay = (this.save.cycleDay || 1) + 1;
+        this.shiftCrossedMidnight = true;
         this.refreshRealTime();
         this._settleMidnightCycle();
         crossedMidnight = true;
@@ -2913,7 +3060,15 @@ export class GameState {
       }
     }
 
-    // MADE-TO-ORDER EMPLOYEE ASSISTANT (100% Real Kitchen Helper — NO Etalase!):
+    // Employee Home-Delivery Motorbike Trip Ticker!
+    if (this.employeeDelivery) {
+      this.employeeDelivery.timer -= dt;
+      if (this.employeeDelivery.timer <= 0) {
+        this._finishEmployeeDelivery(callbacks);
+      }
+    }
+
+    // MADE-TO-ORDER EMPLOYEE ASSISTANT (100% Real Kitchen Helper — paused while riding out on Home Delivery!):
     // 1) Anti-Gosong rescue (flips or lifts Martabak if cook >= 106% while player is multitasking!)
     // 2) Auto-Slices cooked Martabak with Kape on the cutting board (when UMR >= 80%)
     // 3) Auto-Packs sliced Martabak into Batik Dus + original Acar/Kecap/Sambal
@@ -2922,7 +3077,7 @@ export class GameState {
     this.employeeStove.progress = 0;
     if (this.employeeEmptyCallCooldown > 0) this.employeeEmptyCallCooldown = Math.max(0, this.employeeEmptyCallCooldown - dt);
 
-    if (this.save.employee.hired) {
+    if (this.save.employee.hired && !this.employeeDelivery) {
       const umrRatio = this.save.employee.monthlySalary / this.getUmr2026();
       const trainBoost = 1 + ((this.save.employee.trainLevel || 1) - 1) * 0.14;
       const speedMult = (umrRatio >= 1.15 ? 1.25 : umrRatio >= 0.98 ? 1.0 : umrRatio >= 0.8 ? 0.65 : 0.38) * trainBoost;
@@ -3059,27 +3214,59 @@ export class GameState {
       }
     }
 
-    // Realistic Customer Pacing (ONLY spawns when storeOpen === true and not in closingQueueMode!)
+    // REALISTIC WALK-IN PACING WITH QUIET LULLS (~3-4 walk-ins in 17:00-24:00 on quiet nights!)
+    // + SEPARATE TOGGLEABLE ONLINE ORDER CHANNEL (Antar Karyawan pakai Motor 0% komisi OR Ojol -18%!)
     const activeCustomers = this.customers.filter((c) => !c.leaving);
     if (this.storeOpen && !this.closingQueueMode && activeCustomers.length < 4) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        this.spawnCustomer();
+        this.spawnCustomer('walkin');
         const isBlackoutDark = this.blackoutTimer > 0 && !this.save.ownedHousehold.includes('genset');
-        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.70 : 1.0;
-        const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.055;
-        const phoneBonus = 1 + (this.getPhoneObj().crowdBonus || 0) * 0.65;
-        const hygieneMult = this.save.hygiene < 30 ? 0.70 : 1.0;
-        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.55 : 1.0;
+        const darkPenalty = ((this.rt.sun.isDark && !this.cartLightOn) || isBlackoutDark) ? 1.55 : 1.0;
+        const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.04;
+        const hygieneMult = this.save.hygiene < 30 ? 0.72 : 1.0;
+        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.45 : 1.0;
         const promoMult = this.activePromo ? (this.activePromo.crowdMult || 1.0) : 1.0;
-        const posMult = this.save.ownedHousehold.includes('pos_kasir') ? 1.12 : 1.0;
-        const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.75 : 1.0;
-        const fameMult = this.save.geo?.isInternational ? (0.85 + (this.getCountryFame() / 100) * 0.50) : 1.0;
-        const chairMult = 1 + (this.getActiveChairObj().crowdBonus || 0);
-        const rawDemand = this.getHourlyDemandMult() * Math.min(2.15, loc.crowdMult) * spandukBonus * phoneBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult * fameMult * chairMult;
-        const demand = Math.max(0.35, Math.min(3.0, rawDemand));
-        // Real-time balanced interval: ~24-38s normal, ~12-18s at peak/events (never spams every 3 seconds!)
-        this.spawnTimer = Math.max(11.0, ((26.0 + Math.random() * 14.0) * darkPenalty) / demand);
+        const posMult = this.save.ownedHousehold.includes('pos_kasir') ? 1.08 : 1.0;
+        const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.70 : 1.0;
+        const fameMult = this.save.geo?.isInternational ? (0.85 + (this.getCountryFame() / 100) * 0.40) : 1.0;
+        const chairMult = 1 + (this.getActiveChairObj().crowdBonus || 0) * 0.65;
+        const moodBase = this.shiftMood === 'sepi'
+          ? (110 + Math.random() * 42)   // ~3-4 walk-in customers across 17:00-24:00 (420 min)!
+          : this.shiftMood === 'tenang'
+            ? (76 + Math.random() * 34)  // ~4-6 walk-in customers
+            : (52 + Math.random() * 26); // ~6-9 walk-in customers
+        const rawDemand = Math.min(1.65, this.getHourlyDemandMult() * 0.75) * Math.min(1.65, loc.crowdMult) * spandukBonus * hygieneMult * weatherMult * vloggerMult * promoMult * posMult * fameMult * chairMult;
+        const demand = Math.max(0.55, Math.min(2.1, rawDemand));
+        this.spawnTimer = Math.max(38.0, (moodBase * darkPenalty) / demand);
+      }
+
+      // Independent Online Order Channel (ONLY when player toggles Jual Online ON & has internet quota!)
+      if (this.save.onlineSellingEnabled && (this.save.dataGb || 0) > 0.05) {
+        this.onlineSpawnTimer -= dt;
+        if (this.onlineSpawnTimer <= 0) {
+          const mode = this.save.onlineDeliveryMode || 'auto';
+          const courierCheck = this.canUseEmployeeCourier();
+          let channel = null;
+          if (mode === 'ojol') {
+            channel = 'ojol';
+          } else if (mode === 'employee') {
+            channel = courierCheck.ok ? 'home_delivery' : null;
+          } else {
+            // 'auto': Use Employee + Motorbike (0% komisi!) when ready, else fall back cleanly to Ojol (-18%)!
+            channel = courierCheck.ok ? 'home_delivery' : 'ojol';
+          }
+
+          if (channel) {
+            this.spawnCustomer(channel);
+            if (channel === 'home_delivery') {
+              callbacks.onToast?.('📱 Pesanan Online masuk! Masak lalu kirim via Kurir Karyawan (0% Komisi!)', 2600);
+            }
+          }
+          const phone = this.getPhoneObj();
+          const ojolBoost = (1 + (loc.ojolBonus || 0) + (phone.ojolBonus || 0)) * (this.activePromo?.ojolMult || 1.0) * (this.rt.events.ojolMult || 1.0);
+          this.onlineSpawnTimer = Math.max(32.0, (66 + Math.random() * 34) / Math.max(0.75, Math.min(2.2, ojolBoost)));
+        }
       }
     }
 
@@ -3125,7 +3312,11 @@ export class GameState {
       const isFront = frontActive && c.id === frontActive.id;
       const allReadyForFront = isFront && (this.stagedBoxes.length >= c.qtyWanted || (this.deliverBundle && this.deliverBundle.customerId === c.id));
 
-      if (allReadyForFront) {
+      if (c.isHomeDelivery) {
+        c.visitPhase = 'online_order';
+        c.seatSlot = -1;
+        c.visualX = 1.25;
+      } else if (allReadyForFront) {
         c.visitPhase = 'collecting';
         c.seatSlot = -1;
       } else if (c.visitPhase === 'ordering') {
@@ -3344,7 +3535,40 @@ export class GameState {
       const nibBonusTax = Math.round(grossTotal * 0.005); // PPh Final UMKM 0.5%
       this.save.finance.taxOwed = (this.save.finance.taxOwed || 0) + nibBonusTax;
 
-      if (customer.isOjol) {
+      if (customer.isHomeDelivery) {
+        // Dispatch Employee on your Motorbike/Pick-Up to deliver to the customer's house (0% Ojol commission + Ongkir!)
+        const courierCheck = this.canUseEmployeeCourier();
+        this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.02).toFixed(2)));
+        if (courierCheck.ok) {
+          const km = customer.deliveryKm || 2.5;
+          const fee = customer.deliveryFee || this.getScaledCost(7000, 'local');
+          const trip = this.consumeVehicleTrip(km * 2); // Pergi + Pulang!
+          const rideSec = Math.round(14 + km * 3.0);
+          this.employeeDelivery = {
+            customerName: customer.style.name,
+            km,
+            timer: rideSec,
+            totalTime: rideSec,
+            payout: grossTotal,
+            deliveryFee: fee,
+            boxesCount: customer.qtyWanted,
+            vehicleId: this.save.activeVehicle,
+            fuelUsed: trip.fuelUsed
+          };
+          paidTotal = 0; // Paid in full when employee arrives & returns!
+          callbacks.onToast?.(`🛵 ${this.save.employee.name} berangkat antar ke ${customer.style.name} (${km} km • 0% Komisi • -${trip.fuelUsed}% bensin)!`, 3200);
+        } else {
+          // Fallback to Ojol (-18%) if employee/motor became unavailable while cooking!
+          commissionCut = Math.round(grossTotal * OJOL_COMMISSION_RATE);
+          paidTotal = Math.max(0, grossTotal - commissionCut);
+          this.save.dana += paidTotal;
+          this.save.dailyStats.danaSales += paidTotal;
+          this.save.dailyStats.ojolCommission += commissionCut;
+          if (this.shiftStats) { this.shiftStats.danaSales += paidTotal; this.shiftStats.ojolCommission += commissionCut; }
+          this.qrisFlashTimer = 1.0;
+          this.addTransaction(econ.ewalletName, paidTotal, `Ojol Cadangan (${courierCheck.reason} • -18%)`);
+        }
+      } else if (customer.isOjol) {
         // Real 18% Delivery platform commission!
         commissionCut = Math.round(grossTotal * OJOL_COMMISSION_RATE);
         paidTotal = Math.max(0, grossTotal - commissionCut);
@@ -3381,10 +3605,10 @@ export class GameState {
       customer.leaveTimer = 0;
       this.save.totalServed++;
       this.save.dailyStats.served++;
-      if (customer.isOjol) this.save.dailyStats.ojolServed++;
+      if (customer.isOjol || customer.isHomeDelivery) this.save.dailyStats.ojolServed++;
       if (this.shiftStats) {
         this.shiftStats.served++;
-        if (customer.isOjol) this.shiftStats.ojolServed++;
+        if (customer.isOjol || customer.isHomeDelivery) this.shiftStats.ojolServed++;
       }
 
       // Authentic Google Maps / GoFood / GrabFood Customer Reviews!
@@ -3406,10 +3630,29 @@ export class GameState {
       commissionCut,
       isPipingHot,
       isOjol: customer.isOjol,
+      isHomeDelivery: !!customer.isHomeDelivery,
+      dispatchedByEmployee: !!(customer.isHomeDelivery && this.employeeDelivery),
       isQRIS: customer.isQRIS,
       byEmployee
     });
     return finishedAll;
+  }
+
+  _finishEmployeeDelivery(callbacks = {}) {
+    const del = this.employeeDelivery;
+    this.employeeDelivery = null;
+    if (!del) return;
+    const econ = this.getEconomy();
+    const totalPaid = (del.payout || 0) + (del.deliveryFee || 0);
+    this.save.dana += totalPaid;
+    this.save.dailyStats.danaSales += totalPaid;
+    if (this.shiftStats) this.shiftStats.danaSales += totalPaid;
+    this.qrisFlashTimer = 1.0;
+    const empName = this.save.employee?.name || 'Karyawan';
+    this.addTransaction(econ.ewalletName, totalPaid, `🛵 Kurir ${empName} (${del.km}km • 0% Komisi + Ongkir ${this.fmt(del.deliveryFee)})`);
+    this.employeeBubble = { text: `🏠 Terantar! +${this.fmtShort(totalPaid)}`, timer: 2.6 };
+    callbacks.onEmployeeDeliveryReturn?.({ ...del, totalPaid, empName });
+    this.persist();
   }
 
   // ==================== SHOP, LAPAK, PROPERTY, PHONE, DATA, UPGRADE LV10 & VEHICLE ACTIONS ====================
@@ -3628,6 +3871,7 @@ export class GameState {
     this.save.activeVehicle = vehId;
     this.save.fuelPct = 90;
     this.save.oilPct = 100;
+    this.save.servicePct = 100;
     this.persist();
     return true;
   }
@@ -3639,8 +3883,8 @@ export class GameState {
     const price = this.getScaledCost(fuel.price, 'local');
     if (!this.spendMoney(price, true, `SPBU ${fuel.name}`)) return false;
     this.save.dailyStats.shopExpenses += price;
-    this.save.fuelPct = Math.min(100, this.save.fuelPct + fuel.fillPct);
-    this.save.oilPct = Math.min(100, this.save.oilPct + (fuel.oilBonus || 0));
+    this.save.fuelPct = Math.min(100, Number((this.save.fuelPct + fuel.fillPct).toFixed(1)));
+    this.save.oilPct = Math.min(100, Number((this.save.oilPct + (fuel.oilBonus || 0)).toFixed(1)));
     this.persist();
     return true;
   }
@@ -3653,6 +3897,23 @@ export class GameState {
     this.save.oilPct = 100;
     this.persist();
     return true;
+  }
+
+  serviceVehicle(serviceId = 'servis_ringan') {
+    if (!this.hasMotor()) return { ok: false, reason: 'Belum punya kendaraan!' };
+    const opt = SERVICE_OPTIONS.find((s) => s.id === serviceId) || SERVICE_OPTIONS[0];
+    if ((this.save.servicePct ?? 100) >= 95 && (this.save.oilPct ?? 100) >= 95) {
+      return { ok: false, reason: 'Mesin kendaraan masih prima!' };
+    }
+    const cost = this.getScaledCost(opt.cost, 'local');
+    if (!this.spendMoney(cost, false, opt.name)) {
+      return { ok: false, reason: `Tunai kurang (${this.fmt(cost)})` };
+    }
+    this.save.dailyStats.shopExpenses += cost;
+    this.save.servicePct = Math.min(100, (this.save.servicePct ?? 100) + opt.serviceGain);
+    this.save.oilPct = Math.min(100, (this.save.oilPct ?? 100) + opt.oilGain);
+    this.persist();
+    return { ok: true, opt, cost };
   }
 
   buyRaincoat() {

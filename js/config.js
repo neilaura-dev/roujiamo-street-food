@@ -272,9 +272,14 @@ export const HOUSEHOLD_ITEMS = [
 ];
 
 export const VEHICLES = [
-  { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 10000, stockBonus: 0, branchRestockDisc: 0, spriteKey: null, desc: 'Ongkos angkot belanja pasar (Rp 10rb)' },
-  { id: 'rxking', name: 'Yamaha RX-King 135', price: 18500000, marketDiscount: 0.16, marketTransportFee: 0, stockBonus: 0.10, branchRestockDisc: 0.15, spriteKey: 'rxking', desc: 'Diskon Pasar Induk 16%, gratis angkot, buka Alun-Alun & parkir di samping gerobak!' },
-  { id: 'pickup', name: 'Mobil Pick-Up Operasional', price: 145000000, marketDiscount: 0.24, marketTransportFee: 0, stockBonus: 0.35, branchRestockDisc: 0.50, spriteKey: 'pickup', desc: 'Diskon pasar 24%, +35% angkut stok, kirim stok cabang 50% lebih murah & anti hujan!' }
+  { id: 'jalan_kaki', name: 'Jalan Kaki / Angkot', price: 0, marketDiscount: 0, marketTransportFee: 10000, stockBonus: 0, branchRestockDisc: 0, fuelPerKm: 0, oilPerKm: 0, servicePerKm: 0, spriteKey: null, desc: 'Ongkos angkot belanja pasar (Rp 10rb) • Tidak bisa untuk kurir karyawan' },
+  { id: 'rxking', name: 'Yamaha RX-King 135', price: 18500000, marketDiscount: 0.16, marketTransportFee: 0, stockBonus: 0.10, branchRestockDisc: 0.15, fuelPerKm: 1.65, oilPerKm: 0.42, servicePerKm: 0.34, spriteKey: 'rxking', desc: 'Bisa dipakai karyawan antar pesanan Online (0% komisi Ojol!), diskon pasar 16% & parkir di samping gerobak!' },
+  { id: 'pickup', name: 'Mobil Pick-Up Operasional', price: 145000000, marketDiscount: 0.24, marketTransportFee: 0, stockBonus: 0.35, branchRestockDisc: 0.50, fuelPerKm: 1.25, oilPerKm: 0.30, servicePerKm: 0.25, spriteKey: 'pickup', desc: 'Bisa dipakai antar pesanan Online (0% komisi!), diskon pasar 24%, +35% stok & anti hujan!' }
+];
+
+export const SERVICE_OPTIONS = [
+  { id: 'servis_ringan', name: 'Servis Ringan Bengkel', icon: '🔧', cost: 85000, serviceGain: 48, oilGain: 15, desc: 'Stel karburator/injeksi, cek rantai, busi & kampas rem (+48% kondisi servis)' },
+  { id: 'servis_besar', name: 'Servis Besar & Tune-Up Full', icon: '🛠️', cost: 175000, serviceGain: 100, oilGain: 100, desc: 'Servis menyeluruh + ganti oli & sparepart aus — kondisi mesin kembali 100% prima!' }
 ];
 
 export const KUR_LOANS = [

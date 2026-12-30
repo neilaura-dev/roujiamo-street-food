@@ -57,16 +57,35 @@ export function getRealTimeInfo(nowDate = new Date(), geo = DEFAULT_GEO, gameMin
   const dateShort = `${dayShort}, ${day} ${BULAN_ID[month - 1]} ${year}`;
   const dateCompact = `${day} ${BULAN_ID[month - 1]}`;
 
-  // Real-world calendar & Hijri event detection in background (works seamlessly without displaying any date!)
+  // Real-world calendar, season & Hijri event detection in background (strictly follows real-world month & year even after 100+ in-game days!)
   const hijri = detectHijriDate(nowDate);
   const events = detectActiveEvents({ year, month, day, dow, hourFloat, hijri });
   const sun = computeSunState(geo.lat ?? -6.1754, geo.lon ?? 106.8272, month, day, hourFloat, geo.tzOffsetHours ?? 7);
+  const season = detectRealWorldSeason(geo.lat ?? -6.1754, month);
 
   return {
     year, month, day, dow, dayShort, dayName, hour, minute, second, hourFloat,
     dateKey, tzLabel, clockText, dateShort, dateCompact,
-    hijri, events, sun
+    hijri, events, sun, season
   };
+}
+
+export function detectRealWorldSeason(lat = -6.1754, month = 12) {
+  const absLat = Math.abs(lat);
+  if (absLat < 22) {
+    // Tropical (Indonesia, SEA, Equatorial): Musim Hujan (Nov-Mar) vs Musim Kemarau (Apr-Okt)
+    const isWet = month >= 11 || month <= 3;
+    return isWet
+      ? { id: 'wet', icon: '🌧️', label: 'Musim Hujan' }
+      : { id: 'dry', icon: '☀️', label: 'Musim Kemarau' };
+  }
+  const north = lat >= 0;
+  // Northern hemisphere: Dec-Feb Winter, Mar-May Spring, Jun-Aug Summer, Sep-Nov Autumn (reversed in South!)
+  const m = north ? month : (((month + 5) % 12) + 1);
+  if (m === 12 || m <= 2) return { id: 'winter', icon: '❄️', label: 'Musim Dingin' };
+  if (m >= 3 && m <= 5) return { id: 'spring', icon: '🌸', label: 'Musim Semi' };
+  if (m >= 6 && m <= 8) return { id: 'summer', icon: '☀️', label: 'Musim Panas' };
+  return { id: 'autumn', icon: '🍂', label: 'Musim Gugur' };
 }
 
 function detectHijriDate(date) {
@@ -94,51 +113,29 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
   let displayBonusMult = 1.0;
   let fireworksActive = false;
   let festiveLights = false;
+  let isNewYearEvent = false;
+  let newYearTargetYear = null;
+  let newYearLabel = '';
   let isRamadhan = !!(hijri && hijri.isRamadhan);
   let isRamadhanDaytime = false;
   let isWarTakjil = false;
   let isSahur = false;
   let isThrPeriod = false;
 
-  // 1. EVENT AKHIR TAHUN & TAHUN BARU (Aktif di momen dunia nyata tanpa tampilkan tanggal!)
-  if ((month === 12 && day >= 29) || (month === 1 && day <= 2)) {
-    const nextYear = month === 12 ? year + 1 : year;
+  // 1. EVENT DEKORASI TAHUN BARU (Berlaku 29 Desember – 7 Januari dunia nyata; 8 Januari otomatis kembali normal!)
+  if ((month === 12 && day >= 29) || (month === 1 && day <= 7)) {
+    const targetYear = month === 12 ? year + 1 : year;
+    isNewYearEvent = true;
+    newYearTargetYear = targetYear;
+    newYearLabel = `HAPPY NEW YEAR ${targetYear}`;
     festiveLights = true;
-    if (month === 12 && day === 31) {
-      const isCountdownPeak = hourFloat >= 17.5 || hourFloat < 2.0;
-      fireworksActive = hourFloat >= 18.5 || hourFloat < 2.0;
-      crowdMult *= isCountdownPeak ? 2.45 : 1.65;
-      displayBonusMult *= 1.9;
-      marketPriceMult *= 1.06;
-      list.push({
-        id: 'nye_peak',
-        icon: '🎆',
-        title: `Malam Tahun Baru ${nextYear}!`,
-        desc: 'Kembang api & puncak keramaian! Martabak Telor laris 2.5x!'
-      });
-    } else if (month === 1 && day === 1) {
-      fireworksActive = hourFloat < 2.5 || (hourFloat >= 19.0 && hourFloat <= 23.0);
-      crowdMult *= 1.80;
-      displayBonusMult *= 1.45;
-      marketPriceMult *= 1.05;
-      list.push({
-        id: 'new_year_day',
-        icon: '🎉',
-        title: `Spesial Tahun Baru ${nextYear}!`,
-        desc: 'Suasana libur tahun baru — keluarga & rombongan ramai jajan!'
-      });
-    } else {
-      fireworksActive = hourFloat >= 19.0 && hourFloat <= 23.0;
-      crowdMult *= 1.42;
-      displayBonusMult *= 1.30;
-      marketPriceMult *= 1.04;
-      list.push({
-        id: 'year_end_eve',
-        icon: '🎇',
-        title: `Event Akhir Tahun ${nextYear}`,
-        desc: 'Suasana liburan akhir tahun — kembang api malam & Martabak Telor makin ramai!'
-      });
-    }
+    fireworksActive = hourFloat >= 18.0 || hourFloat < 3.0;
+    list.push({
+      id: 'new_year_decor',
+      icon: '🎆',
+      title: `Happy New Year ${targetYear}!`,
+      desc: `Suasana & dekorasi Tahun Baru ${targetYear} (berlaku s.d. 7 Januari, 8 Januari kembali normal!)`
+    });
   }
 
   // 2. EVENT RAMADHAN & IDUL FITRI (Otomatis sesuai kalender Hijriah!)
@@ -234,6 +231,9 @@ export function detectActiveEvents({ year, month, day, dow, hourFloat, hijri }) 
     displayBonusMult,
     fireworksActive,
     festiveLights,
+    isNewYearEvent,
+    newYearTargetYear,
+    newYearLabel,
     isRamadhan,
     isRamadhanDaytime,
     isWarTakjil,

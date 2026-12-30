@@ -19,6 +19,7 @@ import {
   MEAL_OPTIONS,
   MEDICINE_OPTIONS,
   FUEL_OPTIONS,
+  SERVICE_OPTIONS,
   TOKEN_OPTIONS,
   DATA_PLANS,
   EMPLOYEE_CANDIDATES,
@@ -74,10 +75,13 @@ const btnCloseEvent = document.getElementById('btn-close-event');
 const btnEat = document.getElementById('btn-eat');
 const btnWallet = document.getElementById('btn-wallet');
 const btnWalletDana = document.getElementById('btn-wallet-dana');
+const btnOnlineToggle = document.getElementById('btn-online-toggle');
+const hudOnlineLabel = document.getElementById('hud-online-label');
 const btnMap = document.getElementById('btn-map');
 const btnEmpire = document.getElementById('btn-empire');
 const btnShop = document.getElementById('btn-shop');
 const btnCloseStore = document.getElementById('btn-close-store');
+const btnBgm = document.getElementById('btn-bgm');
 const btnSound = document.getElementById('btn-sound');
 const btnHelp = document.getElementById('btn-help');
 
@@ -216,11 +220,13 @@ async function requestScreenWakeLock() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     requestScreenWakeLock();
+    sound.pauseBgm(false);
     if (state.mode === 'playing' || state.mode === 'home') {
       const rep = state.processOfflineEmployeeShift();
       if (rep) showOfflineReportModal(rep);
     }
   } else {
+    sound.pauseBgm(true);
     state.persist(true);
   }
 });
@@ -337,10 +343,11 @@ state.syncLiveWeather(true).then(() => {
 function syncStartOverlay() {
   state.refreshRealTime();
   const ev = state.rt.events.primary;
+  const season = state.rt.season ? ` • ${state.rt.season.icon} ${state.rt.season.label}` : '';
   const evLine = ev ? `<br/><strong style="color:#fde047;">${ev.icon} ${ev.title}</strong>` : '';
   startRtInfo.innerHTML = `
-    <strong>📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${evLine}<br/>
-    Waktu berjalan <strong>1 menit/detik</strong> (Senin–Minggu) dengan cuaca dinamis &amp; <strong>Event Dunia Nyata</strong> aktif otomatis!
+    <strong>📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${season}${evLine}<br/>
+    Hari baru mulai jam <strong>14.00</strong> (kompor mati), musim/bulan ikut dunia nyata, &amp; <strong>Jual Online</strong> bisa diatur ON/OFF!
   `;
   // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
   if (state.hasSavedProgress) {
@@ -353,7 +360,13 @@ function syncStartOverlay() {
     btnStartPlay.textContent = '🔥 Mulai Persiapan & Jualan';
   }
   sound.setMuted(!!state.save.muted);
+  sound.setBgmMuted(!!state.save.bgmMuted);
+  sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
   btnSound.textContent = state.save.muted ? '🔇' : '🔊';
+  if (btnBgm) {
+    btnBgm.textContent = state.save.bgmMuted ? '🔕' : '🎵';
+    btnBgm.classList.toggle('muted-off', !!state.save.bgmMuted);
+  }
 }
 syncStartOverlay();
 
@@ -384,6 +397,17 @@ function updateHud() {
   if (hudDanaIcon) hudDanaIcon.textContent = econ.ewalletIcon;
   if (hudDanaText) hudDanaText.textContent = fmtHud(state.save.dana);
   shopBadge.classList.toggle('hidden', !state.hasLowStock());
+
+  if (btnOnlineToggle && hudOnlineLabel) {
+    const on = !!state.save.onlineSellingEnabled;
+    btnOnlineToggle.classList.toggle('online-on', on);
+    hudOnlineLabel.textContent = on ? 'ON' : 'OFF';
+  }
+  if (btnBgm) {
+    btnBgm.textContent = state.save.bgmMuted ? '🔕' : '🎵';
+    btnBgm.classList.toggle('muted-off', !!state.save.bgmMuted);
+  }
+  sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
 
   const ev = state.rt.events.primary;
   if (ev && state.mode === 'playing') {
@@ -893,7 +917,7 @@ btnCloseOfflineReport.addEventListener('click', () => {
 });
 
 // ==================== HOME / MENU HUB & SEAMLESS AUTO-RESUME ====================
-function openHomeHub(resetAll = false) {
+function openHomeHub(resetAll = false, isNewDay = false) {
   sound.init(); requestScreenWakeLock();
   startOverlay.classList.add('hidden');
   eodModal.classList.add('hidden');
@@ -909,8 +933,9 @@ function openHomeHub(resetAll = false) {
     state.resetAll();
   } else {
     offlineRep = state.processOfflineEmployeeShift();
-    state.enterHomePhase();
+    state.enterHomePhase(isNewDay);
   }
+  sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
 
   prepModal.classList.remove('hidden');
   renderPrepModal();
@@ -967,7 +992,8 @@ function renderPrepModal() {
   if (prepDanaLbl) prepDanaLbl.textContent = `${econ.ewalletIcon} ${econ.ewalletName}`;
   prepDanaSpan.textContent = fmt(state.save.dana);
   prepRtClock.textContent = `${state.rt.dayShort} ${state.rt.clockText} ${state.rt.tzLabel}`;
-  prepRtWeather.textContent = `${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C`;
+  const seasonTxt = state.rt.season ? ` • ${state.rt.season.icon} ${state.rt.season.label}` : '';
+  prepRtWeather.textContent = `${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${seasonTxt}`;
   if (prepCityLabel) prepCityLabel.textContent = cityLabel.slice(0, 14);
   btnOpenHourTxt.textContent = state.rt.clockText;
 
@@ -1023,9 +1049,11 @@ btnOpenCart.addEventListener('click', () => {
   prepModal.classList.add('hidden');
   hudBar.classList.remove('hidden');
   state.openCartShift();
+  sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
   syncHudClearance();
   updateHud();
-  showToast('🔥 Lapak buka! Pelanggan segera datang memesan lalu duduk menunggu.', 2400);
+  const moodTxt = state.getShiftMoodLabel ? state.getShiftMoodLabel() : '';
+  showToast(`🔥 Lapak buka (${state.rt.clockText})! Kompor masih MATI — nyalakan api LPG dulu! • ${moodTxt}`, 3200);
 });
 
 btnStartPlay.addEventListener('click', () => openHomeHub(true));
@@ -1390,6 +1418,46 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     const umr = state.getUmr2026();
     const salStep = state.getSalaryStep();
     if (draftHireSalary < umr * 0.45 || draftHireSalary > umr * 2.5) draftHireSalary = umr;
+
+    // 📱 Pengaturan Jual Online (ON/OFF + Kurir Karyawan pakai Motor 0% komisi vs Ojol -18%!)
+    const onEnabled = !!state.save.onlineSellingEnabled;
+    const delMode = state.save.onlineDeliveryMode || 'auto';
+    const courierStatus = state.canUseEmployeeCourier();
+    const onlineCard = document.createElement('div');
+    onlineCard.className = 'shop-item';
+    onlineCard.style.borderColor = onEnabled ? 'rgba(74,222,128,0.65)' : 'rgba(148,163,184,0.38)';
+    onlineCard.style.flexDirection = 'column';
+    onlineCard.style.alignItems = 'stretch';
+    onlineCard.style.gap = '6px';
+    onlineCard.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div class="shop-item-info">
+          <div class="shop-item-title">📱 Jual Online: <strong class="${onEnabled ? 'green-text' : 'red-text'}">${onEnabled ? 'AKTIF' : 'MATI'}</strong></div>
+          <div class="shop-item-desc">${courierStatus.ok ? `🛵 Kurir ${emp.name} + ${state.getActiveVehicleObj().name} SIAP (0% Komisi Ojol + Ongkir!)` : `🛵 Mode Ojol (-18%) • Kurir Karyawan belum siap (${courierStatus.reason})`}</div>
+        </div>
+        <button class="shop-buy-btn btn-toggle-online ${onEnabled ? 'owned' : ''}">${onEnabled ? 'ON ✓' : 'Aktifkan'}</button>
+      </div>
+      <div style="display:flex;gap:4px;flex-wrap:wrap;">
+        <button class="price-step-btn btn-omode ${delMode === 'auto' ? 'active-filter' : ''}" data-mode="auto" style="flex:1;font-size:10px;padding:4px 5px;">⚡ Auto (Kurir→Ojol)</button>
+        <button class="price-step-btn btn-omode ${delMode === 'employee' ? 'active-filter' : ''}" data-mode="employee" style="flex:1;font-size:10px;padding:4px 5px;">🛵 Kurir Motor (0%)</button>
+        <button class="price-step-btn btn-omode ${delMode === 'ojol' ? 'active-filter' : ''}" data-mode="ojol" style="flex:1;font-size:10px;padding:4px 5px;">🟢 Ojol (-18%)</button>
+      </div>
+    `;
+    onlineCard.querySelector('.btn-toggle-online').addEventListener('click', () => {
+      const r = state.toggleOnlineSelling();
+      if (!r.ok) { sound.playError(); showToast(r.reason); }
+      else { sound.playSwitchClick(); showToast(r.enabled ? '📱 Jual Online DIAKTIFKAN!' : '📱 Jual Online dimatikan'); }
+      onRefresh(); updateHud();
+    });
+    onlineCard.querySelectorAll('.btn-omode').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.setOnlineDeliveryMode(b.dataset.mode);
+        sound.playSwitchClick();
+        onRefresh();
+      });
+    });
+    container.appendChild(onlineCard);
+
     const umrBox = document.createElement('div');
     umrBox.className = 'shop-item';
     umrBox.style.borderColor = 'rgba(56,189,248,0.45)';
@@ -1554,17 +1622,36 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
 
     if (ownsAnyMotor) {
       const oilCost = state.getScaledCost(65000, 'local');
+      const svcPct = Math.round(state.save.servicePct ?? 100);
+      const odoKm = Number(state.save.odometerKm || 0).toFixed(1);
       const stc = document.createElement('div');
       stc.className = 'shop-item';
+      stc.style.borderColor = svcPct <= 20 || state.save.oilPct < 20 ? 'rgba(248,113,113,0.65)' : 'rgba(56,189,248,0.45)';
       stc.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">⛽ Bensin ${Math.round(state.save.fuelPct)}% • 🛢️ Oli ${Math.round(state.save.oilPct)}%</div>
-          <div class="shop-item-desc">Rawat kendaraan biar bensin tetap irit</div>
+          <div class="shop-item-title">⛽ ${Math.round(state.save.fuelPct)}% • 🛢️ Oli ${Math.round(state.save.oilPct)}% • 🔧 Servis <strong class="${svcPct <= 20 ? 'red-text' : 'green-text'}">${svcPct}%</strong></div>
+          <div class="shop-item-desc">🛣️ Odometer: <strong>${odoKm} km</strong> • Dipakai belanja, ke lapak &amp; kurir karyawan antar pesanan Online! ${svcPct <= 10 ? '<strong class="red-text">MOGOK — Wajib Servis Bengkel!</strong>' : state.save.oilPct < 20 ? '<strong class="red-text">Oli menipis — bensin boros & mesin cepat aus!</strong>' : ''}</div>
         </div>
         <button class="shop-buy-btn" ${state.save.oilPct >= 95 || totalWallet < oilCost ? 'disabled' : ''}>Oli ${fmt(oilCost)}</button>
       `;
-      stc.querySelector('button').addEventListener('click', () => { if (state.serviceEngineOil()) { sound.playUpgrade(); onRefresh(); updateHud(); } });
+      stc.querySelector('button').addEventListener('click', () => { if (state.serviceEngineOil()) { sound.playUpgrade(); showToast('🛢️ Oli mesin baru diganti (100%)!'); onRefresh(); updateHud(); } });
       container.appendChild(stc);
+
+      SERVICE_OPTIONS.forEach((sv) => {
+        const svCost = state.getScaledCost(sv.cost, 'local');
+        const svcCard = document.createElement('div');
+        svcCard.className = 'shop-item';
+        svcCard.innerHTML = `
+          <div class="shop-item-info"><div class="shop-item-title">${sv.icon} ${sv.name}</div><div class="shop-item-desc">${sv.desc}</div></div>
+          <button class="shop-buy-btn" ${(svcPct >= 95 && state.save.oilPct >= 95) || totalWallet < svCost ? 'disabled' : ''}>${svcPct >= 95 ? 'Prima ✓' : fmt(svCost)}</button>
+        `;
+        svcCard.querySelector('button').addEventListener('click', () => {
+          const r = state.serviceVehicle(sv.id);
+          if (r.ok) { sound.playUpgrade(); showToast(`${sv.icon} ${sv.name} selesai! Kondisi mesin ${Math.round(state.save.servicePct)}%!`); onRefresh(); updateHud(); }
+          else { sound.playError(); showToast(r.reason); }
+        });
+        container.appendChild(svcCard);
+      });
 
       FUEL_OPTIONS.forEach((fl) => {
         const flPrice = state.getScaledCost(fl.price, 'local');
@@ -2512,6 +2599,39 @@ btnSound.addEventListener('click', () => {
   state.persist();
 });
 
+if (btnBgm) {
+  btnBgm.addEventListener('click', () => {
+    sound.init();
+    state.save.bgmMuted = !state.save.bgmMuted;
+    sound.setBgmMuted(state.save.bgmMuted);
+    btnBgm.textContent = state.save.bgmMuted ? '🔕' : '🎵';
+    btnBgm.classList.toggle('muted-off', !!state.save.bgmMuted);
+    showToast(state.save.bgmMuted ? '🔕 Musik latar dimatikan' : (state.rt?.events?.isNewYearEvent ? '🎵 Musik Tahun Baru aktif!' : '🎵 Musik latar adem aktif!'), 1800);
+    state.persist();
+  });
+}
+
+if (btnOnlineToggle) {
+  btnOnlineToggle.addEventListener('click', () => {
+    sound.init();
+    const r = state.toggleOnlineSelling();
+    if (!r.ok) {
+      sound.playError();
+      showToast(r.reason, 2800);
+    } else {
+      sound.playSwitchClick();
+      const courier = state.canUseEmployeeCourier();
+      const msg = r.enabled
+        ? (courier.ok && state.save.onlineDeliveryMode !== 'ojol'
+          ? `📱 Jual Online AKTIF! Siap antar pakai Kurir ${state.save.employee.name} + Motor (0% Komisi!)`
+          : '📱 Jual Online AKTIF! Orderan masuk lewat Ojol (-18%)')
+        : '📱 Jual Online NONAKTIF (Hanya terima pembeli datang ke gerobak)';
+      showToast(msg, 2800);
+    }
+    updateHud();
+  });
+}
+
 function showEndOfDayModal() {
   const s = state.shiftStats || state.save.dailyStats;
   const totalSales = (s.cashSales || 0) + (s.danaSales || 0);
@@ -2553,7 +2673,8 @@ function openEventModal() {
   eventModal.classList.remove('hidden');
   const ev = state.rt.events;
   const loc = state.save.geo.district || state.save.geo.city || 'Jakarta';
-  eventModalSub.textContent = `📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel} • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C (${loc})`;
+  const seasonInfo = state.rt.season ? ` • ${state.rt.season.icon} ${state.rt.season.label}` : '';
+  eventModalSub.textContent = `📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel} • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${seasonInfo} (${loc})`;
   eventModalContent.innerHTML = '';
 
   const infoCard = document.createElement('div');
@@ -2561,8 +2682,8 @@ function openEventModal() {
   infoCard.style.borderColor = 'rgba(253, 224, 71, 0.45)';
   infoCard.innerHTML = `
     <div class="shop-item-info">
-      <div class="shop-item-title">⚡ Jam 1 Menit/Detik &amp; Cuaca Dinamis</div>
-      <div class="shop-item-desc">Waktu game berjalan 1 menit tiap detik (tanpa tanggal) dengan cuaca berganti dinamis, sementara <strong>Event Dunia Nyata</strong> aktif otomatis di balik layar!</div>
+      <div class="shop-item-title">🌍 Musim &amp; Event Mengikuti Dunia Nyata</div>
+      <div class="shop-item-desc">Game tidak menampilkan tanggal (hanya hari Senin–Minggu), namun <strong>bulan, tahun &amp; musim (${state.rt.season?.label || 'Hujan'})</strong> selalu mengikuti dunia nyata walau ratusan hari game berlalu!</div>
     </div>
   `;
   eventModalContent.appendChild(infoCard);
@@ -2700,7 +2821,7 @@ if (btnExportOfflineCode) {
   });
 }
 
-btnNextDay.addEventListener('click', () => openHomeHub(false));
+btnNextDay.addEventListener('click', () => openHomeHub(false, true));
 btnHelp.addEventListener('click', () => { if (state.mode === 'playing') state.mode = 'paused'; helpModal.classList.remove('hidden'); });
 function closeHelp() { helpModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; }
 btnCloseHelp.addEventListener('click', closeHelp);
@@ -2730,12 +2851,27 @@ const stateCallbacks = {
       showToast(`👷 ${state.save.employee.name} cepat sajikan ${itemName}!`, 1500);
     }
   },
+  onEmployeeDeliveryReturn: (del) => {
+    sound.playDanaQris();
+    const L = renderer.layout;
+    const px = L ? L.w * 0.28 : 110;
+    const py = L ? L.streetH * 0.56 : 150;
+    particles.spawnPopup(px, py, `🛵 Kurir Pulang +${fmt(del.totalPaid)} (0%!)`, '#86efac', 13.5);
+    showToast(`🏠 ${del.empName} selesai antar ke ${del.customerName} (${del.km}km)! +${fmt(del.totalPaid)} masuk (0% Komisi Ojol!)`, 3200);
+    updateHud();
+  },
   onHandoverComplete: (res) => {
     const L = renderer.layout;
     const px = L ? res.customer.visualX * L.w : 180;
     const py = L ? L.streetH * 0.54 : 150;
     if (!res.finishedAll) {
       particles.spawnPopup(px, py, `${res.customer.qtyReceived}/${res.customer.qtyWanted} masuk`, '#fde047', 12);
+      return;
+    }
+    if (res.dispatchedByEmployee) {
+      sound.playSwitchClick();
+      particles.spawnPopup(L ? L.w * 0.45 : 170, py, `🛵 Diantar ${state.save.employee?.name || 'Karyawan'}!`, '#86efac', 13);
+      updateHud();
       return;
     }
     const qTag = `${res.customer.qtyWanted}p`;
@@ -2811,7 +2947,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=35').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=36').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

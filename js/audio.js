@@ -5,6 +5,14 @@ class SoundEngine {
     this.ctx = null;
     this.master = null;
     this.muted = false;
+    this.bgmMuted = false;
+    this.bgmMode = 'cozy'; // 'cozy' (Senja Kaki Lima Nusantara) | 'newyear' (Iconic Auld Lang Syne!)
+    this.bgmGain = null;
+    this.bgmDelay = null;
+    this.bgmStep = 0;
+    this.bgmNextTime = 0;
+    this.bgmTimer = null;
+    this.bgmRunning = false;
     this.noiseBuffer = null;
     this.sizzleGain = null;
     this.flameGain = null;
@@ -17,6 +25,7 @@ class SoundEngine {
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      this._ensureBgmScheduler();
       return;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -27,6 +36,33 @@ class SoundEngine {
     this.master.gain.value = this.muted ? 0 : 0.74;
     this.master.connect(this.ctx.destination);
 
+    // Warm, velvety Backsound (BGM) Bus with soft low-pass warmth & dreamy echo!
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.value = this.bgmMuted ? 0 : 0.32;
+    const bgmWarmLP = this.ctx.createBiquadFilter();
+    bgmWarmLP.type = 'lowpass';
+    bgmWarmLP.frequency.value = 2800;
+    bgmWarmLP.Q.value = 0.6;
+
+    const echoDelay = this.ctx.createDelay(1.0);
+    echoDelay.delayTime.value = 0.34;
+    const echoFeedback = this.ctx.createGain();
+    echoFeedback.gain.value = 0.26;
+    const echoWet = this.ctx.createGain();
+    echoWet.gain.value = 0.22;
+    const echoLP = this.ctx.createBiquadFilter();
+    echoLP.type = 'lowpass';
+    echoLP.frequency.value = 1800;
+
+    this.bgmGain.connect(bgmWarmLP);
+    bgmWarmLP.connect(this.master);
+    bgmWarmLP.connect(echoDelay);
+    echoDelay.connect(echoLP);
+    echoLP.connect(echoFeedback);
+    echoFeedback.connect(echoDelay);
+    echoLP.connect(echoWet);
+    echoWet.connect(this.master);
+
     const sampleRate = this.ctx.sampleRate;
     const len = sampleRate * 2;
     this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
@@ -36,7 +72,269 @@ class SoundEngine {
     }
 
     this._startAmbientLoops();
+    this._ensureBgmScheduler();
     this.started = true;
+  }
+
+  setBgmMuted(flag) {
+    this.bgmMuted = !!flag;
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(this.bgmMuted ? 0 : 0.32, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  setBgmMode(mode = 'cozy') {
+    const next = mode === 'newyear' ? 'newyear' : 'cozy';
+    if (this.bgmMode !== next) {
+      this.bgmMode = next;
+      this.bgmStep = 0;
+    }
+  }
+
+  pauseBgm(paused) {
+    if (!this.bgmGain || !this.ctx) return;
+    const target = (paused || this.bgmMuted) ? 0 : 0.32;
+    this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
+  }
+
+  _midiToHz(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  _playWarmPadChord(time, midiNotes, dur, vol = 0.075) {
+    if (!this.ctx || !this.bgmGain) return;
+    for (const m of midiNotes) {
+      const freq = this._midiToHz(m);
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, time);
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freq * 1.0018, time); // Gentle warm chorus detune
+
+      const g2 = this.ctx.createGain();
+      g2.gain.value = 0.22;
+      osc2.connect(g2);
+      g2.connect(g);
+      osc.connect(g);
+
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(vol / Math.max(1, Math.sqrt(midiNotes.length)), time + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+      g.connect(this.bgmGain);
+      osc.start(time);
+      osc2.start(time);
+      osc.stop(time + dur + 0.05);
+      osc2.stop(time + dur + 0.05);
+    }
+  }
+
+  // Soft wooden kalimba / acoustic nylon evening pluck (for cozy Nusantara theme!)
+  _playCozyPluck(time, midi, dur = 1.15, vol = 0.14) {
+    if (!this.ctx || !this.bgmGain || !midi) return;
+    const freq = this._midiToHz(midi);
+    const osc = this.ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const og = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(freq * 2, time);
+
+    og.gain.setValueAtTime(vol * 0.28, time);
+    og.gain.exponentialRampToValueAtTime(0.0004, time + Math.min(0.28, dur * 0.35));
+
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+
+    osc.connect(g);
+    overtone.connect(og);
+    og.connect(this.bgmGain);
+    g.connect(this.bgmGain);
+
+    osc.start(time);
+    overtone.start(time);
+    osc.stop(time + dur + 0.04);
+    overtone.stop(time + Math.min(0.32, dur));
+  }
+
+  // Shimmering iconic Music-Box / Celesta Bell (for New Year Auld Lang Syne theme!)
+  _playMusicBoxBell(time, midi, dur = 1.35, vol = 0.145) {
+    if (!this.ctx || !this.bgmGain || !midi) return;
+    const freq = this._midiToHz(midi);
+    const f1 = this.ctx.createOscillator();
+    const f2 = this.ctx.createOscillator();
+    const f3 = this.ctx.createOscillator();
+    const g1 = this.ctx.createGain();
+    const g2 = this.ctx.createGain();
+    const g3 = this.ctx.createGain();
+
+    f1.type = 'sine'; f1.frequency.setValueAtTime(freq, time);
+    f2.type = 'sine'; f2.frequency.setValueAtTime(freq * 2.0, time);
+    f3.type = 'sine'; f3.frequency.setValueAtTime(freq * 3.005, time);
+
+    g1.gain.setValueAtTime(0.0001, time);
+    g1.gain.linearRampToValueAtTime(vol, time + 0.008);
+    g1.gain.exponentialRampToValueAtTime(0.0004, time + dur);
+
+    g2.gain.setValueAtTime(0.0001, time);
+    g2.gain.linearRampToValueAtTime(vol * 0.30, time + 0.006);
+    g2.gain.exponentialRampToValueAtTime(0.0004, time + dur * 0.45);
+
+    g3.gain.setValueAtTime(0.0001, time);
+    g3.gain.linearRampToValueAtTime(vol * 0.10, time + 0.004);
+    g3.gain.exponentialRampToValueAtTime(0.0004, time + 0.16);
+
+    f1.connect(g1); g1.connect(this.bgmGain);
+    f2.connect(g2); g2.connect(this.bgmGain);
+    f3.connect(g3); g3.connect(this.bgmGain);
+
+    f1.start(time); f2.start(time); f3.start(time);
+    f1.stop(time + dur + 0.05);
+    f2.stop(time + dur * 0.5 + 0.04);
+    f3.stop(time + 0.20);
+  }
+
+  _playSoftBass(time, midi, dur = 1.6, vol = 0.085) {
+    if (!this.ctx || !this.bgmGain || !midi) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(this._midiToHz(midi), time);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.045);
+    g.gain.exponentialRampToValueAtTime(0.0005, time + dur);
+    osc.connect(g);
+    g.connect(this.bgmGain);
+    osc.start(time);
+    osc.stop(time + dur + 0.05);
+  }
+
+  _ensureBgmScheduler() {
+    if (this.bgmRunning || !this.ctx) return;
+    this.bgmRunning = true;
+    this.bgmNextTime = this.ctx.currentTime + 0.15;
+
+    // TRACK 1: "SENJA KAKI LIMA" — Cozy Iconic Nusantara Lo-Fi Acoustic (64 eighth-note steps = 8 bars in F Maj / Pentatonic!)
+    const cozyChords = [
+      [53, 57, 60, 64], // Fmaj7
+      [52, 55, 59, 62], // Em7
+      [50, 53, 57, 60, 64], // Dm9
+      [48, 52, 55, 57, 62], // C6/9
+      [46, 50, 53, 57], // Bbmaj7
+      [45, 52, 55, 60], // Am7
+      [43, 50, 53, 57], // Gm7
+      [48, 53, 55, 60]  // Csus4 -> resolve to Fmaj7!
+    ];
+    const cozyBass = [41, 40, 38, 36, 34, 33, 31, 36];
+    // Memorable, warm, breathing acoustic motif (null = peaceful rest!)
+    const cozyLead = [
+      // Bar 0 (Fmaj7)
+      69, null, 72, null, 74, null, 72, 69,
+      // Bar 1 (Em7)
+      67, null, null, 69, 67, null, 64, null,
+      // Bar 2 (Dm9)
+      65, null, 69, null, 72, null, 69, 65,
+      // Bar 3 (C6/9)
+      67, null, null, 64, 62, null, 60, null,
+      // Bar 4 (Bbmaj7)
+      69, null, 70, null, 74, null, 72, 70,
+      // Bar 5 (Am7)
+      69, null, 72, null, 69, null, 67, null,
+      // Bar 6 (Gm7)
+      65, null, 67, 69, 72, null, 69, null,
+      // Bar 7 (Csus4)
+      67, null, null, 65, 64, null, 60, null
+    ];
+
+    // TRACK 2: "AULD LANG SYNE" — Iconic Warm New Year Music-Box & Strings (64 eighth-note steps = 8 bars in F Major!)
+    const nyChords = [
+      [53, 57, 60, 65], // F
+      [48, 55, 58, 64], // C7
+      [50, 53, 57, 62], // Dm
+      [46, 53, 58, 62], // Bb
+      [53, 57, 60, 65], // F
+      [48, 55, 60, 64], // C
+      [50, 53, 57, 60], // Dm7
+      [53, 57, 60, 65]  // F (Home!)
+    ];
+    const nyBass = [41, 36, 38, 34, 41, 36, 38, 41];
+    // Iconic Auld Lang Syne melody (Verse + Chorus hook!)
+    const nyLead = [
+      // Bar 0: (pickup C5) F5.. F5 F5 A5
+      60, null, 65, null, null, 65, 65, 69,
+      // Bar 1: G5.. F5 G5 A5
+      67, null, null, 65, 67, null, 69, null,
+      // Bar 2: F5.. F5 A5 C6
+      65, null, null, 65, 69, null, 72, null,
+      // Bar 3: D6...... (hold + C6 pickup!)
+      74, null, null, null, null, null, 74, null,
+      // Bar 4: C6.. A5 A5 F5
+      72, null, null, 69, 69, null, 65, null,
+      // Bar 5: G5.. F5 G5 A5
+      67, null, null, 65, 67, null, 69, null,
+      // Bar 6: F5.. D5 D5 C5
+      65, null, null, 62, 62, null, 60, null,
+      // Bar 7: F5...... (warm resolve + shimmer!)
+      65, null, null, null, null, null, null, null
+    ];
+
+    const scheduleAhead = () => {
+      if (!this.ctx || !this.bgmRunning) return;
+      if (this.ctx.state !== 'running') return;
+      const lookahead = this.ctx.currentTime + 0.25;
+      if (this.bgmNextTime < this.ctx.currentTime - 0.2) {
+        this.bgmNextTime = this.ctx.currentTime + 0.06;
+      }
+
+      while (this.bgmNextTime < lookahead) {
+        const isNY = this.bgmMode === 'newyear';
+        const stepDur = isNY ? 0.41 : 0.44; // ~73 BPM NYE / ~68 BPM Cozy Nusantara!
+        const step = this.bgmStep % 64;
+        const bar = Math.floor(step / 8);
+        const sub = step % 8;
+        const t = this.bgmNextTime;
+
+        if (!this.muted && !this.bgmMuted) {
+          if (isNY) {
+            if (sub === 0) {
+              this._playWarmPadChord(t, nyChords[bar], stepDur * 7.8, 0.072);
+              this._playSoftBass(t, nyBass[bar], stepDur * 4.2, 0.08);
+            } else if (sub === 4) {
+              this._playSoftBass(t, nyBass[bar] + 7, stepDur * 3.4, 0.055);
+            }
+            const note = nyLead[step];
+            if (note) {
+              this._playMusicBoxBell(t, note + 12, stepDur * 3.2, 0.13);
+              if (sub === 0) {
+                this._playMusicBoxBell(t + 0.02, note, stepDur * 2.4, 0.06);
+              }
+            }
+          } else {
+            if (sub === 0) {
+              this._playWarmPadChord(t, cozyChords[bar], stepDur * 7.8, 0.08);
+              this._playSoftBass(t, cozyBass[bar], stepDur * 4.4, 0.085);
+            } else if (sub === 4) {
+              // Subtle syncopated warm acoustic chord strum
+              this._playWarmPadChord(t, cozyChords[bar].slice(1), stepDur * 3.2, 0.042);
+            }
+            const note = cozyLead[step];
+            if (note) {
+              this._playCozyPluck(t, note, stepDur * 2.6, 0.125);
+            }
+          }
+        }
+
+        this.bgmNextTime += stepDur;
+        this.bgmStep = (this.bgmStep + 1) % 64;
+      }
+    };
+
+    this.bgmTimer = setInterval(scheduleAhead, 110);
   }
 
   _startAmbientLoops() {

@@ -522,7 +522,7 @@ export class GameRenderer {
       ctx.fillRect(w * 0.72, groundY + 4, w * 0.23, 5);
     }
 
-    if (state.hasMotor()) {
+    if (state.hasMotor() && !state.employeeDelivery) {
       const isPickup = state.hasPickup && state.hasPickup();
       const vehImg = sprites.get(isPickup ? 'pickup' : 'rxking') || sprites.get('rxking');
       if (vehImg) {
@@ -706,27 +706,72 @@ export class GameRenderer {
     ctx.fillStyle = trimGrad;
     ctx.fillRect(0, eaveY - 4.5, w, 5.5);
 
+    // Festive New Year 2027 Decorations (Dec 29 – Jan 7 ONLY; back to normal Jan 8!)
+    const isNewYear = !!state.rt?.events?.isNewYearEvent;
+    if (isNewYear) {
+      // Celebratory gold, crimson & midnight-blue triangular bunting pennants under the cart awning!
+      const flags = 14;
+      const fw = (w - 22) / flags;
+      const flagColors = ['#fbbf24', '#dc2626', '#fef08a', '#1d4ed8'];
+      for (let i = 0; i < flags; i++) {
+        const fx = 11 + i * fw;
+        const sag = Math.sin((i + 0.5) / flags * Math.PI) * 3.5;
+        ctx.fillStyle = flagColors[i % flagColors.length];
+        ctx.beginPath();
+        ctx.moveTo(fx + 1, eaveY + 1);
+        ctx.lineTo(fx + fw - 1, eaveY + 1);
+        ctx.lineTo(fx + fw * 0.5, eaveY + 11.5 + sag);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 245, 210, 0.55)';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
+      // Subtle floating golden confetti / star sparkles along upper edge
+      for (let s = 0; s < 6; s++) {
+        const sx = 24 + ((s * 67 + Math.sin(this.time * 0.9 + s) * 8) % Math.max(40, w - 48));
+        const sy = eaveY + 15 + (s % 3) * 7 + Math.cos(this.time * 2.2 + s) * 2.5;
+        const a = 0.35 + 0.45 * Math.sin(this.time * 4.5 + s * 1.4);
+        ctx.fillStyle = s % 2 === 0 ? `rgba(253, 224, 71, ${a})` : `rgba(251, 146, 60, ${a})`;
+        ctx.beginPath(); ctx.arc(sx, sy, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
     // Festive New Year 2027 / Ramadhan string bulbs along cart eave!
     if (festive) {
-      const bulbColors = ['#fde047', '#f43f5e', '#38bdf8', '#4ade80', '#fb923c'];
-      const bulbCount = 12;
+      const bulbColors = isNewYear
+        ? ['#fef08a', '#fbbf24', '#f43f5e', '#fffbeb', '#38bdf8']
+        : ['#fde047', '#f43f5e', '#38bdf8', '#4ade80', '#fb923c'];
+      const bulbCount = isNewYear ? 15 : 12;
       for (let i = 0; i < bulbCount; i++) {
-        const bx = 18 + (i / (bulbCount - 1)) * (w - 36);
-        const by = eaveY + 1 + Math.sin(i * 0.9) * 1.6;
-        const tw = 0.65 + 0.35 * Math.sin(this.time * 5 + i * 1.1);
+        const bx = 14 + (i / (bulbCount - 1)) * (w - 28);
+        const by = eaveY + 1 + Math.sin(i * 0.9) * 1.8;
+        const tw = 0.62 + 0.38 * Math.sin(this.time * 5.2 + i * 1.15);
         ctx.fillStyle = bulbColors[i % bulbColors.length];
         ctx.globalAlpha = tw;
-        ctx.beginPath(); ctx.arc(bx, by, 2.7, 0, Math.PI * 2); ctx.fill();
+        if (isNewYear) { ctx.shadowColor = '#fde047'; ctx.shadowBlur = 7; }
+        ctx.beginPath(); ctx.arc(bx, by, isNewYear ? 3.0 : 2.7, 0, Math.PI * 2); ctx.fill();
       }
+      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
 
-    // ALWAYS-VISIBLE Iconic Gerobak Martabak Neon Fascia Banner (Upgrades in style Lv1 -> Lv10!)
+    // ALWAYS-VISIBLE Iconic Gerobak Martabak Neon Fascia Banner (Shows "HAPPY NEW YEAR 2027" Dec 29 – Jan 7!)
     {
-      const sw = Math.min(220, w * 0.58), sh = 14.5;
+      const sw = Math.min(234, w * 0.62), sh = 15.5;
       const sx = (w - sw) / 2, sy = Math.max((L.safeTop || 60) + 1, eaveY - sh - 2);
       ctx.save();
-      if (spandukLvl >= 6) {
+      if (isNewYear) {
+        const nyPulse = 8 + Math.sin(this.time * 4.5) * 4;
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = nyPulse;
+        const nyG = ctx.createLinearGradient(sx, sy, sx + sw, sy);
+        nyG.addColorStop(0, '#7f1d1d');
+        nyG.addColorStop(0.5, '#b91c1c');
+        nyG.addColorStop(1, '#7f1d1d');
+        ctx.fillStyle = nyG;
+        ctx.strokeStyle = '#fef08a';
+      } else if (spandukLvl >= 6) {
         ctx.shadowColor = '#38bdf8';
         ctx.shadowBlur = 12;
         ctx.fillStyle = '#0f172a';
@@ -742,16 +787,18 @@ export class GameRenderer {
         ctx.fillStyle = '#1e3a8a';
         ctx.strokeStyle = '#fbbf24';
       }
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = isNewYear ? 1.8 : 1.5;
       ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, 4.5); ctx.fill(); ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.fillStyle = spandukLvl >= 6 ? '#7dd3fc' : '#fef08a';
+      ctx.fillStyle = isNewYear ? '#fef08a' : (spandukLvl >= 6 ? '#7dd3fc' : '#fef08a');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const isIntl = !!state.save.geo?.isInternational;
-      const titleTxt = isIntl
-        ? `🇮🇩 MARTABAK TELOR INDO • ★${state.getCountryFame ? state.getCountryFame() : 12}%`
-        : (spandukLvl >= 8 ? '👑 MARTABAK TELOR JURAGAN 👑' : spandukLvl >= 4 ? '★ MARTABAK TELOR BANDUNG ★' : '🥚 MARTABAK TELOR SPESIAL 🇮🇩');
-      this._drawFitText(ctx, titleTxt, w / 2, sy + sh / 2 + 0.5, sw - 10, 8.4, 6.2, 900);
+      const titleTxt = isNewYear
+        ? `🎆 ${state.rt.events.newYearLabel || 'HAPPY NEW YEAR 2027'} ✨`
+        : isIntl
+          ? `🇮🇩 MARTABAK TELOR INDO • ★${state.getCountryFame ? state.getCountryFame() : 12}%`
+          : (spandukLvl >= 8 ? '👑 MARTABAK TELOR JURAGAN 👑' : spandukLvl >= 4 ? '★ MARTABAK TELOR BANDUNG ★' : '🥚 MARTABAK TELOR SPESIAL 🇮🇩');
+      this._drawFitText(ctx, titleTxt, w / 2, sy + sh / 2 + 0.5, sw - 10, 8.6, 6.2, 900);
       ctx.restore();
     }
 
@@ -825,6 +872,7 @@ export class GameRenderer {
     const allReadyForFront = !!(frontCust && ((state.stagedBoxes?.length || 0) >= frontCust.qtyWanted || state.deliverBundle));
     const sorted = [...state.customers].sort((a, b) => b.slotIndex - a.slotIndex);
     for (const c of sorted) {
+      if (c.isHomeDelivery) continue; // Pesanan Online Antar Karyawan masuk via HP (tidak berdiri di depan gerobak!)
       const isFrontAtCounter = !c.leaving && (c.visitPhase === 'ordering' || c.visitPhase === 'collecting');
       const isSeated = !c.leaving && c.visitPhase === 'waiting_seated';
       const cx = c.visualX * w;
@@ -981,10 +1029,29 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // ==================== DEDICATED FRONT-COUNTER SERVER EMPLOYEE ====================
+  // ==================== DEDICATED KITCHEN ASSISTANT / MOTORBIKE COURIER EMPLOYEE ====================
   _drawEmployeeAssistant(ctx, L, state) {
     const emp = state.save.employee;
     if (!emp || !emp.hired) return;
+    if (state.employeeDelivery) {
+      // Employee is currently out riding your Motorbike/Pick-Up delivering an online order!
+      const del = state.employeeDelivery;
+      const secs = Math.max(1, Math.ceil(del.timer || 0));
+      const bw = Math.min(150, L.w * 0.42);
+      const bh = 22;
+      const bx = L.lightSwitch.x + L.lightSwitch.w + 5;
+      const by = L.streetH - bh - 6;
+      ctx.save();
+      ctx.fillStyle = 'rgba(21, 128, 61, 0.94)';
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `🛵 ${emp.name.slice(0, 7)} antar (${del.km}km) • ${secs}d`, bx + bw / 2, by + bh / 2 + 0.5, bw - 8, 7.6, 5.8, 800);
+      ctx.restore();
+      return;
+    }
     const ex = L.w * 0.14;
     const ey = L.streetH - 2;
     const isServing = !!(state.employeeBubble && state.employeeBubble.text.includes('Saji'));
@@ -1051,15 +1118,18 @@ export class GameRenderer {
 
   _drawMinimalBuyerBadge(ctx, L, customer, state) {
     const { w, streetH, eaveY, glassBtn, isLand } = L;
-    const bw = isLand ? Math.min(205, Math.round(w * 0.25)) : Math.min(168, Math.round(w * 0.47));
+    const bw = isLand ? Math.min(205, Math.round(w * 0.25)) : Math.min(176, Math.round(w * 0.49));
     const bh = 46;
     const isSeatedWait = customer.visitPhase === 'waiting_seated' || customer.visitPhase === 'waiting_standing';
-    // When customer is sitting under umbrella on the right, keep order bubble neatly on the left side so it never hides the seated customer!
-    const bx = isSeatedWait
-      ? Math.max(40, Math.round(w * 0.12))
-      : isLand
-        ? Math.min(w - bw - 102, Math.max(customer.visualX * w + 30, w * 0.36))
-        : Math.min(w - bw - 8, Math.max(w * 0.38, customer.visualX * w + 16));
+    const isPhoneOrder = !!customer.isHomeDelivery;
+    // When customer is sitting under umbrella on the right or ordered online via phone, position cleanly so nothing overlaps!
+    const bx = isPhoneOrder
+      ? Math.round((w - bw) * 0.52)
+      : isSeatedWait
+        ? Math.max(40, Math.round(w * 0.12))
+        : isLand
+          ? Math.min(w - bw - 102, Math.max(customer.visualX * w + 30, w * 0.36))
+          : Math.min(w - bw - 8, Math.max(w * 0.38, customer.visualX * w + 16));
     const minBy = isLand ? (eaveY + 6) : (eaveY + 28);
     const maxBy = Math.max(minBy, (isLand ? (streetH - bh - 4) : (glassBtn.y - bh - 4)));
     const by = Math.max(minBy, Math.min(maxBy, Math.round(eaveY + (streetH - eaveY - bh) * 0.42)));
@@ -1068,22 +1138,32 @@ export class GameRenderer {
 
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-    ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
-    ctx.strokeStyle = customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#d97706');
+    ctx.fillStyle = isPhoneOrder ? 'rgba(240, 253, 244, 0.98)' : 'rgba(255, 250, 240, 0.97)';
+    ctx.strokeStyle = isPhoneOrder ? '#16a34a' : (customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#d97706'));
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill(); ctx.stroke();
     ctx.shadowBlur = 0;
 
-    ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
-    if (isSeatedWait) {
-      ctx.beginPath(); ctx.moveTo(bx + bw - 2, by + 16); ctx.lineTo(bx + bw + 7, by + 22); ctx.lineTo(bx + bw - 2, by + 28); ctx.closePath(); ctx.fill();
-    } else {
-      ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 7, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
+    if (!isPhoneOrder) {
+      ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
+      if (isSeatedWait) {
+        ctx.beginPath(); ctx.moveTo(bx + bw - 2, by + 16); ctx.lineTo(bx + bw + 7, by + 22); ctx.lineTo(bx + bw - 2, by + 28); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 7, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
+      }
     }
 
     const phaseTag = customer.visitPhase === 'waiting_seated' ? '☂️' : customer.visitPhase === 'collecting' ? '📦' : '';
     const qtyTxt = `${readyCount}/${customer.qtyWanted} dus`;
-    if (customer.isOjol) {
+    if (isPhoneOrder) {
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 56, 13.5, 4.5); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `🛵 Online (${customer.deliveryKm || 2.5}km • 0%)`, bx + 5 + (bw - 56) / 2, by + 10.8, bw - 62, 7.6, 5.8, 800);
+      ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right';
+      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 10.8, 46, 8.0, 6.0, 900);
+    } else if (customer.isOjol) {
       const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
       const brandName = (econ && econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
       ctx.fillStyle = customer.platform.badgeBg;
@@ -1595,9 +1675,16 @@ export class GameRenderer {
     }
 
     if (!front || !front.order) {
-      ctx.fillStyle = '#cbd5e1';
+      const stoveOff = (state.griddle?.flameLevel || 0) === 0 && (state.griddle?.temp || 32) < 85;
+      const onlineOn = !!state.save.onlineSellingEnabled;
+      const quietMsg = stoveOff
+        ? '🔥 Kompor masih MATI — ketuk api Kecil/Sedang/Besar di bawah untuk panaskan wajan!'
+        : !onlineOn
+          ? '🌙 Lapak sedang sepi... ketuk 📱 OFF di atas untuk aktifkan Jual Online!'
+          : '📱 Jual Online AKTIF • Menunggu pembeli mampir atau pesanan Online masuk...';
+      ctx.fillStyle = stoveOff ? '#fde047' : '#cbd5e1';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, '⏳ Menunggu pelanggan datang memesan... (Bisa beli Kursi Payung di Aset!)', rack.cx, rack.cy + 0.5, rack.w - 10, 8.0, 5.8, 800);
+      this._drawFitText(ctx, quietMsg, rack.cx, rack.cy + 0.5, rack.w - 10, 7.9, 5.6, 800);
       ctx.restore();
       return;
     }
