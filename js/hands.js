@@ -387,7 +387,7 @@ export class FirstPersonHands {
   _drawHeldMartabakBox(ctx, s) {
     ctx.save();
     ctx.translate(-6 * s, -42 * s);
-    const box = sprites.get('martabakBoxClosed') || sprites.get('packedRoujiamo');
+    const box = sprites.get('martabakBoxClosed') || sprites.get('wrapper');
     if (box) ctx.drawImage(box, -40 * s, -30 * s, 80 * s, 60 * s);
     ctx.restore();
   }

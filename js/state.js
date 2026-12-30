@@ -967,12 +967,24 @@ export class GameState {
     return this.liveWeather;
   }
 
+  isIndoorVenue() {
+    return (this.save.activeLocation || 'gang') === 'foodcourt';
+  }
+
   isPrecipitating() {
     return this.weather === 'rain' || this.weather === 'storm';
   }
 
   isSnowing() {
     return this.weather === 'snow';
+  }
+
+  isOutdoorPrecipitating() {
+    return !this.isIndoorVenue() && this.isPrecipitating();
+  }
+
+  isOutdoorSnowing() {
+    return !this.isIndoorVenue() && this.isSnowing();
   }
 
   getClockText() {
@@ -1230,6 +1242,10 @@ export class GameState {
   // Automatically adjusts currency, living costs, stock prices, UMR & rebases Menu prices cleanly to the new country!
   relocateToWorldSpot(spot) {
     if (!spot) return { ok: false, reason: 'Lokasi tidak valid' };
+    if (this.employeeDelivery) {
+      return { ok: false, reason: '🛵 Tunggu karyawan pulang antar pesanan dulu sebelum pindah lokasi!' };
+    }
+    const oldGeoId = this.save.geo?.id;
     const oldEcon = this.getEconomy();
     const distKm = Math.round(haversineKm(this.save.geo.lat, this.save.geo.lon, spot.lat, spot.lon));
     const isFreeFirstIndo = !this.save.freeFirstRelocateUsed && !spot.isInternational;
@@ -1293,6 +1309,14 @@ export class GameState {
         const oldRatio = this.save.employee.monthlySalary / Math.max(1, oldEcon.umr2026 || 3200000);
         this.save.employee.monthlySalary = Math.round((newEcon.umr2026 * Math.max(0.8, Math.min(1.5, oldRatio))) / 10000) * 10000;
       }
+    }
+
+    // If relocating to a different spot mid-shift, clear local street customers so the new city/currency spawns cleanly!
+    if ((this.mode === 'playing' || this.mode === 'paused') && oldGeoId !== spot.id) {
+      this.customers = [];
+      this.deliverBundle = null;
+      this._resyncStagedBoxesToFront();
+      this.spawnTimer = 6.0;
     }
 
     // Refresh real-time sun/clock & weather at the new coordinates!
@@ -1522,6 +1546,11 @@ export class GameState {
 
     // First handle any calendar rollover
     this.checkCalendarDayRollover(nowMs);
+
+    // Settle any in-progress motorbike courier delivery if the player was away long enough for them to return!
+    if (this.employeeDelivery && elapsedSec >= Math.max(1, this.employeeDelivery.timer || 20)) {
+      this._finishEmployeeDelivery({});
+    }
 
     // Accumulate real-time passive income for ALL owned branches while logged out!
     if (elapsedSec >= 120 && Array.isArray(this.save.branches) && this.save.branches.length > 0) {
@@ -1808,7 +1837,7 @@ export class GameState {
         : (16 + Math.random() * 14);
     this.onlineSpawnTimer = 22 + Math.random() * 16;
 
-    const startGlass = this.isPrecipitating() ? 0.32 : 1.0;
+    const startGlass = this.isOutdoorPrecipitating() ? 0.32 : 1.0;
     this.glass = { userTarget: startGlass, target: startGlass, pos: startGlass, autoReturn: false };
     this.grill = { readyBuns: Math.min(5, Math.max(1, this.save.stock.buns)), maxBuns: 5, bakeTimer: 0 };
     this.persist();
@@ -3985,7 +4014,11 @@ export class GameState {
     if (!item) return 0;
     let bought = 0;
     const maxCap = this.getStockMax(item);
-    while ((this.save.stock[stockId] || 0) < maxCap && bought < 10) {
+    const minWorthwhileGap = Math.max(1, Math.ceil((item.packQty || 1) * 0.5));
+    while (bought < 10) {
+      const gap = maxCap - (this.save.stock[stockId] || 0);
+      // Never waste full pack cash on tiny leftover headroom (< 50% of a pack)!
+      if (gap < minWorthwhileGap) break;
       if (!this.buyStock(stockId)) break;
       bought++;
     }

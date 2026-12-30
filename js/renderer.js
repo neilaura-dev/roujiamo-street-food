@@ -372,16 +372,19 @@ export class GameRenderer {
       ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
     }
 
+    const isIndoor = state.isIndoorVenue ? state.isIndoorVenue() : false;
     this._drawStreetNeighborsAndRxKing(ctx, L, state);
-    particles.drawFireworksAndSnow(ctx);
-    particles.drawRainBackdrop(ctx);
+    if (!isIndoor) {
+      particles.drawFireworksAndSnow(ctx);
+      particles.drawRainBackdrop(ctx);
+    }
     this._drawCustomers(ctx, L, state);
     this._drawEmployeeAssistant(ctx, L, state);
     this._drawSlidingRainGlass(ctx, L, state, particles);
     this._drawSlopedCartRoofAndProps(ctx, L, state);
     const frontBuyer = state.getFrontCustomer();
     if (frontBuyer) this._drawMinimalBuyerBadge(ctx, L, frontBuyer, state);
-    particles.drawRoofEaveDripsAndSplashes(ctx);
+    if (!isIndoor) particles.drawRoofEaveDripsAndSplashes(ctx);
 
     this._drawStainlessCounterAndQris(ctx, L, state);
     this._drawStoveBayAndLpg(ctx, L, state);
@@ -821,7 +824,7 @@ export class GameRenderer {
   // ==================== SLOPED ROOF + UPGRADABLE SPANDUK NEON + FESTIVE LIGHTS + EXHAUST FAN ====================
   _drawSlopedCartRoofAndProps(ctx, L, state) {
     const { w, eaveY, streetH, lightSwitch } = L;
-    const isRain = state.isPrecipitating();
+    const isRain = state.isOutdoorPrecipitating ? state.isOutdoorPrecipitating() : state.isPrecipitating();
     const isDark = state.rt?.sun?.isDark || false;
     const spandukLvl = state.save.upgrades.spanduk || 1;
     const lampLvl = state.save.upgrades.lampu_kipas || 1;
@@ -1231,8 +1234,8 @@ export class GameRenderer {
     }
     const ex = L.w * 0.14;
     const ey = L.streetH - 2;
-    const isServing = !!(state.employeeBubble && state.employeeBubble.text.includes('Saji'));
-    const isCalling = !!(state.employeeBubble && state.employeeBubble.text.includes('habis'));
+    const isServing = !!(state.employeeBubble && /Antar|Kemas|Potong|Balik|Angkat|Tuang|Saji/i.test(state.employeeBubble.text));
+    const isCalling = !!(state.employeeBubble && /gosong|habis|kering/i.test(state.employeeBubble.text));
     const bob = Math.sin(this.time * (isServing ? 7.5 : 3.0)) * (isServing ? 1.8 : 1.1);
 
     ctx.save();
@@ -1383,7 +1386,8 @@ export class GameRenderer {
   _drawSlidingRainGlass(ctx, L, state, particles) {
     const { w, streetH, eaveY, glassBtn } = L;
     const openRatio = state.glass.pos;
-    const isRain = state.isPrecipitating();
+    const isIndoor = state.isIndoorVenue ? state.isIndoorVenue() : false;
+    const isRain = state.isOutdoorPrecipitating ? state.isOutdoorPrecipitating() : state.isPrecipitating();
     const glassTop = eaveY + 1, glassH = streetH - glassTop;
 
     ctx.save();
@@ -1399,7 +1403,7 @@ export class GameRenderer {
       glassGrad.addColorStop(0.5, isRain ? 'rgba(165, 200, 232, 0.14)' : 'rgba(255, 255, 255, 0.06)');
       glassGrad.addColorStop(1, isRain ? 'rgba(182, 214, 240, 0.24)' : 'rgba(205, 228, 248, 0.14)');
       ctx.fillStyle = glassGrad; ctx.fillRect(paneX, glassTop + 3, paneW, glassH - 7);
-      particles.drawGlassDroplets(ctx, paneX, glassTop + 3, paneW, glassH - 7);
+      if (!isIndoor) particles.drawGlassDroplets(ctx, paneX, glassTop + 3, paneW, glassH - 7);
       ctx.fillStyle = '#c2ccd6'; ctx.fillRect(paneX, glassTop + 2, 4, glassH - 5);
       const handleY = glassTop + glassH * 0.45;
       ctx.fillStyle = '#e2e9f0'; ctx.strokeStyle = '#384048'; ctx.lineWidth = 1.2;
@@ -1800,12 +1804,18 @@ export class GameRenderer {
     const stb = L.storeToggleBtn || { x: plate.x + 2, y: tempPillY, w: Math.min(Math.max(96, tempPillX - plate.x - 6), 192), h: 14.5 };
     const openTxt = state.closingQueueMode
       ? '⏳ Tutup stlh antrean'
-      : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Masak Dadakan`;
-    ctx.fillStyle = state.closingQueueMode ? 'rgba(154, 52, 18, 0.92)' : 'rgba(15, 36, 26, 0.92)';
-    ctx.strokeStyle = state.closingQueueMode ? '#fdba74' : 'rgba(105, 224, 131, 0.6)';
+      : (!state.storeOpen
+        ? '⏸️ Antrean Dijeda • Ketuk Buka'
+        : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Masak Dadakan`);
+    ctx.fillStyle = state.closingQueueMode
+      ? 'rgba(154, 52, 18, 0.92)'
+      : (!state.storeOpen ? 'rgba(120, 53, 15, 0.92)' : 'rgba(15, 36, 26, 0.92)');
+    ctx.strokeStyle = state.closingQueueMode
+      ? '#fdba74'
+      : (!state.storeOpen ? '#fcd34d' : 'rgba(105, 224, 131, 0.6)');
     ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.roundRect(stb.x, stb.y, stb.w, stb.h, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : '#bbf7d0';
+    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : (!state.storeOpen ? '#fef3c7' : '#bbf7d0');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 8, 8.0, 5.8, 800);
 

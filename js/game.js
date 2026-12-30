@@ -256,9 +256,7 @@ let draftHireSalary = state.getUmr2026();
 let worldFilterMode = 'id'; // id | intl
 let selectedWorldRegion = null;
 let loadedRegionSpots = [];
-let worldReturnMode = 'playing';
 let currentEmpireTab = 'branches';
-let empireReturnMode = 'playing';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
 
@@ -865,10 +863,31 @@ canvas.addEventListener('pointerup', (e) => {
   }
 });
 
+// ==================== AUTHORITATIVE MODAL PAUSE/RESUME GUARD (Zero Freeze on Chained Modals!) ====================
+const ALL_SUB_MODALS = [
+  shopModal, eatModal, walletModal, closeStoreModal,
+  empireModal, worldMapModal, eventModal, cloudModal,
+  offlineReportModal, helpModal
+];
+
+function hideAllSubModals() {
+  for (const m of ALL_SUB_MODALS) {
+    if (m) m.classList.add('hidden');
+  }
+}
+
+function syncGamePauseFromModals() {
+  const anySubOpen = ALL_SUB_MODALS.some((m) => m && !m.classList.contains('hidden'));
+  const anyFullOpen = (prepModal && !prepModal.classList.contains('hidden'))
+    || (eodModal && !eodModal.classList.contains('hidden'))
+    || (startOverlay && !startOverlay.classList.contains('hidden'));
+  if (!anySubOpen && !anyFullOpen && state.mode === 'paused') {
+    state.mode = 'playing';
+  }
+}
+
 // ==================== MODALS: REAL-TIME PREP, MENU, STAFF UMR 2026, OFFLINE REPORT, LV10 ====================
-let offlineReturnMode = 'home';
 function showOfflineReportModal(rep) {
-  offlineReturnMode = state.mode;
   if (state.mode === 'playing') state.mode = 'paused';
   offEmpName.textContent = rep.employeeName;
   const totalSales = rep.grossCash + rep.grossDana;
@@ -890,7 +909,7 @@ function showOfflineReportModal(rep) {
 btnCloseOfflineReport.addEventListener('click', () => {
   offlineReportModal.classList.add('hidden');
   state.offlineReport = null;
-  if (offlineReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  syncGamePauseFromModals();
   if (state.mode === 'home') renderPrepModal();
   updateHud();
 });
@@ -900,11 +919,7 @@ function openHomeHub(resetAll = false, isNewDay = false) {
   sound.init(); requestScreenWakeLock();
   startOverlay.classList.add('hidden');
   eodModal.classList.add('hidden');
-  shopModal.classList.add('hidden');
-  eatModal.classList.add('hidden');
-  walletModal.classList.add('hidden');
-  closeStoreModal.classList.add('hidden');
-  cloudModal.classList.add('hidden');
+  hideAllSubModals();
   hudBar.classList.add('hidden');
 
   let offlineRep = null;
@@ -934,11 +949,7 @@ function resumeFromLastSession() {
   const res = state.restoreSessionSnapshot();
   startOverlay.classList.add('hidden');
   eodModal.classList.add('hidden');
-  shopModal.classList.add('hidden');
-  eatModal.classList.add('hidden');
-  walletModal.classList.add('hidden');
-  closeStoreModal.classList.add('hidden');
-  cloudModal.classList.add('hidden');
+  hideAllSubModals();
 
   const offlineRep = state.processOfflineEmployeeShift();
   if (res.ok && res.mode === 'playing') {
@@ -1821,7 +1832,6 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
 
 // ==================== INTERACTIVE WORLD MAP MODAL (451+ Regions from the-driver-2!) ====================
 function openWorldMapModal() {
-  worldReturnMode = state.mode;
   if (state.mode === 'playing') state.mode = 'paused';
   selectedWorldRegion = null;
   loadedRegionSpots = [];
@@ -1832,7 +1842,7 @@ function openWorldMapModal() {
 
 function closeWorldMapModal() {
   worldMapModal.classList.add('hidden');
-  if (worldReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  syncGamePauseFromModals();
   if (state.mode === 'home') renderPrepModal();
   updateHud();
 }
@@ -1965,7 +1975,6 @@ btnWmPasar.addEventListener('click', () => {
 
 // ==================== BUSINESS EMPIRE, BANK/KUR/GOLD & REVIEWS MODAL (v8) ====================
 function openEmpireModal() {
-  empireReturnMode = state.mode;
   if (state.mode === 'playing') state.mode = 'paused';
   empireModal.classList.remove('hidden');
   renderEmpireModal();
@@ -1973,7 +1982,7 @@ function openEmpireModal() {
 
 function closeEmpireModal() {
   empireModal.classList.add('hidden');
-  if (empireReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  syncGamePauseFromModals();
   if (state.mode === 'home') renderPrepModal();
   updateHud();
 }
@@ -2426,7 +2435,7 @@ function renderInShiftShop() {
   shopDanaSpan.textContent = fmt(state.save.dana);
   renderShopTabInto(shopContent, currentShopTab, () => renderInShiftShop(), false);
 }
-function closeInShiftShop() { shopModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; updateHud(); }
+function closeInShiftShop() { shopModal.classList.add('hidden'); syncGamePauseFromModals(); updateHud(); }
 btnShop.addEventListener('click', openInShiftShop);
 btnCloseShop.addEventListener('click', closeInShiftShop);
 btnResumeFromShop.addEventListener('click', closeInShiftShop);
@@ -2486,7 +2495,7 @@ function renderEatModal() {
     eatContent.appendChild(mc);
   });
 }
-function closeEatModal() { eatModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; updateHud(); }
+function closeEatModal() { eatModal.classList.add('hidden'); syncGamePauseFromModals(); updateHud(); }
 btnEat.addEventListener('click', openEatModal);
 btnCloseEat.addEventListener('click', closeEatModal);
 
@@ -2561,9 +2570,7 @@ function closeWalletModal() {
   const cb = walletOnCloseCb;
   walletOnCloseCb = null;
   if (cb) cb();
-  if (state.mode === 'paused' && shopModal.classList.contains('hidden') && empireModal.classList.contains('hidden') && eatModal.classList.contains('hidden')) {
-    state.mode = 'playing';
-  }
+  syncGamePauseFromModals();
   updateHud();
 }
 btnWallet.addEventListener('click', () => openWalletModal());
@@ -2599,12 +2606,12 @@ btnCloseStore.addEventListener('click', () => {
 if (btnTogglePrepClose) {
   btnTogglePrepClose.addEventListener('click', () => {
     closeStoreModal.classList.add('hidden');
-    if (state.mode === 'paused') state.mode = 'playing';
+    syncGamePauseFromModals();
     sound.playSwitchClick();
     state.setStoreOpenMode(!state.storeOpen, stateCallbacks);
   });
 }
-btnCancelClose.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; });
+btnCancelClose.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); syncGamePauseFromModals(); });
 btnCloseAfterQueue.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); state.requestCloseAfterQueue(stateCallbacks); });
 btnCloseImmediately.addEventListener('click', () => { closeStoreModal.classList.add('hidden'); state.closeNow(stateCallbacks); });
 
@@ -2683,9 +2690,7 @@ function showEndOfDayModal() {
 }
 
 // Active Real-World Event Info Modal (tapping HUD event banner, clock/weather pill, or prep event strip!)
-let eventReturnMode = 'playing';
 function openEventModal() {
-  eventReturnMode = state.mode;
   if (state.mode === 'playing') state.mode = 'paused';
   eventModal.classList.remove('hidden');
   const ev = state.rt.events;
@@ -2741,7 +2746,7 @@ function openEventModal() {
 }
 function closeEventModal() {
   eventModal.classList.add('hidden');
-  if (eventReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  syncGamePauseFromModals();
 }
 if (eventBanner) eventBanner.addEventListener('click', openEventModal);
 if (hudRealtimePill) hudRealtimePill.addEventListener('click', openEventModal);
@@ -2749,7 +2754,6 @@ if (prepEventStrip) prepEventStrip.addEventListener('click', openEventModal);
 if (btnCloseEvent) btnCloseEvent.addEventListener('click', closeEventModal);
 
 // ==================== CLOUD FIRESTORE SAVE & RESTORE MODAL ====================
-let cloudReturnMode = 'home';
 function updateCloudUi() {
   const info = cloudSave.getStatusInfo();
   if (cloudMyIdInput) cloudMyIdInput.value = info.syncId;
@@ -2774,7 +2778,6 @@ function updateCloudUi() {
 cloudSave.onStatusChange(updateCloudUi);
 
 function openCloudModal() {
-  cloudReturnMode = state.mode;
   if (state.mode === 'playing') state.mode = 'paused';
   cloudModal.classList.remove('hidden');
   updateCloudUi();
@@ -2782,7 +2785,7 @@ function openCloudModal() {
 }
 function closeCloudModal() {
   cloudModal.classList.add('hidden');
-  if (cloudReturnMode === 'playing' && state.mode === 'paused') state.mode = 'playing';
+  syncGamePauseFromModals();
   if (state.mode === 'home') renderPrepModal();
   updateHud();
 }
@@ -2840,7 +2843,7 @@ if (btnExportOfflineCode) {
 
 btnNextDay.addEventListener('click', () => openHomeHub(false, true));
 btnHelp.addEventListener('click', () => { if (state.mode === 'playing') state.mode = 'paused'; helpModal.classList.remove('hidden'); });
-function closeHelp() { helpModal.classList.add('hidden'); if (state.mode === 'paused') state.mode = 'playing'; }
+function closeHelp() { helpModal.classList.add('hidden'); syncGamePauseFromModals(); }
 btnCloseHelp.addEventListener('click', closeHelp);
 btnCloseHelp2.addEventListener('click', closeHelp);
 let resetConfirmArmed = false;
@@ -2946,18 +2949,19 @@ function loop(ts) {
 
   state.update(dt, stateCallbacks);
   const L = renderer.layout || renderer.computeLayout(viewW, viewH);
+  const isIndoor = state.isIndoorVenue();
   if (isPlaying) {
     hands.update(dt, L, 1);
-    particles.update(dt, viewW, L.streetH, L.eaveY, state.isPrecipitating(), {
-      isSnowing: state.isSnowing(),
-      fireworksActive: !!state.rt.events.fireworksActive,
+    particles.update(dt, viewW, L.streetH, L.eaveY, state.isOutdoorPrecipitating(), {
+      isSnowing: state.isOutdoorSnowing(),
+      fireworksActive: !isIndoor && !!state.rt.events.fireworksActive,
       onFirework: () => sound.playFirework()
     });
   }
 
   if (ts - lastAmbienceTs >= 125) {
     lastAmbienceTs = ts;
-    sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isPrecipitating(), state.glass.pos, isPlaying, state.save.wokOilPct ?? 82);
+    sound.updateAmbience(state.griddle.temp, state.hasAnyMeatOnGriddle(), state.griddle.flameLevel, state.isOutdoorPrecipitating(), state.glass.pos, isPlaying, state.save.wokOilPct ?? 82);
   }
 
   if (isPlaying) {
@@ -3004,7 +3008,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=41').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=42').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
