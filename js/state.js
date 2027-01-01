@@ -60,6 +60,12 @@ import {
 } from './world_economy.js';
 
 const SAVE_KEY = 'roujiamo_indo_save_v6';
+// Harga standar jual Martabak Telor Sapi untuk porsi dasar 2 telur (bisa dinaikkan/diturunkan pemain)
+const MENU_HARGA_STANDAR = 30000;
+// Estimasi modal telur bebek per butir (tidak ada di stok pasar, dipakai untuk perhitungan HPP)
+const DUCK_EGG_COST_IDR = 4000;
+// Satu tabung LPG 3kg kira-kira cukup untuk 40 porsi (sesuai deskripsi stok)
+const LPG_PORSI_PER_TABUNG = 40;
 
 export function createInitialSave() {
   const now = Date.now();
@@ -1990,7 +1996,43 @@ export class GameState {
   }
 
   getBaseMenuPrice() {
-    return this.save.prices.beef || this.getScaledCost(30000, 'local');
+    return this.save.prices.beef || this.getScaledCost(MENU_HARGA_STANDAR, 'local');
+  }
+
+  // Modal (HPP) per porsi: telur, daging, adonan, minyak, gas LPG, bumbu, dus. Semua sudah ikut skala harga negara.
+  getHppBreakdown(chickenEggs = 2, duckEggs = 0) {
+    const unit = (id) => {
+      const it = STOCK_ITEMS.find((s) => s.id === id);
+      return it && it.packQty ? it.packCost / it.packQty : 0;
+    };
+    const rows = [
+      { name: 'Telur', cost: chickenEggs * unit('eggs') + duckEggs * DUCK_EGG_COST_IDR },
+      { name: 'Daging sapi', cost: unit('beef') },
+      { name: 'Adonan kulit', cost: unit('buns') },
+      { name: 'Minyak goreng', cost: unit('oil') },
+      { name: 'Gas LPG', cost: unit('lpg') / LPG_PORSI_PER_TABUNG },
+      { name: 'Bumbu & topping', cost: unit('veggies') + unit('spices') },
+      { name: 'Dus & kertas minyak', cost: unit('wrappers') }
+    ].map((r) => ({ name: r.name, cost: this.getScaledCost(Math.round(r.cost), 'local') }));
+    return { rows, total: rows.reduce((s, r) => s + r.cost, 0) };
+  }
+
+  // Perbandingan harga jual vs modal untuk tiap jumlah telur (2–5 telur)
+  getMenuComparison() {
+    const base = this.getBaseMenuPrice('beef');
+    return [2, 3, 4, 5].map((n) => {
+      const jual = base + this.getMartabakExtraCost({ chickenEggs: n, duckEggs: 0 });
+      const hpp = this.getHppBreakdown(n, 0);
+      const laba = jual - hpp.total;
+      return {
+        telur: n,
+        jual,
+        modal: hpp.total,
+        laba,
+        margin: jual > 0 ? Math.round((laba / jual) * 100) : 0,
+        rincian: hpp.rows
+      };
+    });
   }
 
   // ==================== REALISTIC MARTABAK TELOR SAPI 7-STAGE COOKING ENGINE ====================

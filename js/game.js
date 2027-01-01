@@ -1368,6 +1368,19 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(bCard);
 
+    // Perbandingan harga jual vs modal (bahan, minyak, gas) per jumlah telur
+    const cmp = state.getMenuComparison();
+    const cmpCard = document.createElement('div');
+    cmpCard.className = 'shop-item';
+    cmpCard.innerHTML = `
+      <div class="shop-item-info">
+        <div class="shop-item-title">📊 Jual vs Modal per porsi</div>
+        <div class="shop-item-desc">${cmp.map((c) => `${c.telur} telur: jual <strong>${fmt(c.jual)}</strong> • modal ${fmt(c.modal)} • laba ${fmt(c.laba)} (${c.margin}%)`).join('<br>')}</div>
+        <div class="shop-item-desc">Rincian modal 2 telur: ${cmp[0].rincian.map((r) => `${r.name} ${fmt(r.cost)}`).join(' • ')}</div>
+      </div>
+    `;
+    container.appendChild(cmpCard);
+
     // Transparent Unlimited Chicken Egg Pricing & Batch-Splitting Info Card!
     const eggInfoCard = document.createElement('div');
     eggInfoCard.className = 'shop-item';
