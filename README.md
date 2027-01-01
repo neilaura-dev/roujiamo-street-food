@@ -1,6 +1,6 @@
-# 🏮 Roujiamo Kaki Lima Indonesia — Street Food Simulator
+# 🏮 Martabak Telor Sapi Kaki Lima Indonesia — Street Food Simulator
 
-Game web **mobile-first** (HTML5 Canvas + Vanilla JavaScript, 60fps, PWA offline-ready) bertema simulator gerobak **Roujiamo (肉夹馍) Kaki Lima Indonesia** dengan sudut pandang **First-Person POV** dan **dua pisau cincang kembar**.
+Game web **mobile-first** (HTML5 Canvas + Vanilla JavaScript, 60fps, PWA offline-ready) bertema simulator gerobak **Martabak Telor Sapi Kaki Lima Indonesia** dengan sudut pandang **First-Person POV** dan **dua pisau cincang kembar**.
 
 ## ✨ Fitur Utama
 - **Nuansa Kaki Lima Malam Indonesia (Rupiah & 17.00–02.00 WIB):**

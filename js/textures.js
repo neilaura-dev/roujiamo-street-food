@@ -221,7 +221,7 @@ class TextureLibrary {
     return c;
   }
 
-  // Indonesian street-food oil-proof kraft paper sleeve ("ROUJIAMO ENAK")
+  // Indonesian street-food oil-proof kraft paper sleeve ("MARTABAK ENAK")
   _makeWrapperSprite(w, h) {
     const c = createCanvas(w, h);
     const ctx = c.getContext('2d');
@@ -262,7 +262,7 @@ class TextureLibrary {
     ctx.font = 'bold 14px -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('ROUJIAMO', w * 0.5, h * 0.48);
+    ctx.fillText('MARTABAK', w * 0.5, h * 0.48);
     ctx.font = 'bold 10px -apple-system, sans-serif';
     ctx.fillText('KAKI LIMA', w * 0.5, h * 0.61);
     ctx.restore();
