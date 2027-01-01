@@ -199,14 +199,17 @@ export class GameRenderer {
       w: batchBtnW,
       h: 16
     }));
+    // Baris tombol api (Mati/Kecil/Sedang/Besar) dipasang tepat di bawah wajan, supaya dekat dengan area masak
+    const flameRowH = Math.max(18, Math.min(24, Math.round(upperH * 0.2)));
+    const wokH = upperH - flameRowH - 3;
     const wokZone = {
       slotIndex: 0,
       x: innerX + doughW + gap,
       y: bodyY,
       w: wokW,
-      h: upperH,
+      h: wokH,
       cx: innerX + doughW + gap + wokW / 2,
-      cy: bodyY + upperH / 2
+      cy: bodyY + wokH / 2
     };
 
     // Lower Work Row: Left = Stainless Mixing Cup + Unlimited +🥚Telur Ayam | Mid = Talenan Kape & Packing | Right = Dus + Buang
@@ -307,12 +310,12 @@ export class GameRenderer {
 
     const flameBarX = oilTank.x + oilTank.w + 5;
     const flameBarW = Math.max(100, w - pad - flameBarX - 1);
-    const flameBtnW = (flameBarW - 6) / 4;
-    const flameBtnH = Math.max(18, Math.min(24, Math.round(stoveBayH * 0.44)));
+    const flameBtnW = (wokW - 6) / 4;
+    const flameBtnH = flameRowH;
     const flameBtns = FLAME_LEVELS.map((fl, idx) => ({
       ...fl,
-      x: flameBarX + idx * (flameBtnW + 2),
-      y: stoveBayY + stoveBayH - flameBtnH,
+      x: wokZone.x + idx * (flameBtnW + 2),
+      y: wokZone.y + wokZone.h + 3,
       w: flameBtnW,
       h: flameBtnH
     }));
@@ -1586,6 +1589,23 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  // Tombol api di bawah wajan: digambar setelah area masak supaya tidak tertutup plate
+  _drawFlameButtons(ctx, L, state) {
+    const { flameBtns } = L;
+    ctx.save();
+    for (const btn of flameBtns) {
+      const active = state.griddle.flameLevel === btn.level;
+      ctx.fillStyle = active ? btn.color : 'rgba(34, 30, 32, 0.92)';
+      ctx.strokeStyle = active ? '#fff3cc' : 'rgba(200, 190, 180, 0.28)';
+      ctx.lineWidth = active ? 1.8 : 1;
+      ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = active ? '#ffffff' : '#d6ccc2';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, btn.short, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5, btn.w - 4, 9, 6.6, 800);
+    }
+    ctx.restore();
+  }
+
   _drawStoveBayAndLpg(ctx, L, state) {
     const { w, workTop, workH, lpgTank, oilTank, burnerFlameZone, flameBtns } = L;
     ctx.save();
@@ -1622,17 +1642,6 @@ export class GameRenderer {
     } else if (state.save.lpgPercent <= 0) {
       ctx.fillStyle = '#fca5a5'; ctx.font = '800 9.5px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('LPG HABIS', burnerFlameZone.x + burnerFlameZone.w / 2, burnerFlameZone.y + burnerFlameZone.h / 2);
-    }
-
-    for (const btn of flameBtns) {
-      const active = state.griddle.flameLevel === btn.level;
-      ctx.fillStyle = active ? btn.color : 'rgba(34, 30, 32, 0.92)';
-      ctx.strokeStyle = active ? '#fff3cc' : 'rgba(200, 190, 180, 0.28)';
-      ctx.lineWidth = active ? 1.8 : 1;
-      ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = active ? '#ffffff' : '#d6ccc2';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, btn.short, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5, btn.w - 4, 9, 6.6, 800);
     }
 
     const pct = Math.round(state.save.lpgPercent), isUpgraded = (state.save.upgrades.lpg_tank || 1) >= 3, isLow = pct <= 20;
@@ -1830,6 +1839,7 @@ export class GameRenderer {
     this._drawCutBoardStation(ctx, L.cutZone, state, hands);
     this._drawMartabakBoxStack(ctx, L.boxZone, state);
     this._drawPlateBtn(ctx, L.trashBtn, '🗑️ Buang', false, true);
+    this._drawFlameButtons(ctx, L, state);
     ctx.restore();
   }
 
