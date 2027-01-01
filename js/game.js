@@ -576,7 +576,8 @@ function isiDokBahan() {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.dok = it.id;
-    b.textContent = it.short;
+    b.innerHTML = `${it.short}<small></small>`;
+    b.dataset.stockKey = it.stockKey;
     b.setAttribute('aria-label', it.name);
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); dokTap(it.id, b); });
     dokEl.appendChild(b);
@@ -594,6 +595,16 @@ let dokTerakhirAktif = null;
 setInterval(() => {
   const aktif = state.mode === 'playing';
   if (aktif !== dokTerakhirAktif) { dokTerakhirAktif = aktif; resizeCanvas(); }
+  // Stok tiap bahan tampil kecil di tombol dok (menggantikan baki atas)
+  if (dokEl && state.save && state.save.stock) {
+    for (const b of dokEl.querySelectorAll('button[data-stock-key]')) {
+      const small = b.querySelector('small');
+      const n = Math.max(0, Math.floor(state.save.stock[b.dataset.stockKey] || 0));
+      const txt = String(n);
+      if (small && small.textContent !== txt) small.textContent = txt;
+      b.classList.toggle('habis', n <= 0);
+    }
+  }
 }, 300);
 isiDokBahan();
 

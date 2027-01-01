@@ -1139,4 +1139,7 @@ button {
   -webkit-user-select: none;
 }
 #dok-bahan button:active { transform: scale(0.94); background: #334155; }
+#dok-bahan button small { display: block; font-size: 10px; font-weight: 800; color: #fde68a; margin-top: 1px; }
+#dok-bahan button.habis { opacity: 0.45; }
+#dok-bahan button.habis small { color: #fca5a5; }
 #dok-bahan .sep { width: 1px; background: #334155; margin: 4px 2px; }

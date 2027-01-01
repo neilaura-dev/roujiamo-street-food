@@ -90,42 +90,15 @@ export class GameRenderer {
     // Row 0: 4 Isian Kocokan Gelas (🥩Sapi | 🧅B.Grg | 🥬D.Bwg | 🌶️Rawit)
     // Row 1: 3 Pelengkap Packing Dus (🥒Acar | 🍯Kecap | 🌶️Sambal) + "PACKING DUS" badge!
     const counterTop = streetH;
-    const trayZoneH = isLand
-      ? Math.max(52, Math.min(72, Math.round(h * 0.165)))
-      : Math.max(88, Math.min(104, Math.round(h * 0.124)));
+    // Baki bahan dipindah ke dok bawah (tombol + stok), jadi rak atas cukup sebagai strip tipis untuk QRIS
+    const trayZoneH = isLand ? Math.max(44, Math.min(54, Math.round(h * 0.13))) : 50;
 
     const workTop = counterTop + trayZoneH;
     const workH = isLand ? Math.max(120, h - workTop) : Math.max(180, h - workTop);
 
-    const trayMarginL = sideRailW + pad + 4;
-    const trayMarginR = pad + 3;
-    const availTrayW = w - trayMarginL - trayMarginR;
-    const trayGapX = Math.max(2.5, Math.round(w * 0.008));
-    const trayGapY = Math.max(3, Math.round(trayZoneH * 0.05));
-    const trayH = (trayZoneH - trayGapY * 3 - 6) / 2;
-
+    // Tidak ada baki bahan di rak atas lagi: trays & tag PACKING DUS dinonaktifkan, area masak ambil ruang itu.
     const trays = [];
-    const row0W = (availTrayW - trayGapX * (CUP_INGREDIENTS.length - 1)) / CUP_INGREDIENTS.length;
-    CUP_INGREDIENTS.forEach((item, idx) => {
-      const x = trayMarginL + idx * (row0W + trayGapX);
-      const y = counterTop + 5 + trayGapY * 0.5;
-      trays.push({ ...item, x, y, w: row0W, h: trayH, cx: x + row0W / 2, cy: y + trayH / 2 });
-    });
-
-    const packTagW = Math.min(54, Math.max(40, Math.round(availTrayW * 0.155)));
-    const row1AvailW = availTrayW - packTagW - trayGapX;
-    const row1W = (row1AvailW - trayGapX * (BOX_CONDIMENTS.length - 1)) / BOX_CONDIMENTS.length;
-    const packRowTag = {
-      x: trayMarginL,
-      y: counterTop + 5 + trayGapY * 1.5 + trayH,
-      w: packTagW,
-      h: trayH
-    };
-    BOX_CONDIMENTS.forEach((item, idx) => {
-      const x = trayMarginL + packTagW + trayGapX + idx * (row1W + trayGapX);
-      const y = packRowTag.y;
-      trays.push({ ...item, x, y, w: row1W, h: trayH, cx: x + row1W / 2, cy: y + trayH / 2 });
-    });
+    const packRowTag = null;
 
     const qrisStand = {
       x: pad,
