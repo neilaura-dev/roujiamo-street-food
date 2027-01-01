@@ -7,6 +7,8 @@
 // - Real-Life Economy: Ojol 18% Commission, Daily Fluctuating Market Prices, Spoilage vs Freezer Lv1-10, Data Quota, Hygiene, Health/Medicine
 
 import {
+  CUP_INGREDIENTS,
+  BOX_CONDIMENTS,
   STOCK_ITEMS,
   UPGRADES,
   VEHICLES,
@@ -278,6 +280,7 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
 }
 
 function resizeCanvas() {
+  if (appShell) appShell.classList.toggle('dok-on', state.mode === 'playing'); /* dok bahan di bawah saat main */
   // Lock #app-shell height strictly to real visible viewport (works cleanly on 360px-tall mobile landscape screens!)
   if (appShell) {
     const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -286,7 +289,7 @@ function resizeCanvas() {
   }
   const safeBot = safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0;
   renderer.setSafeBottom(safeBot);
-  const rect = canvas.parentElement.getBoundingClientRect();
+  const rect = canvas.getBoundingClientRect();
   // Cap DPR to 1.5 on phones (cuts GPU pixel fill work by 44% -> keeps phone cool while razor-sharp!)
   const maxDpr = (window.innerWidth || 400) <= 900 ? 1.5 : 2;
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
@@ -563,6 +566,37 @@ function actionAddEgg() {
     : (res.tier ? ` • ${res.tier.tier}!` : '');
   particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, `🥚 +Telur Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
 }
+
+/* Dok bahan di bawah layar: tombol bahan yang sama dengan baki atas, dijangkau ibu jari */
+const dokEl = document.getElementById('dok-bahan');
+function isiDokBahan() {
+  if (!dokEl || dokEl.childElementCount) return;
+  const semua = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS];
+  semua.forEach((it, i) => {
+    if (i === CUP_INGREDIENTS.length) { const sp = document.createElement('span'); sp.className = 'sep'; dokEl.appendChild(sp); }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.dok = it.id;
+    b.textContent = it.short;
+    b.setAttribute('aria-label', it.name);
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); dokTap(it.id, b); });
+    dokEl.appendChild(b);
+  });
+}
+function dokTap(id, btn) {
+  if (state.mode !== 'playing') return;
+  sound.init(); requestScreenWakeLock();
+  const item = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS].find((x) => x.id === id);
+  if (!item) return;
+  const r = btn.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+  actionTapTrayBasin({ ...item, cx: r.left + r.width / 2 - c.left, cy: r.top + r.height / 2 - c.top });
+}
+let dokTerakhirAktif = null;
+setInterval(() => {
+  const aktif = state.mode === 'playing';
+  if (aktif !== dokTerakhirAktif) { dokTerakhirAktif = aktif; resizeCanvas(); }
+}, 300);
+isiDokBahan();
 
 function actionTapTrayBasin(item) {
   const L = renderer.layout;
