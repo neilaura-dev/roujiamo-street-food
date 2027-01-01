@@ -1,4 +1,4 @@
-const CACHE_NAME = 'martabak-telor-sim-v55';
+const CACHE_NAME = 'martabak-telor-sim-v56';
 const STATIC_IMAGES = [
   './icon.svg',
   './img/icon-192.png',
@@ -22,7 +22,35 @@ const STATIC_IMAGES = [
   './img/sprites/basin_bawang_goreng.png',
   './img/sprites/basin_acar_timun.png',
   './img/sprites/basin_sambal_cabai.png',
-  './img/sprites/basin_kecap_kaldu.png'
+  './img/sprites/basin_kecap_kaldu.png',
+  './img/sprites/realWokPan.png',
+  './img/sprites/realDoughStretched.png',
+  './img/sprites/lpgMelon.png',
+  './img/sprites/lpgBright.png',
+  './img/sprites/bottles.png',
+  './img/sprites/bottlesPro.png',
+  './img/sprites/tissueCloth.png',
+  './img/sprites/tissuePro.png',
+  './img/sprites/qrisStand.png',
+  './img/sprites/cutBoardWood.png',
+  './img/sprites/kapeResting.png',
+  './img/sprites/sutilResting.png',
+  './img/sprites/realWaitingChairPlastic.png',
+  './img/sprites/realWaitingBenchWood.png',
+  './img/sprites/realWaitingCafeSet.png',
+  './img/sprites/realHandKneadLeft.png',
+  './img/sprites/realHandKneadRight.png',
+  './img/sprites/realHandSutil.png',
+  './img/sprites/realHandKape.png',
+  './img/sprites/employeeStand.png',
+  './img/sprites/cust_indo_m1.png',
+  './img/sprites/cust_indo_f1.png',
+  './img/sprites/cust_indo_m2.png',
+  './img/sprites/cust_indo_f2.png',
+  './img/sprites/cust_ojol_green.png',
+  './img/sprites/cust_ojol_orange.png',
+  './img/sprites/cust_global_m1.png',
+  './img/sprites/cust_global_f1.png'
 ];
 
 self.addEventListener('install', (event) => {

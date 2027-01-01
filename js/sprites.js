@@ -72,20 +72,31 @@ class SpriteManager {
     this._loadImage('ruko_indo', './img/lingkungan/ruko_indo.png');
     this._loadImage('ruko_modern', './img/lingkungan/ruko_indo_modern.png');
 
-    // REAL PHOTOREALISTIC TRANSPARENT FOOD SPRITES (Studio food photography cutouts!)
+    // REAL PHOTOREALISTIC TRANSPARENT FOOD, HARDWARE, PROPS, POV HANDS, EMPLOYEE & CUSTOMER SPRITES (44 PNG cutouts!)
     const realFoodSprites = [
       'beefChunks', 'tray_telur',
       'basin_cabai_rawit', 'basin_daun_bawang', 'basin_bawang_goreng',
       'basin_acar_timun', 'basin_sambal_cabai', 'basin_kecap_kaldu',
-      // AUTHENTIC PHOTOREALISTIC MARTABAK TELOR SPRITES!
+      // AUTHENTIC PHOTOREALISTIC MARTABAK TELOR FOOD STAGES
       'martabakDoughBowl', 'martabakOpen', 'martabakPale', 'martabakGolden',
-      'martabakCut', 'martabakBoxOpen', 'martabakBoxClosed', 'martabakCup'
+      'martabakCut', 'martabakBoxOpen', 'martabakBoxClosed', 'martabakCup',
+      // WAVE 2: PHOTOREALISTIC HARDWARE, COUNTER PROPS & WORKBENCH TOOLS
+      'realWokPan', 'realDoughStretched', 'lpgMelon', 'lpgBright',
+      'bottles', 'bottlesPro', 'tissueCloth', 'tissuePro', 'qrisStand',
+      'cutBoardWood', 'kapeResting', 'sutilResting',
+      // WAVE 2: PHOTOREALISTIC WAITING CHAIRS + UMBRELLAS & POV CHEF HANDS
+      'realWaitingChairPlastic', 'realWaitingBenchWood', 'realWaitingCafeSet',
+      'realHandKneadLeft', 'realHandKneadRight', 'realHandSutil', 'realHandKape',
+      // WAVE 2: PHOTOREALISTIC EMPLOYEE, WALK-IN CUSTOMERS, OJOL DRIVERS & GLOBAL TOURISTS
+      'employeeStand',
+      'cust_indo_m1', 'cust_indo_f1', 'cust_indo_m2', 'cust_indo_f2',
+      'cust_ojol_green', 'cust_ojol_orange', 'cust_global_m1', 'cust_global_f1'
     ];
     for (const key of realFoodSprites) {
       this._loadImage(key, `./img/sprites/${key}.png`);
     }
 
-    // Surfaces & Props
+    // Surfaces & Lightweight Instant Fallbacks (replaced seamlessly once studio PNG cutouts finish decoding!)
     this.proc.stainless = this._makeStainless(256, 256);
     this.proc.zincPlate = this._makeHotZincPlate(480, 290);
     this.proc.qrisStand = this._makeQrisDanaStand(120, 155);
@@ -96,9 +107,9 @@ class SpriteManager {
     this.proc.lpgMelon = this._makeLpgCylinder(110, 145, false);
     this.proc.lpgBright = this._makeLpgCylinder(110, 145, true);
 
-    // HIGH-RES TEXTURED REALISTIC MARTABAK HARDWARE, DOUGH, CHAIRS & POV HANDS SPRITES
-    this.proc.realWokPan = this._makeRealisticCastIronWok(340, 320);
-    this.proc.realDoughStretched = this._makeRealisticStretchedDough(260, 240);
+    // Lightweight instant fallbacks for Hardware, Dough, Chairs & POV Hands (zero slow FBM boot loops!)
+    this.proc.realWokPan = this._makeRealisticCastIronWok(180, 152);
+    this.proc.realDoughStretched = this._makeRealisticStretchedDough(160, 160);
     this.proc.realWaitingChairPlastic = this._makeWaitingChairPlastic(140, 175);
     this.proc.realWaitingBenchWood = this._makeWaitingBenchWood(240, 195);
     this.proc.realWaitingCafeSet = this._makeWaitingCafeSet(265, 205);
@@ -1016,29 +1027,15 @@ class SpriteManager {
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.ellipse(cx, cy, rx + 2.5, ry + 2.5, 0, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
 
-    // 3. FBM bump-mapped seasoned black cast-iron cooking interior!
+    // 3. Fast seasoned black cast-iron interior fallback (zero blocking FBM loop while realWokPan.png loads!)
     ctx.save();
     ctx.beginPath(); ctx.ellipse(cx, cy, rx - 4, ry - 4, 0, 0, Math.PI * 2); ctx.clip();
-    const img = ctx.createImageData(w, h);
-    const d = img.data;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const dx = (x - cx) / rx, dy = (y - cy) / ry;
-        const r2 = dx * dx + dy * dy;
-        if (r2 > 1.02) continue;
-        const n = fbm(x * 0.09, y * 0.09, 771, 3);
-        const micro = hash2(x, y, 313) * 0.14;
-        const radial = Math.max(0, 1 - Math.sqrt(r2));
-        // Seasoned blue-black iron with warm oil patina toward center
-        const lum = 20 + n * 24 + micro * 16 + radial * 14;
-        const idx = (y * w + x) * 4;
-        d[idx] = Math.min(255, lum + radial * 16);
-        d[idx + 1] = Math.min(255, lum + radial * 9);
-        d[idx + 2] = Math.min(255, lum + 2);
-        d[idx + 3] = 255;
-      }
-    }
-    ctx.putImageData(img, 0, 0);
+    const ironGrad = ctx.createRadialGradient(cx - rx * 0.16, cy - ry * 0.16, 4, cx, cy, rx);
+    ironGrad.addColorStop(0, '#3a322c');
+    ironGrad.addColorStop(0.55, '#221e1c');
+    ironGrad.addColorStop(1, '#111010');
+    ctx.fillStyle = ironGrad;
+    ctx.fillRect(0, 0, w, h);
 
     // Subtle concentric lathe marks & seasoned oil gloss
     ctx.strokeStyle = 'rgba(255, 224, 178, 0.05)';
@@ -1056,35 +1053,18 @@ class SpriteManager {
     return c;
   }
 
-  // ==================== REALISTIC STRETCHED PAPER-THIN MARTABAK DOUGH SHEET SPRITE ====================
+  // ==================== LIGHTWEIGHT FALLBACK STRETCHED MARTABAK DOUGH SHEET ====================
   _makeRealisticStretchedDough(w, h) {
     const c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
     const cx = w * 0.5, cy = h * 0.5;
     const rx = w * 0.44, ry = h * 0.44;
-    const img = ctx.createImageData(w, h);
-    const d = img.data;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const dx = (x - cx) / rx, dy = (y - cy) / ry;
-        const ang = Math.atan2(dy, dx);
-        const wobble = 0.92 + Math.sin(ang * 5 + 0.7) * 0.045 + Math.cos(ang * 3 - 0.5) * 0.04;
-        const r = Math.hypot(dx, dy) / wobble;
-        if (r > 1.0) continue;
-        const n = fbm(x * 0.055, y * 0.055, 919, 3);
-        const foldRipple = Math.sin((dx * 7 + dy * 5) + n * 4) * 0.06;
-        // Paper-thin translucent center, slightly thicker creamy-white oil-kissed outer rim!
-        const edgeThick = Math.pow(r, 2.2);
-        const alpha = r > 0.93 ? Math.max(0, (1 - r) / 0.07) : (0.76 + edgeThick * 0.20 + n * 0.06);
-        const bright = 242 + (n - 0.5) * 20 + foldRipple * 26;
-        const idx = (y * w + x) * 4;
-        d[idx] = Math.min(255, Math.max(0, bright + 6));
-        d[idx + 1] = Math.min(255, Math.max(0, bright - 4 - edgeThick * 6));
-        d[idx + 2] = Math.min(255, Math.max(0, bright - 24 - edgeThick * 18));
-        d[idx + 3] = Math.min(255, Math.max(0, Math.round(alpha * 255)));
-      }
-    }
-    ctx.putImageData(img, 0, 0);
+    const dg = ctx.createRadialGradient(cx - rx * 0.18, cy - ry * 0.18, 4, cx, cy, rx);
+    dg.addColorStop(0, 'rgba(255, 252, 240, 0.88)');
+    dg.addColorStop(0.72, 'rgba(244, 232, 200, 0.94)');
+    dg.addColorStop(1, 'rgba(224, 202, 156, 0.96)');
+    ctx.fillStyle = dg;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
     // Oily wet specular shine across stretched dough
     const gloss = ctx.createRadialGradient(cx - rx * 0.24, cy - ry * 0.24, 4, cx, cy, rx * 0.75);
     gloss.addColorStop(0, 'rgba(255, 255, 255, 0.36)');

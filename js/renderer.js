@@ -145,7 +145,6 @@ export class GameRenderer {
       w: sideRailW,
       h: Math.max(24, plateY + plateH - (walletBtn.y + walletBtn.h + 4) - 1)
     };
-    const tissueBox = { x: w - 18, y: plateY + 4, w: 14, h: 14 };
 
     // ==================== CLEAN PORTRAIT-FIRST GEROBAK MARTABAK WORKBENCH ====================
     // Top Strip: Live Made-to-Order Ticket Bar (cup + packing box checklist!)
@@ -322,6 +321,13 @@ export class GameRenderer {
 
     const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: Math.max(14, stoveBayH - flameBtnH - 2) };
     const glassBtn = { x: w - 82, y: streetH - 22, w: 76, h: 19 };
+    // Rest tissue/serbet (or upgraded glass kerupuk jar + teak tissue box) neatly on right side of the front teak counter strip!
+    const tissueBox = {
+      x: w - pad - 66,
+      y: counterTop + 5,
+      w: 62,
+      h: Math.max(30, trayZoneH - 9)
+    };
     const bagZone = { x: w * 0.10, y: eaveY + 8, w: w * 0.50, h: streetH - eaveY - 10, cx: w * 0.34, cy: streetH * 0.78 };
     const tempPillW = 54;
     const tempPillX = plateX + plateW - tempPillW - 2;
@@ -1028,7 +1034,7 @@ export class GameRenderer {
       ctx.translate(cx, baseY + breathe);
       ctx.scale(scale, scale);
       if (!isFrontAtCounter && !c.leaving) ctx.globalAlpha = 0.94;
-      this._drawRealisticCharacter(ctx, c, isFrontAtCounter, frontCust && c.id === frontCust.id && allReadyForFront, isSeated);
+      this._drawRealisticCharacter(ctx, c, isFrontAtCounter, frontCust && c.id === frontCust.id && allReadyForFront, isSeated, state);
       ctx.restore();
     }
   }
@@ -1055,91 +1061,135 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  _drawRealisticCharacter(ctx, c, isFront, readyToReceive, isSeated = false) {
+  _getCustomerSpriteKey(c, state) {
+    if (c.isOjol) {
+      return c.platform?.id === 'shopeefood' ? 'cust_ojol_orange' : 'cust_ojol_green';
+    }
+    const st = c.style || {};
+    const nm = st.name || '';
+    if (st.hat === 'hijab') return 'cust_indo_f1';
+    if (state?.save?.geo?.isInternational) {
+      const isFemaleIntl = /^(Hannah|Clara|Emma|Yuki|Haruka|Mei|Fatima|Aisha|Sarah|Chloe)$/i.test(nm);
+      const isEastAsia = /^(Kenji|Yuki|Haruka|Min-jun|Mei)$/i.test(nm);
+      if (isEastAsia) return isFemaleIntl ? 'cust_indo_f2' : 'cust_indo_m1';
+      return isFemaleIntl ? 'cust_global_f1' : 'cust_global_m1';
+    }
+    if (st.hat === 'peci' || st.glasses || /^(Pak|Bang)/i.test(nm)) return 'cust_indo_m2';
+    if (/^(Mbak|Kak|Teh|Ibu)/i.test(nm)) return 'cust_indo_f2';
+    // Vary young Indonesian male buyers so adjacent customers don't look identical
+    return (c.id % 3 === 0) ? 'cust_indo_m2' : 'cust_indo_m1';
+  }
+
+  _drawRealisticCharacter(ctx, c, isFront, readyToReceive, isSeated = false, state = null) {
     const st = c.style;
-    const isBlinking = ((this.time + c.id * 1.7) % 4.6) > 4.46;
+    const sprKey = this._getCustomerSpriteKey(c, state);
+    const charImg = sprites.get(sprKey);
 
-    const coat = ctx.createLinearGradient(-38, -68, 38, 6);
-    coat.addColorStop(0, st.jacket); coat.addColorStop(0.65, st.jacket); coat.addColorStop(1, '#121216');
-    ctx.fillStyle = coat;
-    ctx.beginPath(); ctx.moveTo(-38, 6); ctx.bezierCurveTo(-38, -32, -33, -55, -16, -63); ctx.lineTo(16, -63); ctx.bezierCurveTo(33, -55, 38, -32, 38, 6); ctx.closePath(); ctx.fill();
-
-    if (c.isOjol && st.jacketAccent) {
-      ctx.fillStyle = st.jacketAccent;
-      ctx.beginPath(); ctx.moveTo(-36, 6); ctx.lineTo(-28, -50); ctx.lineTo(-16, -62); ctx.lineTo(-13, 6); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(36, 6); ctx.lineTo(28, -50); ctx.lineTo(16, -62); ctx.lineTo(13, 6); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)'; ctx.fillRect(-13, -38, 26, 2.6);
-      ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(0, 6); ctx.stroke();
+    if (charImg && charImg.width && charImg.height) {
+      const targetH = 114;
+      const drawW = targetH * (charImg.width / charImg.height);
+      const drawH = targetH;
+      // Subtle grounded rim light & soft shadow silhouette behind real character cutout
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2, drawW * 0.42, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.drawImage(charImg, -drawW / 2, 6 - drawH, drawW, drawH);
+      // Warm evening cart glow cast softly across shoulder edge when front at counter
+      if (isFront) {
+        const rim = ctx.createLinearGradient(0, -drawH * 0.35, 0, 6);
+        rim.addColorStop(0, 'rgba(255, 224, 150, 0)');
+        rim.addColorStop(1, 'rgba(255, 210, 120, 0.16)');
+        ctx.fillStyle = rim;
+        ctx.fillRect(-drawW * 0.45, -drawH * 0.35, drawW * 0.9, drawH * 0.35 + 6);
+      }
+      ctx.restore();
     } else {
-      ctx.fillStyle = st.shirt;
-      ctx.beginPath(); ctx.moveTo(-11, -62); ctx.lineTo(0, -37); ctx.lineTo(11, -62); ctx.closePath(); ctx.fill();
-    }
+      const isBlinking = ((this.time + c.id * 1.7) % 4.6) > 4.46;
 
-    ctx.strokeStyle = 'rgba(255, 232, 180, 0.34)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(-30, -52); ctx.quadraticCurveTo(-18, -64, -10, -63); ctx.moveTo(10, -63); ctx.quadraticCurveTo(18, -64, 30, -52); ctx.stroke();
+      const coat = ctx.createLinearGradient(-38, -68, 38, 6);
+      coat.addColorStop(0, st.jacket); coat.addColorStop(0.65, st.jacket); coat.addColorStop(1, '#121216');
+      ctx.fillStyle = coat;
+      ctx.beginPath(); ctx.moveTo(-38, 6); ctx.bezierCurveTo(-38, -32, -33, -55, -16, -63); ctx.lineTo(16, -63); ctx.bezierCurveTo(33, -55, 38, -32, 38, 6); ctx.closePath(); ctx.fill();
 
-    const neckGrad = ctx.createLinearGradient(0, -76, 0, -58);
-    neckGrad.addColorStop(0, '#8c5a3c'); neckGrad.addColorStop(0.55, st.skin); neckGrad.addColorStop(1, '#b88360');
-    ctx.fillStyle = neckGrad; ctx.beginPath(); ctx.roundRect(-7.5, -75, 15, 17, 4); ctx.fill();
+      if (c.isOjol && st.jacketAccent) {
+        ctx.fillStyle = st.jacketAccent;
+        ctx.beginPath(); ctx.moveTo(-36, 6); ctx.lineTo(-28, -50); ctx.lineTo(-16, -62); ctx.lineTo(-13, 6); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(36, 6); ctx.lineTo(28, -50); ctx.lineTo(16, -62); ctx.lineTo(13, 6); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)'; ctx.fillRect(-13, -38, 26, 2.6);
+        ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(0, 6); ctx.stroke();
+      } else {
+        ctx.fillStyle = st.shirt;
+        ctx.beginPath(); ctx.moveTo(-11, -62); ctx.lineTo(0, -37); ctx.lineTo(11, -62); ctx.closePath(); ctx.fill();
+      }
 
-    if (st.hat === 'hijab') {
-      const hGrad = ctx.createLinearGradient(-24, -105, 24, -48);
-      hGrad.addColorStop(0, st.hijabColor || '#a84452'); hGrad.addColorStop(1, '#4a1d24');
-      ctx.fillStyle = hGrad;
-      ctx.beginPath(); ctx.ellipse(0, -86, 23.5, 28, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-23, -72); ctx.quadraticCurveTo(0, -40, 23, -72); ctx.lineTo(20, -52); ctx.quadraticCurveTo(0, -34, -20, -52); ctx.closePath(); ctx.fill();
-    }
+      ctx.strokeStyle = 'rgba(255, 232, 180, 0.34)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-30, -52); ctx.quadraticCurveTo(-18, -64, -10, -63); ctx.moveTo(10, -63); ctx.quadraticCurveTo(18, -64, 30, -52); ctx.stroke();
 
-    if (st.hat !== 'hijab' && st.hat !== 'helmet') {
-      ctx.fillStyle = st.skin;
-      ctx.beginPath(); ctx.ellipse(-18.5, -86, 3.6, 5.8, -0.1, 0, Math.PI * 2); ctx.ellipse(18.5, -86, 3.6, 5.8, 0.1, 0, Math.PI * 2); ctx.fill();
-    }
+      const neckGrad = ctx.createLinearGradient(0, -76, 0, -58);
+      neckGrad.addColorStop(0, '#8c5a3c'); neckGrad.addColorStop(0.55, st.skin); neckGrad.addColorStop(1, '#b88360');
+      ctx.fillStyle = neckGrad; ctx.beginPath(); ctx.roundRect(-7.5, -75, 15, 17, 4); ctx.fill();
 
-    const faceGrad = ctx.createRadialGradient(-4, -92, 4, 0, -85, 24);
-    faceGrad.addColorStop(0, '#f5d2b3'); faceGrad.addColorStop(0.55, st.skin); faceGrad.addColorStop(1, '#9c6745');
-    ctx.fillStyle = faceGrad;
-    ctx.beginPath(); ctx.moveTo(-18, -94); ctx.quadraticCurveTo(-19, -76, -10, -68); ctx.quadraticCurveTo(0, -63, 10, -68); ctx.quadraticCurveTo(19, -76, 18, -94); ctx.quadraticCurveTo(18, -109, 0, -109); ctx.quadraticCurveTo(-18, -109, -18, -94); ctx.closePath(); ctx.fill();
+      if (st.hat === 'hijab') {
+        const hGrad = ctx.createLinearGradient(-24, -105, 24, -48);
+        hGrad.addColorStop(0, st.hijabColor || '#a84452'); hGrad.addColorStop(1, '#4a1d24');
+        ctx.fillStyle = hGrad;
+        ctx.beginPath(); ctx.ellipse(0, -86, 23.5, 28, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-23, -72); ctx.quadraticCurveTo(0, -40, 23, -72); ctx.lineTo(20, -52); ctx.quadraticCurveTo(0, -34, -20, -52); ctx.closePath(); ctx.fill();
+      }
 
-    ctx.strokeStyle = '#241814'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-11.5, -92.5); ctx.quadraticCurveTo(-7.5, -94.2, -3.5, -92.2); ctx.moveTo(3.5, -92.2); ctx.quadraticCurveTo(7.5, -94.2, 11.5, -92.5); ctx.stroke();
+      if (st.hat !== 'hijab' && st.hat !== 'helmet') {
+        ctx.fillStyle = st.skin;
+        ctx.beginPath(); ctx.ellipse(-18.5, -86, 3.6, 5.8, -0.1, 0, Math.PI * 2); ctx.ellipse(18.5, -86, 3.6, 5.8, 0.1, 0, Math.PI * 2); ctx.fill();
+      }
 
-    if (isBlinking) {
-      ctx.strokeStyle = '#2b1b16'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(-10.5, -87); ctx.quadraticCurveTo(-7, -85.5, -3.8, -87); ctx.moveTo(3.8, -87); ctx.quadraticCurveTo(7, -85.5, 10.5, -87); ctx.stroke();
-    } else {
-      [-7.2, 7.2].forEach((ex) => {
-        ctx.fillStyle = '#faf6f0'; ctx.beginPath(); ctx.ellipse(ex, -87.2, 3.6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#211612'; ctx.beginPath(); ctx.arc(ex, -87.2, 1.9, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.arc(ex - 0.7, -88.0, 0.65, 0, Math.PI * 2); ctx.fill();
-      });
-    }
+      const faceGrad = ctx.createRadialGradient(-4, -92, 4, 0, -85, 24);
+      faceGrad.addColorStop(0, '#f5d2b3'); faceGrad.addColorStop(0.55, st.skin); faceGrad.addColorStop(1, '#9c6745');
+      ctx.fillStyle = faceGrad;
+      ctx.beginPath(); ctx.moveTo(-18, -94); ctx.quadraticCurveTo(-19, -76, -10, -68); ctx.quadraticCurveTo(0, -63, 10, -68); ctx.quadraticCurveTo(19, -76, 18, -94); ctx.quadraticCurveTo(18, -109, 0, -109); ctx.quadraticCurveTo(-18, -109, -18, -94); ctx.closePath(); ctx.fill();
 
-    if (st.glasses) {
-      ctx.strokeStyle = '#2b2422'; ctx.lineWidth = 1.3;
-      ctx.beginPath(); ctx.roundRect(-12.5, -91, 10.2, 7.2, 2.5); ctx.roundRect(2.3, -91, 10.2, 7.2, 2.5); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-2.3, -87.5); ctx.lineTo(2.3, -87.5); ctx.stroke();
-    }
+      ctx.strokeStyle = '#241814'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-11.5, -92.5); ctx.quadraticCurveTo(-7.5, -94.2, -3.5, -92.2); ctx.moveTo(3.5, -92.2); ctx.quadraticCurveTo(7.5, -94.2, 11.5, -92.5); ctx.stroke();
 
-    ctx.strokeStyle = '#803d30'; ctx.lineWidth = 1.7;
-    ctx.beginPath(); ctx.arc(0, -75.8, c.mood === 'delighted' ? 5.4 : 4.4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      if (isBlinking) {
+        ctx.strokeStyle = '#2b1b16'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(-10.5, -87); ctx.quadraticCurveTo(-7, -85.5, -3.8, -87); ctx.moveTo(3.8, -87); ctx.quadraticCurveTo(7, -85.5, 10.5, -87); ctx.stroke();
+      } else {
+        [-7.2, 7.2].forEach((ex) => {
+          ctx.fillStyle = '#faf6f0'; ctx.beginPath(); ctx.ellipse(ex, -87.2, 3.6, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#211612'; ctx.beginPath(); ctx.arc(ex, -87.2, 1.9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.arc(ex - 0.7, -88.0, 0.65, 0, Math.PI * 2); ctx.fill();
+        });
+      }
 
-    if (st.hat === 'helmet') {
-      const helmGrad = ctx.createRadialGradient(-6, -104, 4, 0, -94, 28);
-      helmGrad.addColorStop(0, '#ffffff'); helmGrad.addColorStop(0.18, st.helmetColor); helmGrad.addColorStop(0.85, st.helmetColor); helmGrad.addColorStop(1, '#111417');
-      ctx.fillStyle = helmGrad;
-      ctx.beginPath(); ctx.arc(0, -93, 24, Math.PI * 0.88, Math.PI * 2.12); ctx.lineTo(22, -82); ctx.quadraticCurveTo(18, -98, 0, -99); ctx.quadraticCurveTo(-18, -98, -22, -82); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = st.helmetStripe || '#ffffff'; ctx.fillRect(-3.5, -116, 7, 17);
-      ctx.fillStyle = 'rgba(20, 32, 46, 0.42)'; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.roundRect(-19, -102, 38, 10, 4); ctx.fill(); ctx.stroke();
-    } else if (st.hat === 'hijab') {
-      ctx.strokeStyle = st.hijabColor || '#a84452'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(0, -88, 19.5, Math.PI * 0.9, Math.PI * 2.1); ctx.stroke();
-    } else {
-      ctx.fillStyle = st.hair;
-      ctx.beginPath(); ctx.moveTo(-19, -87); ctx.quadraticCurveTo(-22, -107, 0, -112); ctx.quadraticCurveTo(22, -107, 19, -87); ctx.quadraticCurveTo(12, -98, 0, -97); ctx.quadraticCurveTo(-11, -98, -19, -87); ctx.closePath(); ctx.fill();
-      if (st.hat === 'cap') { ctx.fillStyle = '#1f2836'; ctx.beginPath(); ctx.arc(0, -96, 20, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-19, -99, 44, 5); }
-      else if (st.hat === 'peci') { ctx.fillStyle = '#141418'; ctx.beginPath(); ctx.roundRect(-18.5, -113, 37, 16, [5, 5, 2, 2]); ctx.fill(); }
+      if (st.glasses) {
+        ctx.strokeStyle = '#2b2422'; ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.roundRect(-12.5, -91, 10.2, 7.2, 2.5); ctx.roundRect(2.3, -91, 10.2, 7.2, 2.5); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-2.3, -87.5); ctx.lineTo(2.3, -87.5); ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#803d30'; ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.arc(0, -75.8, c.mood === 'delighted' ? 5.4 : 4.4, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+
+      if (st.hat === 'helmet') {
+        const helmGrad = ctx.createRadialGradient(-6, -104, 4, 0, -94, 28);
+        helmGrad.addColorStop(0, '#ffffff'); helmGrad.addColorStop(0.18, st.helmetColor); helmGrad.addColorStop(0.85, st.helmetColor); helmGrad.addColorStop(1, '#111417');
+        ctx.fillStyle = helmGrad;
+        ctx.beginPath(); ctx.arc(0, -93, 24, Math.PI * 0.88, Math.PI * 2.12); ctx.lineTo(22, -82); ctx.quadraticCurveTo(18, -98, 0, -99); ctx.quadraticCurveTo(-18, -98, -22, -82); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = st.helmetStripe || '#ffffff'; ctx.fillRect(-3.5, -116, 7, 17);
+        ctx.fillStyle = 'rgba(20, 32, 46, 0.42)'; ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.roundRect(-19, -102, 38, 10, 4); ctx.fill(); ctx.stroke();
+      } else if (st.hat === 'hijab') {
+        ctx.strokeStyle = st.hijabColor || '#a84452'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(0, -88, 19.5, Math.PI * 0.9, Math.PI * 2.1); ctx.stroke();
+      } else {
+        ctx.fillStyle = st.hair;
+        ctx.beginPath(); ctx.moveTo(-19, -87); ctx.quadraticCurveTo(-22, -107, 0, -112); ctx.quadraticCurveTo(22, -107, 19, -87); ctx.quadraticCurveTo(12, -98, 0, -97); ctx.quadraticCurveTo(-11, -98, -19, -87); ctx.closePath(); ctx.fill();
+        if (st.hat === 'cap') { ctx.fillStyle = '#1f2836'; ctx.beginPath(); ctx.arc(0, -96, 20, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-19, -99, 44, 5); }
+        else if (st.hat === 'peci') { ctx.fillStyle = '#141418'; ctx.beginPath(); ctx.roundRect(-18.5, -113, 37, 16, [5, 5, 2, 2]); ctx.fill(); }
+      }
     }
 
     // NO PLASTIC BAG HELD WHILE WAITING!
@@ -1222,27 +1272,34 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(ex, ey);
 
-    // Employee Character standing alert at the front counter ready to hand exact ordered Roujiamo!
+    // Photorealistic Employee Character standing alert at the front counter!
     ctx.save();
     ctx.translate(0, bob);
-    ctx.fillStyle = '#1e3a5f';
-    ctx.beginPath(); ctx.roundRect(-16, -44, 32, 46, 8); ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(-10, -36, 20, 34);
-    ctx.fillStyle = '#d5a179';
-    ctx.beginPath(); ctx.arc(0, -54, 11.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#b91c1c';
-    ctx.beginPath(); ctx.arc(0, -58, 12, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillRect(-12, -59, 25, 3.5);
-    ctx.fillStyle = '#1c1917';
-    ctx.beginPath(); ctx.arc(-4, -54, 1.3, 0, Math.PI * 2); ctx.arc(4, -54, 1.3, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(0, -50, 3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
-
-    // Animated serving arm reaching gently toward customer when handing an order!
-    const reach = isServing ? Math.sin(this.time * 14) * 5 + 8 : 0;
-    ctx.strokeStyle = '#d5a179'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(12, -30); ctx.lineTo(18 + reach, -22 - (isServing ? 4 : 0)); ctx.stroke();
+    const empImg = sprites.get('employeeStand');
+    if (empImg && empImg.width && empImg.height) {
+      const empH = Math.min(78, Math.max(58, (L.streetH - L.eaveY) * 0.72));
+      const empW = empH * (empImg.width / empImg.height);
+      const lean = isServing ? Math.sin(this.time * 12) * 0.06 + 0.05 : 0;
+      ctx.rotate(lean);
+      ctx.drawImage(empImg, -empW / 2, 2 - empH, empW, empH);
+    } else {
+      ctx.fillStyle = '#1e3a5f';
+      ctx.beginPath(); ctx.roundRect(-16, -44, 32, 46, 8); ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-10, -36, 20, 34);
+      ctx.fillStyle = '#d5a179';
+      ctx.beginPath(); ctx.arc(0, -54, 11.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b91c1c';
+      ctx.beginPath(); ctx.arc(0, -58, 12, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillRect(-12, -59, 25, 3.5);
+      ctx.fillStyle = '#1c1917';
+      ctx.beginPath(); ctx.arc(-4, -54, 1.3, 0, Math.PI * 2); ctx.arc(4, -54, 1.3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(0, -50, 3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      const reach = isServing ? Math.sin(this.time * 14) * 5 + 8 : 0;
+      ctx.strokeStyle = '#d5a179'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(12, -30); ctx.lineTo(18 + reach, -22 - (isServing ? 4 : 0)); ctx.stroke();
+    }
     ctx.restore();
 
     // Name tag (clamped so it never clips off left edge)
@@ -1279,15 +1336,18 @@ export class GameRenderer {
 
   _drawMinimalBuyerBadge(ctx, L, customer, state) {
     const { w, streetH, eaveY, glassBtn, isLand } = L;
-    const bw = isLand ? Math.min(205, Math.round(w * 0.25)) : Math.min(176, Math.round(w * 0.49));
-    const bh = 46;
     const isSeatedWait = customer.visitPhase === 'waiting_seated' || customer.visitPhase === 'waiting_standing';
     const isPhoneOrder = !!customer.isHomeDelivery;
-    // When customer is sitting under umbrella on the right or ordered online via phone, position cleanly so nothing overlaps!
+    const empStanding = !!(state?.save?.employee?.hired && !state?.employeeDelivery);
+    const bw = isLand
+      ? Math.min(205, Math.round(w * 0.25))
+      : (isSeatedWait && empStanding ? Math.min(160, Math.round(w * 0.42)) : Math.min(176, Math.round(w * 0.49)));
+    const bh = 46;
+    // Keep Mas Rian's face on left (0.14*w) AND seated buyer on right (0.64*w) cleanly visible!
     const bx = isPhoneOrder
       ? Math.round((w - bw) * 0.52)
       : isSeatedWait
-        ? Math.max(40, Math.round(w * 0.12))
+        ? (empStanding ? Math.min(w - bw - 8, Math.round(w * 0.23)) : Math.max(40, Math.round(w * 0.14)))
         : isLand
           ? Math.min(w - bw - 102, Math.max(customer.visualX * w + 30, w * 0.36))
           : Math.min(w - bw - 8, Math.max(w * 0.38, customer.visualX * w + 16));
@@ -1436,8 +1496,15 @@ export class GameRenderer {
         ctx.fillStyle = `rgba(56, 189, 248, ${state.qrisFlashTimer * 0.45})`;
         ctx.beginPath(); ctx.roundRect(qrisStand.x - 3, qrisStand.y - 3, qrisStand.w + 6, qrisStand.h + 6, 6); ctx.fill();
       }
-      ctx.drawImage(qImg, qrisStand.x, qrisStand.y, qrisStand.w, qrisStand.h);
+      this._drawFit(ctx, qImg, qrisStand.cx, qrisStand.cy, qrisStand.w + 2, qrisStand.h);
       ctx.restore();
+    }
+
+    // Photorealistic Tissue/Serbet (Lv.1) -> Glass Kerupuk Jar + Teak Tissue Box (Lv.2+) resting proudly on front counter ledge!
+    const tisImg = sprites.get((state.save.upgrades.pernak_pernik || 1) >= 2 ? 'tissuePro' : 'tissueCloth');
+    if (tisImg && L.tissueBox) {
+      const tb = L.tissueBox;
+      this._drawFit(ctx, tisImg, tb.x + tb.w / 2, tb.y + tb.h / 2, tb.w, tb.h);
     }
 
     const cup = state.mixingCup || {};
@@ -1535,12 +1602,15 @@ export class GameRenderer {
     const botImg = sprites.get(propLvl >= 2 ? 'bottlesPro' : 'bottles');
     if (botImg) {
       ctx.save();
+      const bottleAreaH = Math.max(20, oilBottles.h - 17);
+      const bcx = oilBottles.cx;
+      const bcy = oilBottles.y + bottleAreaH * 0.5;
       if (state.oilDrizzleAnim > 0) {
-        ctx.translate(oilBottles.cx, oilBottles.cy);
+        ctx.translate(bcx, bcy);
         ctx.rotate(Math.sin(state.oilDrizzleAnim * Math.PI) * 0.35);
-        ctx.drawImage(botImg, -oilBottles.w / 2, -oilBottles.h / 2, oilBottles.w, oilBottles.h);
+        this._drawFit(ctx, botImg, 0, 0, oilBottles.w + 2, bottleAreaH);
       } else {
-        ctx.drawImage(botImg, oilBottles.x, oilBottles.y, oilBottles.w, oilBottles.h);
+        this._drawFit(ctx, botImg, bcx, bcy, oilBottles.w + 2, bottleAreaH);
       }
       ctx.restore();
     }
@@ -1584,8 +1654,6 @@ export class GameRenderer {
     ctx.fillText('🧹', cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.34);
     this._drawFitText(ctx, `${hyg}%`, cleanBtn.x + cleanBtn.w / 2, cleanBtn.y + cleanBtn.h * 0.74, cleanBtn.w - 4, 7.4, 5.8, 800);
 
-    const tisImg = sprites.get(propLvl >= 2 ? 'tissuePro' : 'tissueCloth');
-    if (tisImg) ctx.drawImage(tisImg, tissueBox.x, tissueBox.y, tissueBox.w, tissueBox.h);
     ctx.restore();
   }
 
@@ -1650,9 +1718,9 @@ export class GameRenderer {
     ctx.lineWidth = isLow ? 2 : 1.3;
     ctx.beginPath(); ctx.roundRect(lpgTank.x, lpgTank.y, lpgTank.w, lpgTank.h, 9); ctx.fill(); ctx.stroke();
 
-    const lpgImgW = Math.min(28, Math.round(lpgTank.w * 0.28));
+    const lpgImgW = Math.min(30, Math.round(lpgTank.w * 0.30));
     const lpgImg = sprites.get(isUpgraded ? 'lpgBright' : 'lpgMelon');
-    if (lpgImg) ctx.drawImage(lpgImg, lpgTank.x + 2, lpgTank.y + 3, lpgImgW, lpgTank.h - 6);
+    if (lpgImg) this._drawFit(ctx, lpgImg, lpgTank.x + 2 + lpgImgW / 2, lpgTank.y + lpgTank.h / 2, lpgImgW, lpgTank.h - 4);
 
     const tx = lpgTank.x + lpgImgW + 4, tw = Math.max(24, lpgTank.w - lpgImgW - 8);
     ctx.fillStyle = isLow ? '#ff8a80' : '#dcfce7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -1674,9 +1742,9 @@ export class GameRenderer {
       ctx.lineWidth = oLow ? 2 : 1.3;
       ctx.beginPath(); ctx.roundRect(oilTank.x, oilTank.y, oilTank.w, oilTank.h, 9); ctx.fill(); ctx.stroke();
 
-      const botW = Math.min(24, Math.round(oilTank.w * 0.25));
+      const botW = Math.min(26, Math.round(oilTank.w * 0.27));
       const botSpr = sprites.get((state.save.upgrades.pernak_pernik || 1) >= 2 ? 'bottlesPro' : 'bottles');
-      if (botSpr) ctx.drawImage(botSpr, oilTank.x + 2, oilTank.y + 4, botW, oilTank.h - 8);
+      if (botSpr) this._drawFit(ctx, botSpr, oilTank.x + 2 + botW / 2, oilTank.y + oilTank.h / 2, botW, oilTank.h - 6);
 
       const ox = oilTank.x + botW + 4, ow = Math.max(24, oilTank.w - botW - 8);
       ctx.fillStyle = oLow ? '#fca5a5' : '#fef3c7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -2021,8 +2089,11 @@ export class GameRenderer {
       ? (isBurnDanger || isDryWok ? 'rgba(239, 68, 68, 0.36)' : 'rgba(251, 146, 60, 0.24)')
       : 'rgba(0, 0, 0, 0.34)';
     ctx.beginPath(); ctx.ellipse(cx, cy + 2, rx + 6, ry + 6, 0, 0, Math.PI * 2); ctx.fill();
-    if (wokImg) {
-      ctx.drawImage(wokImg, cx - rx * 1.18, cy - ry * 1.12, rx * 2.36, ry * 2.24);
+    if (wokImg && wokImg.width && wokImg.height) {
+      // Align cast-iron bowl interior concentrically with (cx, cy, rx, ry) while handles extend cleanly outside!
+      const wokH = Math.max(ry * 2.18, (rx * 2.48) / (wokImg.width / wokImg.height));
+      const wokW = wokH * (wokImg.width / wokImg.height);
+      ctx.drawImage(wokImg, cx - wokW / 2, cy - wokH / 2, wokW, wokH);
     } else {
       ctx.fillStyle = '#1c1917';
       ctx.beginPath(); ctx.ellipse(cx, cy, rx + 3, ry + 3, 0, 0, Math.PI * 2); ctx.fill();
@@ -2120,17 +2191,27 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 6. Resting chrome Sutil Martabak tucked neatly on outer right rim of wok (clear of center hints!)
+    // 6. Photorealistic resting chrome Sutil Martabak tucked neatly on outer right rim of wok!
     if (!hands || !['foldMartabak', 'splashOil', 'flipMartabak'].includes(hands.action)) {
-      ctx.save();
-      ctx.translate(cx + rx * 0.78, cy + ry * 0.36);
-      ctx.scale(0.86, 0.86);
-      ctx.rotate(-0.46);
-      ctx.fillStyle = '#d4dde6'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.roundRect(-7, -10, 14, 12, 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#94a3b8'; ctx.fillRect(-1.6, 2, 3.2, 12);
-      ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.roundRect(-3.2, 12, 6.4, 10, 3); ctx.fill();
-      ctx.restore();
+      const sutilSpr = sprites.get('sutilResting');
+      if (sutilSpr && sutilSpr.width && sutilSpr.height) {
+        ctx.save();
+        ctx.translate(cx + rx * 0.74, cy + ry * 0.34);
+        ctx.rotate(-0.18);
+        const sSz = Math.min(40, Math.max(26, rx * 0.50));
+        this._drawFit(ctx, sutilSpr, 0, 0, sSz, sSz);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(cx + rx * 0.78, cy + ry * 0.36);
+        ctx.scale(0.86, 0.86);
+        ctx.rotate(-0.46);
+        ctx.fillStyle = '#d4dde6'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(-7, -10, 14, 12, 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.fillRect(-1.6, 2, 3.2, 12);
+        ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.roundRect(-3.2, 12, 6.4, 10, 3); ctx.fill();
+        ctx.restore();
+      }
     }
 
     // 7. MARTABAK VISUALS SCALED BY BATCH PORTIONS (1P/2P/3P) & EGG COUNT!
@@ -2440,7 +2521,7 @@ export class GameRenderer {
         ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 4.5); ctx.fill(); ctx.stroke();
         ctx.fillStyle = !canAfford ? '#64748b' : (isSel ? '#ffffff' : (isRec ? '#86efac' : '#cbd5e1'));
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        this._drawFitText(ctx, `${b.n}P${b.n > 1 ? `(${b.n}⚪)` : ''}`, b.x + b.w / 2, b.y + b.h / 2 + 0.4, b.w - 4, 7.2, 5.2, 900);
+        this._drawFitText(ctx, `${b.n} Porsi`, b.x + b.w / 2, b.y + b.h / 2 + 0.4, b.w - 4, 8.2, 6.2, 900);
       }
     } else if (d.stage !== 'empty') {
       ctx.fillStyle = activeBatch > 1 ? 'rgba(2, 132, 199, 0.94)' : 'rgba(15, 23, 42, 0.88)';
@@ -2580,17 +2661,29 @@ export class GameRenderer {
     const pulse = 0.65 + Math.sin(this.time * 7) * 0.35;
 
     ctx.save();
-    // Wooden chopping block resting directly on the middle Talenan Seng!
-    const wg = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
-    wg.addColorStop(0, '#854d27'); wg.addColorStop(1, '#542e14');
-    ctx.fillStyle = wg;
+    // Photorealistic teak wooden chopping block resting directly on the middle Talenan Seng!
+    const boardImg = sprites.get('cutBoardWood');
+    if (boardImg && boardImg.width && boardImg.height) {
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.clip();
+      const bScale = Math.max(z.w / boardImg.width, z.h / boardImg.height) * 1.04;
+      const bw = boardImg.width * bScale;
+      const bh = boardImg.height * bScale;
+      ctx.drawImage(boardImg, z.cx - bw / 2, z.cy - bh / 2, bw, bh);
+      ctx.restore();
+    } else {
+      const wg = ctx.createLinearGradient(z.x, z.y, z.x, z.y + z.h);
+      wg.addColorStop(0, '#854d27'); wg.addColorStop(1, '#542e14');
+      ctx.fillStyle = wg;
+      ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.fill();
+    }
     ctx.strokeStyle = cb.stage === 'boxed'
       ? `rgba(74, 222, 128, ${pulse})`
       : (cb.stage === 'cooked' || cb.stage === 'sliced')
         ? `rgba(253, 224, 71, ${pulse})`
         : 'rgba(210, 168, 120, 0.52)';
     ctx.lineWidth = cb.stage !== 'none' ? 2.1 : 1.2;
-    ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.stroke();
 
     const imgAreaH = Math.max(20, z.h - 15);
     const cy = z.y + imgAreaH * 0.52 + 1;
@@ -2599,7 +2692,12 @@ export class GameRenderer {
 
     if (cb.stage === 'none' || cb.stage === 'delivering') {
       if (hands.action !== 'cutMartabak') {
-        this._drawRestingMiniCleaver(ctx, z.cx, cy, -0.2);
+        const kapeSpr = sprites.get('kapeResting');
+        if (kapeSpr && kapeSpr.width && kapeSpr.height) {
+          this._drawFit(ctx, kapeSpr, z.cx, cy, z.w * 0.58, imgAreaH * 0.72);
+        } else {
+          this._drawRestingMiniCleaver(ctx, z.cx, cy, -0.2);
+        }
       }
     } else if (cb.stage === 'cooked') {
       const sp = Math.max(1, cb.splitCount || 1);

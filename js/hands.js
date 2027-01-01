@@ -263,14 +263,14 @@ export class FirstPersonHands {
     const isLeft = side === 'left';
     const s = Math.max(0.72, Math.min(1.15, scale));
 
-    // Use our high-res anatomically-shaded realistic POV hand sprites!
+    // Use our photorealistic studio-cutout POV hand & tool sprites preserving exact aspect ratio!
     let spriteKey = isLeft ? 'realHandKneadLeft' : 'realHandKneadRight';
-    let drawW = 86 * s, drawH = 112 * s, offY = 20 * s;
+    let targetH = 114 * s, offY = 22 * s;
     let hasBakedTool = false;
     if (!isLeft && tool === 'sutil') {
-      spriteKey = 'realHandSutil'; drawW = 96 * s; drawH = 136 * s; offY = -8 * s; hasBakedTool = true;
+      spriteKey = 'realHandSutil'; targetH = 152 * s; offY = -12 * s; hasBakedTool = true;
     } else if (!isLeft && tool === 'kape') {
-      spriteKey = 'realHandKape'; drawW = 96 * s; drawH = 136 * s; offY = -8 * s; hasBakedTool = true;
+      spriteKey = 'realHandKape'; targetH = 152 * s; offY = -12 * s; hasBakedTool = true;
     }
     const handSprite = sprites.get(spriteKey);
 
@@ -287,7 +287,10 @@ export class FirstPersonHands {
       else if (tool === 'martabak_box') this._drawHeldMartabakBox(ctx, s);
     }
 
-    if (handSprite) {
+    if (handSprite && handSprite.width && handSprite.height) {
+      const ratio = handSprite.width / handSprite.height;
+      const drawH = targetH;
+      const drawW = drawH * ratio;
       ctx.drawImage(handSprite, -drawW / 2, -drawH / 2 + offY, drawW, drawH);
     } else {
       ctx.fillStyle = '#c88d65';
