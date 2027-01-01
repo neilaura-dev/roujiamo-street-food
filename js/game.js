@@ -416,7 +416,6 @@ function detectZone(x, y) {
   if (hitRect(x, y, L.cleanBtn, 4)) return { type: 'cleanBtn' };
   if (hitRect(x, y, L.oilBottles, 4)) return { type: 'oilBottles' };
   if (hitRect(x, y, L.bagZone, 8)) return { type: 'bag' };
-  for (const t of L.trays) if (hitRect(x, y, t, 2)) return { type: 'tray', item: t };
   if (L.storeToggleBtn && hitRect(x, y, L.storeToggleBtn, 3)) return { type: 'storeToggle' };
   if (L.displayRack && hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
