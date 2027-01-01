@@ -92,7 +92,7 @@ export class GameRenderer {
     const counterTop = streetH;
     const trayZoneH = isLand
       ? Math.max(52, Math.min(72, Math.round(h * 0.165)))
-      : Math.max(88, Math.min(126, Math.round(h * 0.148)));
+      : Math.max(88, Math.min(104, Math.round(h * 0.124)));
 
     const workTop = counterTop + trayZoneH;
     const workH = isLand ? Math.max(120, h - workTop) : Math.max(180, h - workTop);
