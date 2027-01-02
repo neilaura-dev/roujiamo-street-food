@@ -4,9 +4,9 @@
   "description": "Simulator gerobak Martabak Telor Sapi khas Indonesia First-Person POV: banting & putar kulit tipis, kocok telur ayam & daging sapi, goreng di wajan besi datar, potong kape 1P/2P/3P, kursi payung, Peta Dunia 195 negara & perbankan lengkap!",
   "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0c121e",
-  "theme_color": "#0f172a",
+  "orientation": "any",
+  "background_color": "#120b08",
+  "theme_color": "#1c120d",
   "icons": [
     {
       "src": "./img/icon-192.png",

@@ -11,23 +11,24 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=58" />
+  <link rel="stylesheet" href="./styles.css?v=59" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
   <div id="app-shell">
     <canvas id="game-canvas" aria-label="Martabak Telor Kaki Lima Indonesia"></canvas>
-    <div id="dok-bahan" aria-label="Bahan cepat: tekan untuk taruh ke mangkuk"></div>
-
-    <!-- Optional Landscape Suggestion Overlay on Upright Phones (user can tap Tetap Main Portrait anytime!) -->
-    <div id="rotate-overlay" class="rotate-overlay hidden">
-      <div class="rotate-card">
-        <div class="rotate-phone-icon">📱</div>
-        <h2>Miringkan HP (Horizontal)</h2>
-        <p>Tampilan gerobak Martabak memanjang paling lega &amp; realistis saat dimainkan <strong>Horizontal (Landscape)</strong>!</p>
-        <button id="btn-stay-portrait" class="btn-rotate-ghost" type="button">Tetap Main Portrait ▸</button>
+    <!-- Mini Pop-Up Daftar Menu Template Martabak (muncul saat ketuk tombol 📋 Menu di dok bawah!) -->
+    <div id="quick-menu-popover" class="quick-menu-popover hidden" role="dialog" aria-label="Pilih Menu Martabak">
+      <div class="qmp-head">
+        <span class="qmp-title">📋 Pilih Menu (<strong id="qmp-qty-lbl">1 Porsi</strong>)</span>
+        <div class="qmp-head-right">
+          <button id="btn-qmp-edit" class="qmp-edit-btn" type="button">✏️ Atur</button>
+          <button id="btn-qmp-close" class="qmp-close-btn" type="button" aria-label="Tutup">✕</button>
+        </div>
       </div>
+      <div id="qmp-list" class="qmp-list"></div>
     </div>
+    <div id="dok-bahan" aria-label="Kontrol cepat: Menu, Satuan Porsi & Pelengkap Dus"></div>
 
     <!-- Responsive 2-Row Mobile HUD Bar (100% visible on 320px-560px phone screens, zero clipping!) -->
     <header id="hud-bar" class="hidden">
@@ -56,6 +57,7 @@
         <button id="btn-empire" class="hud-action-btn" title="Cabang, Bank, Emas &amp; Ulasan" aria-label="Bisnis">🏢<span>Bisnis</span></button>
         <button id="btn-shop" class="hud-action-btn" title="Warung Darurat (Telur/LPG) &amp; Kelola" aria-label="Warung">🏪<span>Warung</span><span id="shop-badge" class="badge hidden">!</span></button>
         <button id="btn-close-store" class="hud-action-btn" title="Tutup Toko" aria-label="Tutup Toko">🚪<span>Tutup</span></button>
+        <button id="btn-rotate-screen" class="hud-icon-btn" title="Putar Layar Horizontal / Fullscreen" aria-label="Putar Layar">🔄</button>
         <button id="btn-bgm" class="hud-icon-btn" title="Musik Latar (BGM)" aria-label="Musik Latar">🎵</button>
         <button id="btn-sound" class="hud-icon-btn" title="Suara Efek" aria-label="Suara">🔊</button>
         <button id="btn-help" class="hud-icon-btn" title="Panduan" aria-label="Panduan">❓</button>
@@ -417,6 +419,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=58"></script>
+  <script type="module" src="./js/game.js?v=59"></script>
 </body>
 </html>

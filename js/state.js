@@ -287,6 +287,7 @@ export class GameState {
     // AUTHENTIC MARTABAK TELOR WORKSTATIONS (1 GIANT FLAT CAST-IRON WOK!):
     this.doughWork = this._emptyDoughWork();
     this.selectedBatchSize = 1; // 1, 2, or 3 portions chosen UP-FRONT before taking dough balls (1P=1 kulit, 2P=2 kulit, 3P=3 kulit)!
+    this.autoPrep = null; // Animated 1-tap menu template prep choreography (banting kulit -> racik -> kocok -> tuang ke kuali!)
     this.mixingCup = this._emptyMixingCup();
     this.wokSlots = [this._emptyWokSlot(0)];
     this.activeWokSlot = 0;
@@ -1774,6 +1775,7 @@ export class GameState {
 
   enterHomePhase(isNewDay = false) {
     this.mode = 'home';
+    this.autoPrep = null;
     if (isNewDay) {
       // Ganti hari baru -> selalu mulai tepat jam 14.00! (Bulan, tahun & musim tetap ikut dunia nyata!)
       if (!this.shiftCrossedMidnight) {
@@ -2237,6 +2239,205 @@ export class GameState {
     return Math.max(1, Math.min(3, rem));
   }
 
+  // ==================== 1-TAP MENU TEMPLATE AUTO-PREP CHOREOGRAPHY (MERACIK -> MENGADON -> LEMPAR KE KUALI!) ====================
+  startAutoPrepMenu(menuId, portionsArg = null) {
+    if (this.autoPrep) return { ok: false, reason: 'Sedang meracik adonan... tunggu sebentar!' };
+    if (this.wokSlots[0]?.stage !== 'empty') {
+      return { ok: false, reason: 'Kuali sedang dipakai! Selesaikan martabak di kuali dulu.' };
+    }
+    if (this.doughWork.stage !== 'empty' || (this.mixingCup.chickenEggs || 0) > 0 || this.mixingCup.meatType) {
+      return { ok: false, reason: 'Kosongkan dulu adonan lama (ketuk 🗑️ Buang)!' };
+    }
+    const menu = this.getMenuItemById(menuId) || this.getActiveMenus()[0];
+    if (!menu) return { ok: false, reason: 'Menu tidak ditemukan!' };
+    const portions = Math.max(1, Math.min(3, Math.round(Number(portionsArg ?? this.selectedBatchSize) || 1)));
+    this.selectedBatchSize = portions;
+    const sz = this.getMenuItemSize(menu);
+
+    const needBuns = Math.max(1, Math.round((sz.doughMult || 1) * portions));
+    const needEggs = Math.max(1, (menu.eggs || 2) * portions);
+    const needBeef = Math.max(1, Math.round((sz.beefMult || 1) * portions));
+    const needVeggies = Math.max(1, Math.round((sz.veggieMult || 1) * portions));
+
+    if ((this.save.stock.buns || 0) < needBuns) {
+      return { ok: false, reason: `Adonan kulit kurang untuk ${menu.name} (${portions}P): butuh ${needBuns}, sisa ${this.save.stock.buns || 0}!` };
+    }
+    if ((this.save.stock.eggs || 0) < needEggs) {
+      return { ok: false, reason: `Telur ayam kurang untuk ${menu.name} (${portions}P): butuh ${needEggs}, sisa ${this.save.stock.eggs || 0}!` };
+    }
+    if ((this.save.stock.beef || 0) < needBeef) {
+      return { ok: false, reason: `Daging sapi kurang untuk ${menu.name} (${portions}P): butuh ${needBeef}, sisa ${this.save.stock.beef || 0}!` };
+    }
+
+    // Reserve dough balls immediately as dough appears on Talenan Seng
+    this.save.stock.buns -= needBuns;
+    this.doughWork = {
+      stage: 'stretching',
+      batchPortions: portions,
+      stretches: 0,
+      maxStretches: 4,
+      quality: 100,
+      spinAngle: 0,
+      displaySpinAngle: 0,
+      displayScale: 0.28
+    };
+    this.save.hunger = Math.max(0, this.save.hunger - 0.14 * portions);
+
+    this.autoPrep = {
+      menuId: menu.id,
+      menuName: menu.name,
+      sizeId: sz.id,
+      sizeName: sz.short,
+      portions,
+      eggsPerPortion: menu.eggs || 2,
+      needEggs,
+      crackedEggs: 0,
+      needBeef,
+      needVeggies,
+      phase: 'dough',
+      stepTimer: 0.02,
+      stepCount: 0,
+      statusText: `⚪ Banting kulit ${menu.name} (${portions}P)...`
+    };
+    return { ok: true, menu, portions, lowOilWarn: (this.save.wokOilPct ?? 82) < 10 };
+  }
+
+  _tickAutoPrep(dt, callbacks) {
+    const ap = this.autoPrep;
+    if (!ap) return;
+    ap.stepTimer -= dt;
+    if (ap.stepTimer > 0) return;
+
+    if (ap.phase === 'dough') {
+      const d = this.doughWork;
+      d.stretches = Math.min(d.maxStretches, (d.stretches || 0) + 1);
+      d.spinAngle += 1.65;
+      callbacks.onAutoPrepStep?.('tossDough', { stretches: d.stretches, max: d.maxStretches, ap });
+      if (d.stretches >= d.maxStretches) {
+        d.stage = 'ready';
+        if (this.save.geo?.isInternational) this.addCountryFame(2);
+        ap.phase = 'spread';
+        ap.stepTimer = 0.24;
+        ap.statusText = `🍳 Bentang kulit ${ap.menuName} ke kuali...`;
+      } else {
+        ap.stepTimer = 0.20;
+      }
+      return;
+    }
+
+    if (ap.phase === 'spread') {
+      const slot = this._emptyWokSlot(0);
+      slot.stage = 'skin';
+      slot.batchPortions = ap.portions;
+      slot.menuId = ap.menuId;
+      slot.menuName = ap.menuName;
+      slot.sizeId = ap.sizeId;
+      slot.skinQuality = 100;
+      slot.temp = this.griddle.temp;
+      this.wokSlots[0] = slot;
+      this.activeWokSlot = 0;
+      this.doughWork = this._emptyDoughWork();
+      callbacks.onAutoPrepStep?.('spreadDough', { ap });
+      ap.phase = 'eggs';
+      ap.stepTimer = 0.22;
+      ap.statusText = `🥚 Pecah ${ap.needEggs} telur ke gelas...`;
+      return;
+    }
+
+    if (ap.phase === 'eggs') {
+      const rem = ap.needEggs - ap.crackedEggs;
+      const chunk = Math.min(rem, ap.needEggs > 5 ? 2 : 1);
+      const avail = Math.min(chunk, this.save.stock.eggs || 0);
+      if (avail > 0) {
+        this.save.stock.eggs -= avail;
+        this.mixingCup.chickenEggs += avail;
+      }
+      ap.crackedEggs += chunk;
+      callbacks.onAutoPrepStep?.('crackEgg', { total: this.mixingCup.chickenEggs, ap });
+      if (ap.crackedEggs >= ap.needEggs) {
+        ap.phase = 'seasonings';
+        ap.stepCount = 0;
+        ap.stepTimer = 0.18;
+        ap.statusText = '🥩 Racik daging sapi & bumbu...';
+      } else {
+        ap.stepTimer = 0.15;
+      }
+      return;
+    }
+
+    if (ap.phase === 'seasonings') {
+      ap.stepCount++;
+      if (ap.stepCount === 1) {
+        this.mixingCup.meatType = 'beef';
+        callbacks.onAutoPrepStep?.('addBeef', { ap });
+        ap.stepTimer = 0.16;
+      } else if (ap.stepCount === 2) {
+        if ((this.save.stock.veggies || 0) > 0) this.mixingCup.hasFriedOnion = true;
+        callbacks.onAutoPrepStep?.('addVeggie', { color: '#c47e2c', ap });
+        ap.stepTimer = 0.16;
+      } else {
+        if ((this.save.stock.veggies || 0) > 0) {
+          this.mixingCup.hasScallion = true;
+          this.mixingCup.hasChili = true;
+        }
+        callbacks.onAutoPrepStep?.('addVeggie', { color: '#42a33d', ap });
+        ap.phase = 'whisk';
+        ap.stepCount = 0;
+        ap.stepTimer = 0.18;
+        ap.statusText = '🥄 Mengocok gelas...';
+      }
+      return;
+    }
+
+    if (ap.phase === 'whisk') {
+      ap.stepCount++;
+      this.mixingCup.whiskProgress = Math.min(100, ap.stepCount * 35);
+      callbacks.onAutoPrepStep?.('whiskCup', { progress: this.mixingCup.whiskProgress, step: ap.stepCount, ap });
+      if (this.mixingCup.whiskProgress >= 100) {
+        ap.phase = 'pour';
+        ap.stepTimer = 0.22;
+        ap.statusText = `🍳 Tuang ${ap.menuName} ke kuali!`;
+      } else {
+        ap.stepTimer = 0.18;
+      }
+      return;
+    }
+
+    if (ap.phase === 'pour') {
+      const slot = this.wokSlots[0];
+      const cup = this.mixingCup;
+      this.save.stock.beef = Math.max(0, (this.save.stock.beef || 0) - ap.needBeef);
+      let vegUsed = 0;
+      if (cup.hasFriedOnion) vegUsed += ap.needVeggies;
+      if (cup.hasScallion) vegUsed += ap.needVeggies;
+      if (cup.hasChili) vegUsed += ap.needVeggies;
+      if (vegUsed > 0) this.save.stock.veggies = Math.max(0, (this.save.stock.veggies || 0) - vegUsed);
+
+      slot.stage = 'filled';
+      slot.meatType = 'beef';
+      slot.chickenEggs = cup.chickenEggs;
+      slot.duckEggs = 0;
+      slot.hasScallion = cup.hasScallion;
+      slot.hasFriedOnion = cup.hasFriedOnion;
+      slot.hasChili = cup.hasChili;
+      slot.batchPortions = ap.portions;
+      slot.menuId = ap.menuId;
+      slot.menuName = ap.menuName;
+      slot.sizeId = ap.sizeId;
+      slot.portionScale = ap.needBeef;
+      slot.folds = 0;
+      slot.foldProgress = [0, 0, 0, 0];
+      slot.foldTarget = [0, 0, 0, 0];
+      slot.pourAnim = 0.01;
+      slot.extraCost = this.getMartabakExtraCost(cup);
+      this.activeWokSlot = 0;
+      this.mixingCup = this._emptyMixingCup();
+      this.save.hygiene = Math.max(0, this.save.hygiene - 0.35 * ap.portions);
+      this.autoPrep = null;
+      callbacks.onAutoPrepStep?.('pourToWok', { ap });
+    }
+  }
+
   // STAGE 1: Ambil N Bola Adonan Kulit (1P=1 kulit, 2P=2 kulit, 3P=3 kulit!) & Banting-Putar di Talenan Seng!
   startOrSpinDough() {
     const d = this.doughWork;
@@ -2553,6 +2754,9 @@ export class GameState {
       hasScallion: !!slot.hasScallion,
       hasFriedOnion: !!slot.hasFriedOnion,
       hasChili: !!slot.hasChili,
+      menuId: slot.menuId || null,
+      menuName: slot.menuName || null,
+      sizeId: slot.sizeId || 'reguler',
       extraCost: slot.extraCost || 0,
       quality: Math.max(60, Math.min(100, q)),
       serveTemp: Math.round(Math.max(85, this.griddle.temp * 0.65)),
@@ -2625,6 +2829,9 @@ export class GameState {
       const boxEggs = baseEggs + (i < remEggs ? 1 : 0);
       const boxObj = {
         meatType: 'beef',
+        menuId: cb.menuId || null,
+        menuName: cb.menuName || null,
+        sizeId: cb.sizeId || 'reguler',
         chickenEggs: boxEggs,
         duckEggs: 0,
         hasScallion: !!cb.hasScallion,
@@ -2757,6 +2964,13 @@ export class GameState {
   }
 
   discardWorkstation() {
+    if (this.autoPrep) {
+      this.autoPrep = null;
+      this.doughWork = this._emptyDoughWork();
+      this.mixingCup = this._emptyMixingCup();
+      if (this.wokSlots[0]?.stage === 'skin') this.wokSlots[0] = this._emptyWokSlot(0);
+      return { ok: true, msg: 'Racikan dibatalkan' };
+    }
     if (this.cutBoard.stage !== 'none') {
       this.cutBoard = this._emptyCutBoard();
       return { ok: true, msg: 'Talenan dikosongkan' };
@@ -3477,6 +3691,11 @@ export class GameState {
 
     const foodFollow = dt * 0.42;
     this.griddle.bunTemp += (this.griddle.temp - 4 - this.griddle.bunTemp) * Math.min(1, foodFollow * 0.9);
+
+    // Advance 1-tap Menu Template Auto-Prep Animation (Banting Kulit -> Pecah Telur & Racik -> Kocok -> Tuang ke Kuali!)
+    if (this.autoPrep) {
+      this._tickAutoPrep(dt, callbacks);
+    }
 
     // Smooth 60fps Dough Spinning & Stretching Animation on Middle Zinc Table!
     if (this.doughWork && this.doughWork.stage !== 'empty') {

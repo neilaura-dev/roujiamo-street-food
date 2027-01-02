@@ -281,28 +281,38 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
   new ResizeObserver(() => syncHudClearance()).observe(hudBar);
 }
 
-const rotateOverlay = document.getElementById('rotate-overlay');
-const btnStayPortrait = document.getElementById('btn-stay-portrait');
-let userChosePortrait = false;
-if (btnStayPortrait) {
-  btnStayPortrait.addEventListener('click', () => {
-    userChosePortrait = true;
-    if (rotateOverlay) rotateOverlay.classList.add('hidden');
+// Tombol Putar Layar Horizontal / Fullscreen di HUD (bebas rotasi, tanpa layar blokir portrait!)
+const dokEl = document.getElementById('dok-bahan');
+const quickMenuPopover = document.getElementById('quick-menu-popover');
+const qmpList = document.getElementById('qmp-list');
+const qmpQtyLbl = document.getElementById('qmp-qty-lbl');
+const btnQmpClose = document.getElementById('btn-qmp-close');
+const btnQmpEdit = document.getElementById('btn-qmp-edit');
+const btnRotateScreen = document.getElementById('btn-rotate-screen');
+if (btnRotateScreen) {
+  btnRotateScreen.addEventListener('click', async () => {
+    sound.init();
+    try {
+      const isLandNow = (window.innerWidth || 0) > (window.innerHeight || 0);
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        await screen.orientation.lock(isLandNow ? 'portrait' : 'landscape');
+        showToast(isLandNow ? '📱 Layar diputar ke Portrait' : '📱 Layar diputar ke Horizontal!');
+      } else {
+        showToast('🔄 Aktifkan Rotasi Otomatis di HP lalu miringkan layar!', 2600);
+      }
+    } catch {
+      showToast('🔄 Aktifkan Rotasi Otomatis di HP lalu miringkan layar!', 2600);
+    }
+    setTimeout(resizeCanvas, 200);
   });
-}
-
-function syncRotateHint() {
-  if (!rotateOverlay) return;
-  const vw = window.innerWidth || 400;
-  const vh = window.innerHeight || 700;
-  const isUprightPhone = vw < vh && vw <= 620;
-  const shouldShow = isUprightPhone && !userChosePortrait && state.mode === 'playing';
-  rotateOverlay.classList.toggle('hidden', !shouldShow);
 }
 
 function resizeCanvas() {
   if (appShell) appShell.classList.toggle('dok-on', state.mode === 'playing'); /* dok bahan di bawah saat main */
-  syncRotateHint();
+  if (state.mode !== 'playing') closeQuickMenuPopover();
   // Lock #app-shell height strictly to real visible viewport (works cleanly on 360px-tall mobile landscape screens!)
   if (appShell) {
     const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -582,23 +592,138 @@ function actionAddEgg() {
   // Tanpa teks popup melayang saat memasukkan telur agar tidak menutupi area masak!
 }
 
-/* Dok bahan cepat di bawah layar: tombol bergambar foto bahan asli + status aktif ✓ & sorotan packing! */
-const dokEl = document.getElementById('dok-bahan');
+/* Dok Kontrol Cepat di Bawah Layar: [📋 Menu (Pop-Up Template)] + [1 Porsi / 2 Porsi / 3 Porsi] ┃ [Acar | Kecap | Sambal] */
+function closeQuickMenuPopover() {
+  if (quickMenuPopover) quickMenuPopover.classList.add('hidden');
+}
+
+function renderQuickMenuPopover() {
+  if (!qmpList) return;
+  const portions = Math.max(1, Math.min(3, state.selectedBatchSize || 1));
+  if (qmpQtyLbl) qmpQtyLbl.textContent = `${portions} Porsi`;
+  qmpList.innerHTML = '';
+  const activeMenus = state.getActiveMenus();
+  const front = state.getFrontCustomer();
+  const wantedMenuId = front?.order?.menuId || null;
+
+  activeMenus.forEach((m) => {
+    const sz = state.getMenuItemSize(m);
+    const needBuns = Math.max(1, Math.round((sz.doughMult || 1) * portions));
+    const needEggs = Math.max(1, (m.eggs || 2) * portions);
+    const needBeef = Math.max(1, Math.round((sz.beefMult || 1) * portions));
+    const okStock = (state.save.stock.buns || 0) >= needBuns
+      && (state.save.stock.eggs || 0) >= needEggs
+      && (state.save.stock.beef || 0) >= needBeef;
+    const isOrdered = wantedMenuId && m.id === wantedMenuId;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `qmp-item-btn${isOrdered ? ' qmp-ordered' : ''}${!okStock ? ' qmp-low' : ''}`;
+    btn.dataset.menuId = m.id;
+    btn.innerHTML = `
+      <span class="qmp-item-name">${isOrdered ? '⭐ ' : ''}${m.name}</span>
+      <span class="qmp-item-meta">🥚${m.eggs * portions}T • ${sz.short}${portions > 1 ? ` ×${portions}` : ''} • ${fmtShort(m.priceIdr * portions)}</span>
+    `;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      actionStartAutoPrepMenu(m.id);
+    });
+    qmpList.appendChild(btn);
+  });
+}
+
+function toggleQuickMenuPopover() {
+  if (!quickMenuPopover || state.mode !== 'playing') return;
+  sound.init(); requestScreenWakeLock();
+  const willOpen = quickMenuPopover.classList.contains('hidden');
+  if (willOpen) {
+    renderQuickMenuPopover();
+    quickMenuPopover.classList.remove('hidden');
+    sound.playBunPickup();
+  } else {
+    closeQuickMenuPopover();
+  }
+}
+
+function actionStartAutoPrepMenu(menuId) {
+  if (state.mode !== 'playing') return;
+  sound.init(); requestScreenWakeLock();
+  const res = state.startAutoPrepMenu(menuId, state.selectedBatchSize || 1);
+  if (!res.ok) {
+    sound.playError();
+    showToast(res.reason, 2400);
+    return;
+  }
+  closeQuickMenuPopover();
+  if (res.lowOilWarn) {
+    showToast('🛢️ Minyak wajan menipis — jangan lupa tuang minyak!', 2200);
+  }
+  syncDokBahanState();
+}
+
+function actionCycleQuickQty() {
+  if (state.mode !== 'playing') return;
+  sound.init(); requestScreenWakeLock();
+  if (state.autoPrep) { sound.playError(); showToast('Sedang meracik adonan...'); return; }
+  const next = ((state.selectedBatchSize || 1) % 3) + 1;
+  const r = state.setBatchSize(next);
+  if (!r.ok) {
+    sound.playError();
+    showToast(r.reason, 2000);
+    return;
+  }
+  sound.playBunPickup();
+  syncDokBahanState();
+  if (quickMenuPopover && !quickMenuPopover.classList.contains('hidden')) {
+    renderQuickMenuPopover();
+  }
+}
+
+if (btnQmpClose) btnQmpClose.addEventListener('click', closeQuickMenuPopover);
+if (btnQmpEdit) {
+  btnQmpEdit.addEventListener('click', () => {
+    closeQuickMenuPopover();
+    currentShopTab = 'menu';
+    openShopModal();
+  });
+}
+
 function isiDokBahan() {
   if (!dokEl || dokEl.childElementCount) return;
-  const semua = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS];
-  semua.forEach((it, i) => {
-    if (i === CUP_INGREDIENTS.length) {
-      const sp = document.createElement('span');
-      sp.className = 'sep';
-      sp.setAttribute('aria-hidden', 'true');
-      dokEl.appendChild(sp);
-    }
+
+  // 1. Tombol Utama 📋 MENU (membuka pop-up kecil berisi daftar menu martabak template kita!)
+  const menuBtn = document.createElement('button');
+  menuBtn.type = 'button';
+  menuBtn.id = 'btn-quick-menu';
+  menuBtn.className = 'dok-menu-btn';
+  menuBtn.innerHTML = `<span class="dok-menu-ico">📋</span><span class="dok-menu-txt"><strong>Menu</strong><small id="dok-menu-sub">Pilih &amp; Racik</small></span>`;
+  menuBtn.setAttribute('aria-label', 'Buka pop-up daftar menu martabak');
+  menuBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleQuickMenuPopover(); });
+  dokEl.appendChild(menuBtn);
+
+  // 2. Sebelahnya: Tombol Satuan Jumlah Porsi (1 Porsi / 2 Porsi / 3 Porsi)
+  const qtyBtn = document.createElement('button');
+  qtyBtn.type = 'button';
+  qtyBtn.id = 'btn-quick-qty';
+  qtyBtn.className = 'dok-qty-btn';
+  qtyBtn.innerHTML = `<span class="dok-qty-val" id="dok-qty-val">1P</span><span class="dok-lbl" id="dok-qty-lbl">1 Porsi</span>`;
+  qtyBtn.setAttribute('aria-label', 'Ganti jumlah porsi (1, 2, atau 3 porsi)');
+  qtyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); actionCycleQuickQty(); });
+  dokEl.appendChild(qtyBtn);
+
+  // Pemisah ke 3 pelengkap packing Dus
+  const sp = document.createElement('span');
+  sp.className = 'sep';
+  sp.setAttribute('aria-hidden', 'true');
+  dokEl.appendChild(sp);
+
+  // 3. Pelengkap Packing Dus (Acar, Kecap, Sambal) dengan foto PNG asli
+  BOX_CONDIMENTS.forEach((it) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.dok = it.id;
     b.dataset.stockKey = it.stockKey;
-    if (it.kind === 'box_side') b.classList.add('dok-pack-item');
+    b.classList.add('dok-pack-item');
     const cleanLabel = it.short.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/gu, '') || it.short;
     b.innerHTML = `<span class="dok-thumb-wrap"><img class="dok-thumb" src="./img/sprites/${it.basinSprite}.png" alt="" loading="lazy" /><small class="dok-stk"></small><span class="dok-chk" aria-hidden="true">✓</span></span><span class="dok-lbl">${cleanLabel}</span>`;
     b.setAttribute('aria-label', it.name);
@@ -609,6 +734,7 @@ function isiDokBahan() {
 function dokTap(id, btn) {
   if (state.mode !== 'playing') return;
   sound.init(); requestScreenWakeLock();
+  closeQuickMenuPopover();
   const item = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS].find((x) => x.id === id);
   if (!item) return;
   const r = btn.getBoundingClientRect(), c = canvas.getBoundingClientRect();
@@ -617,9 +743,34 @@ function dokTap(id, btn) {
 }
 function syncDokBahanState() {
   if (!dokEl || !state.save || !state.save.stock) return;
-  const cup = state.mixingCup || {};
   const cb = state.cutBoard || {};
   const isPackingNow = cb.stage === 'sliced' || cb.stage === 'boxed';
+  const portions = Math.max(1, Math.min(3, state.selectedBatchSize || 1));
+  const recBatch = state.getRecommendedBatchSize ? state.getRecommendedBatchSize() : 1;
+
+  const menuBtn = document.getElementById('btn-quick-menu');
+  const menuSub = document.getElementById('dok-menu-sub');
+  if (menuBtn) {
+    const wokEmpty = state.wokSlots?.[0]?.stage === 'empty';
+    const hasCust = !!state.getFrontCustomer();
+    menuBtn.classList.toggle('menu-ready-pulse', !state.autoPrep && wokEmpty && hasCust);
+    menuBtn.classList.toggle('menu-busy', !!state.autoPrep);
+    if (menuSub) {
+      menuSub.textContent = state.autoPrep
+        ? `Meracik ${state.autoPrep.menuName.slice(0, 9)}...`
+        : `${state.getActiveMenus().length} Template`;
+    }
+  }
+  const qtyVal = document.getElementById('dok-qty-val');
+  const qtyLbl = document.getElementById('dok-qty-lbl');
+  const qtyBtn = document.getElementById('btn-quick-qty');
+  if (qtyVal && qtyVal.textContent !== `${portions}P`) qtyVal.textContent = `${portions}P`;
+  if (qtyLbl && qtyLbl.textContent !== `${portions} Porsi`) qtyLbl.textContent = `${portions} Porsi`;
+  if (qtyBtn) {
+    qtyBtn.classList.toggle('qty-rec', recBatch > 1 && portions !== recBatch);
+    qtyBtn.classList.toggle('qty-multi', portions > 1);
+  }
+
   for (const b of dokEl.querySelectorAll('button[data-dok]')) {
     const id = b.dataset.dok;
     const small = b.querySelector('.dok-stk');
@@ -627,11 +778,7 @@ function syncDokBahanState() {
     const txt = String(n);
     if (small && small.textContent !== txt) small.textContent = txt;
     b.classList.toggle('habis', n <= 0);
-    const inUse = (id === 'daging_sapi' && cup.meatType === 'beef')
-      || (id === 'bawang_goreng' && !!cup.hasFriedOnion)
-      || (id === 'daun_bawang' && !!cup.hasScallion)
-      || (id === 'cabai_rawit' && !!cup.hasChili)
-      || (id === 'acar_timun' && !!cb.hasAcar)
+    const inUse = (id === 'acar_timun' && !!cb.hasAcar)
       || (id === 'kecap_manis' && !!cb.hasKecap)
       || (id === 'sambal_cabai' && !!cb.hasSambal);
     b.classList.toggle('in-use', inUse);
@@ -899,6 +1046,7 @@ function getCanvasPos(e) { const r = canvas.getBoundingClientRect(); return { x:
 
 canvas.addEventListener('pointerdown', (e) => {
   if (state.mode !== 'playing') return;
+  closeQuickMenuPopover();
   sound.init(); requestScreenWakeLock();
   const pos = getCanvasPos(e);
   pointer.down = true; pointer.startX = pos.x; pointer.startY = pos.y;
@@ -965,6 +1113,7 @@ const ALL_SUB_MODALS = [
 ];
 
 function hideAllSubModals() {
+  closeQuickMenuPopover();
   for (const m of ALL_SUB_MODALS) {
     if (m) m.classList.add('hidden');
   }
@@ -3118,6 +3267,56 @@ btnResetSave.addEventListener('click', () => {
 const stateCallbacks = {
   onToast: (msg) => showToast(msg),
   onGlassAutoClose: () => sound.playGlassSlide(false),
+  onAutoPrepStep: (step, data) => {
+    const L = renderer.layout;
+    if (!L) return;
+    if (step === 'tossDough') {
+      hands.trigger('tossDough');
+      sound.playDoughSlap(data?.stretches || 1);
+      particles.spawnCrumbs(L.doughZone.cx, L.doughZone.cy);
+    } else if (step === 'spreadDough') {
+      hands.trigger('spreadDough', { slotIndex: 0 });
+      sound.playOilSplash(0.75);
+      particles.spawnSteam(L.wokZone.cx, L.wokZone.cy - 4, 5, 0.9, 0.25);
+    } else if (step === 'crackEgg') {
+      const eb = L.addChickenEggBtn || L.cupZone;
+      hands.trigger('addTopping', {
+        tx: eb.x + (eb.w || 20) / 2,
+        ty: eb.y,
+        dx: L.cupZone.cx,
+        dy: L.cupZone.cy,
+        tool: 'tongs'
+      });
+      sound.playEggCrack();
+      particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, '#fde047', false, 8);
+    } else if (step === 'addBeef') {
+      hands.trigger('addTopping', {
+        tx: L.cupZone.cx - 16, ty: L.cupZone.y - 12,
+        dx: L.cupZone.cx, dy: L.cupZone.cy,
+        tool: 'tongs', color: '#762913'
+      });
+      sound.playVeggieGrab();
+      particles.spawnChopBurst(L.cupZone.cx, L.cupZone.cy, ['#762913', '#bd5728'], 8);
+    } else if (step === 'addVeggie') {
+      hands.trigger('addTopping', {
+        tx: L.cupZone.cx + 16, ty: L.cupZone.y - 12,
+        dx: L.cupZone.cx, dy: L.cupZone.cy,
+        tool: 'tongs', color: data?.color || '#42a33d'
+      });
+      sound.playVeggieGrab();
+      particles.spawnChopBurst(L.cupZone.cx, L.cupZone.cy, [data?.color || '#42a33d', '#fde047'], 7);
+    } else if (step === 'whiskCup') {
+      hands.trigger('whiskCup');
+      sound.playCupWhisk(data?.step || 0);
+      particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, '#fde047', false, 7);
+    } else if (step === 'pourToWok') {
+      hands.trigger('pourCup', { slotIndex: 0 });
+      sound.playOilSplash(1.25);
+      particles.spawnSplash(L.wokZone.cx, L.wokZone.cy, '#facc15', false, 14);
+      particles.spawnSteam(L.wokZone.cx, L.wokZone.cy - 6, 7, 1.0, 0.30);
+      syncDokBahanState();
+    }
+  },
   onEmployeeAssist: (itemName, isFrying = false) => {
     if (isFrying) {
       sound.playSizzleBoost(0.65);
@@ -3190,6 +3389,7 @@ function loop(ts) {
   // - Calm waiting at cart -> crisp 30 FPS (cuts mobile SoC heat in half!)
   const isPlaying = state.mode === 'playing';
   const isAnimating = hands.action !== 'idle'
+    || !!state.autoPrep
     || !!state.deliverBundle
     || state.screenShake > 0.05
     || (state.oilDrizzleAnim || 0) > 0.02
@@ -3263,7 +3463,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=47').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=59').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

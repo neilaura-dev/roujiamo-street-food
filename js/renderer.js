@@ -2419,7 +2419,8 @@ export class GameRenderer {
       this._drawSmoothFoldingMartabak(ctx, cx, cy, rx, ry, slot, tier);
       const foldNames = ['Atas', 'Bawah', 'Kiri', 'Kanan'];
       const nextSide = slot.folds < 4 ? `Sisi ${foldNames[slot.folds]}` : 'Merapatkan...';
-      this._drawWokStatusPill(ctx, wz, `✉️ Lipat ${slot.folds}/4 (${nextSide}) • ${tier.badge}${batchTag}`, '#b45309', '#fef08a');
+      const mTag = slot.menuName ? slot.menuName.replace(/^Martabak\s+/i, '') : tier.badge;
+      this._drawWokStatusPill(ctx, wz, `✉️ Lipat ${slot.folds}/4 (${nextSide}) • ${mTag}${batchTag}`, '#b45309', '#fef08a');
     } else if (slot.stage === 'frying1' || slot.stage === 'frying2') {
       const cook = slot.stage === 'frying1' ? slot.side1Cook : slot.side2Cook;
       const paleImg = sprites.get('martabakPale');
@@ -2732,17 +2733,19 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    ctx.fillStyle = isReady ? 'rgba(21, 128, 61, 0.95)' : (selBatch > 1 && d.stage === 'empty' ? 'rgba(3, 105, 161, 0.94)' : 'rgba(15, 23, 42, 0.90)');
+    ctx.fillStyle = state.autoPrep
+      ? 'rgba(180, 83, 9, 0.96)'
+      : isReady ? 'rgba(21, 128, 61, 0.95)' : (selBatch > 1 && d.stage === 'empty' ? 'rgba(3, 105, 161, 0.94)' : 'rgba(15, 23, 42, 0.90)');
     ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + z.h - 13, z.w - 4, 11.5, 4); ctx.fill();
-    ctx.fillStyle = isReady ? '#dcfce7' : (d.stage === 'stretching' ? '#fef08a' : '#ffe4b5');
+    ctx.fillStyle = state.autoPrep ? '#fef08a' : isReady ? '#dcfce7' : (d.stage === 'stretching' ? '#fef08a' : '#ffe4b5');
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const lbl = isReady
-      ? `✓ Bentang ${activeBatch}P ke Wajan!`
-      : d.stage === 'stretching'
-        ? `🌀 Banting ${d.stretches}/${d.maxStretches} • ${activeBatch}P`
-        : selBatch > 1
-          ? `⚪ Gabung ${selBatch} Kulit (${bunsStock})`
-          : `⚪ Ambil 1 Kulit (${bunsStock})`;
+    const lbl = state.autoPrep
+      ? state.autoPrep.statusText
+      : isReady
+        ? `✓ Bentang ${activeBatch}P ke Wajan!`
+        : d.stage === 'stretching'
+          ? `🌀 Banting ${d.stretches}/${d.maxStretches} • ${activeBatch}P`
+          : `📋 Tekan Menu (${selBatch}P) / Kulit (${bunsStock})`;
     this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 8, 7.2, 4.8, 800);
     ctx.restore();
   }
