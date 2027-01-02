@@ -1009,23 +1009,23 @@ export class GameRenderer {
     const fitScale = Math.min(1.02, winH / 122);
     const chairObj = state.getActiveChairObj ? state.getActiveChairObj() : { id: 'none', seats: 0 };
 
-    // Draw realistic Umbrella-Shaded Waiting Chairs (Kursi Beratap Payung) on the right waiting area when purchased!
+    // Draw realistic Umbrella-Shaded Waiting Chairs (supports up to 7-seat Paviliun Lounge VIP!)
     if (chairObj && chairObj.seats > 0) {
-      this._drawWaitingChairs(ctx, L, chairObj);
+      this._drawWaitingChairs(ctx, L, chairObj, state);
     }
 
     const frontCust = state.getFrontCustomer();
     const allReadyForFront = !!(frontCust && ((state.stagedBoxes?.length || 0) >= frontCust.qtyWanted || state.deliverBundle));
     const sorted = [...state.customers].sort((a, b) => b.slotIndex - a.slotIndex);
+    const seatedScale = (chairObj?.seats || 0) >= 6 ? 0.68 : 0.76;
     for (const c of sorted) {
       if (c.isHomeDelivery) continue; // Pesanan Online Antar Karyawan masuk via HP (tidak berdiri di depan gerobak!)
       const isFrontAtCounter = !c.leaving && (c.visitPhase === 'ordering' || c.visitPhase === 'collecting');
       const isSeated = !c.leaving && c.visitPhase === 'waiting_seated';
       const cx = c.visualX * w;
-      // Seated customers sit comfortably underneath the umbrella-shaded waiting chairs!
-      const baseY = isSeated ? (streetH + 15) : (streetH + 4);
-      const scale = (isFrontAtCounter ? 1.0 : (isSeated ? 0.78 : Math.max(0.70, 0.82 - c.slotIndex * 0.05))) * fitScale;
-      const breathe = Math.sin(this.time * 2.2 + c.id) * (isSeated ? 0.5 : 1.0);
+      const baseY = isSeated ? (streetH + 14) : (streetH + 4);
+      const scale = (isFrontAtCounter ? 0.98 : (isSeated ? seatedScale : Math.max(0.66, 0.78 - c.slotIndex * 0.03))) * fitScale;
+      const breathe = Math.sin(this.time * 2.2 + c.id) * (isSeated ? 0.45 : 0.95);
       ctx.save();
       ctx.translate(cx, baseY + breathe);
       ctx.scale(scale, scale);
@@ -1035,24 +1035,62 @@ export class GameRenderer {
     }
   }
 
-  _drawWaitingChairs(ctx, L, chairObj) {
+  _drawWaitingChairs(ctx, L, chairObj, state) {
     const { w, streetH, eaveY } = L;
-    const winH = Math.max(64, streetH - eaveY);
-    const chairH = Math.min(92, winH * 0.84);
+    const winH = Math.max(58, streetH - eaveY);
+    const chairH = Math.min(86, winH * 0.84);
     const cy = streetH - chairH * 0.48;
     ctx.save();
     if (chairObj.id === 'kursi_plastik') {
       const img = sprites.get('realWaitingChairPlastic');
       if (img) {
         this._drawFit(ctx, img, w * 0.64, cy, chairH * 0.85, chairH);
-        this._drawFit(ctx, img, w * 0.80, cy, chairH * 0.85, chairH);
+        this._drawFit(ctx, img, w * 0.82, cy, chairH * 0.85, chairH);
       }
     } else if (chairObj.id === 'bangku_kayu') {
       const img = sprites.get('realWaitingBenchWood');
-      if (img) this._drawFit(ctx, img, w * 0.74, cy + 1, Math.min(w * 0.46, chairH * 1.45), chairH * 1.02);
+      if (img) {
+        this._drawFit(ctx, img, w * 0.61, cy + 1, Math.min(w * 0.34, chairH * 1.35), chairH * 0.98);
+        this._drawFit(ctx, img, w * 0.83, cy + 1, Math.min(w * 0.34, chairH * 1.35), chairH * 0.98);
+      }
     } else if (chairObj.id === 'kursi_kafe') {
       const img = sprites.get('realWaitingCafeSet');
-      if (img) this._drawFit(ctx, img, w * 0.74, cy, Math.min(w * 0.50, chairH * 1.55), chairH * 1.04);
+      if (img) {
+        this._drawFit(ctx, img, w * 0.60, cy, Math.min(w * 0.36, chairH * 1.45), chairH);
+        this._drawFit(ctx, img, w * 0.83, cy, Math.min(w * 0.36, chairH * 1.45), chairH);
+      }
+    } else if (chairObj.id === 'kursi_paviliun') {
+      // Luxury 7-Seat VIP Pavilion Lounge Canopy with warm artisan string lights & dual cafe sets!
+      const canX = w * 0.45, canW = w * 0.52, canY = eaveY + 4;
+      ctx.fillStyle = 'rgba(28, 16, 10, 0.48)';
+      ctx.strokeStyle = 'rgba(232, 196, 122, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(canX, canY, canW, 8, 4); ctx.fill(); ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const lx = canX + 10 + (i / 7) * (canW - 20);
+        ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#fbbf24';
+        ctx.beginPath(); ctx.arc(lx, canY + 8, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+      const img = sprites.get('realWaitingCafeSet');
+      if (img) {
+        this._drawFit(ctx, img, w * 0.56, cy + 1, Math.min(w * 0.28, chairH * 1.28), chairH * 0.96);
+        this._drawFit(ctx, img, w * 0.72, cy + 1, Math.min(w * 0.28, chairH * 1.28), chairH * 0.96);
+        this._drawFit(ctx, img, w * 0.87, cy + 1, Math.min(w * 0.28, chairH * 1.28), chairH * 0.96);
+      }
+    }
+
+    // Subtle seated queue counter badge when 2+ customers are waiting
+    const activeCount = state?.customers ? state.customers.filter((c) => !c.leaving && !c.isHomeDelivery).length : 0;
+    const maxCap = state?.getMaxQueueCapacity ? state.getMaxQueueCapacity() : 4;
+    if (activeCount >= 2) {
+      const bx = w - 134, by = streetH - 18.5;
+      ctx.fillStyle = 'rgba(14, 9, 6, 0.82)';
+      ctx.strokeStyle = 'rgba(232, 196, 122, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(bx, by, 54, 15, 7.5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#f5dfb0';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `💺 ${activeCount}/${maxCap}`, bx + 27, by + 7.6, 48, 7.8, 5.8, 800);
     }
     ctx.restore();
   }
@@ -1353,50 +1391,58 @@ export class GameRenderer {
     const econ = (state && state.getEconomy) ? state.getEconomy() : null;
     const readyCount = state?.stagedBoxes?.length || 0;
 
+    // Artisan Luxury Order Ticket Card (smoked-ivory parchment with champagne-gold top ribbon & VIP Crown emblem!)
+    const isVip = !!customer.isVipCritic;
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.beginPath(); ctx.roundRect(bx + 1, by + 3, bw, bh, 10); ctx.fill();
-    ctx.fillStyle = isPhoneOrder ? 'rgba(240, 253, 244, 0.98)' : 'rgba(255, 250, 240, 0.97)';
-    ctx.strokeStyle = isPhoneOrder ? '#16a34a' : (customer.isOjol ? customer.platform.badgeBg : (customer.isQRIS ? '#0284c7' : '#d97706'));
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath(); ctx.roundRect(bx + 1, by + 3, bw, bh, 9); ctx.fill();
+    ctx.fillStyle = isVip ? 'rgba(255, 250, 232, 0.98)' : (isPhoneOrder ? 'rgba(240, 253, 244, 0.98)' : 'rgba(253, 248, 238, 0.97)');
+    ctx.strokeStyle = isVip ? '#d4a24c' : (isPhoneOrder ? '#16a34a' : (customer.isOjol ? customer.platform.badgeBg : 'rgba(180, 134, 62, 0.85)'));
+    ctx.lineWidth = isVip ? 2.0 : 1.3;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill(); ctx.stroke();
+
+    // Subtle luxury top accent rule inside order ticket
+    ctx.fillStyle = isVip ? 'rgba(212, 162, 76, 0.24)' : 'rgba(120, 74, 34, 0.10)';
+    ctx.beginPath(); ctx.roundRect(bx + 1.5, by + 1.5, bw - 3, 15, [7.5, 7.5, 2, 2]); ctx.fill();
 
     if (!isPhoneOrder) {
-      ctx.fillStyle = 'rgba(255, 250, 240, 0.97)';
+      ctx.fillStyle = isVip ? 'rgba(255, 250, 232, 0.98)' : 'rgba(253, 248, 238, 0.97)';
       if (isSeatedWait) {
-        ctx.beginPath(); ctx.moveTo(bx + bw - 2, by + 16); ctx.lineTo(bx + bw + 7, by + 22); ctx.lineTo(bx + bw - 2, by + 28); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx + bw - 2, by + 16); ctx.lineTo(bx + bw + 6, by + 22); ctx.lineTo(bx + bw - 2, by + 28); ctx.closePath(); ctx.fill();
       } else {
-        ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 7, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(bx + 2, by + 16); ctx.lineTo(bx - 6, by + 22); ctx.lineTo(bx + 2, by + 28); ctx.closePath(); ctx.fill();
       }
     }
 
-    const phaseTag = customer.visitPhase === 'waiting_seated' ? '☂️' : customer.visitPhase === 'collecting' ? '📦' : '';
+    const phaseTag = customer.visitPhase === 'waiting_seated' ? '☂️ ' : customer.visitPhase === 'collecting' ? '📦 ' : '';
     const qtyTxt = `${readyCount}/${customer.qtyWanted} dus`;
     if (isPhoneOrder) {
       ctx.fillStyle = '#15803d';
-      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 56, 13.5, 4.5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 5, by + 3.2, bw - 56, 12.5, 4); ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, `🛵 Online (${customer.deliveryKm || 2.5}km • 0%)`, bx + 5 + (bw - 56) / 2, by + 10.8, bw - 62, 7.6, 5.8, 800);
-      ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 10.8, 46, 8.0, 6.0, 900);
+      this._drawFitText(ctx, `🛵 Online (${customer.deliveryKm || 2.5}km • 0%)`, bx + 5 + (bw - 56) / 2, by + 9.6, bw - 62, 7.4, 5.6, 800);
+      ctx.fillStyle = '#1c120b'; ctx.textAlign = 'right';
+      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 9.6, 46, 7.8, 5.8, 900);
     } else if (customer.isOjol) {
       const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
       const brandName = (econ && econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
       ctx.fillStyle = customer.platform.badgeBg;
-      ctx.beginPath(); ctx.roundRect(bx + 5, by + 4, bw - 58, 13.5, 4.5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(bx + 5, by + 3.2, bw - 58, 12.5, 4); ctx.fill();
       ctx.fillStyle = customer.platform.badgeText;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, `${phaseTag}${brandName}`, bx + 5 + (bw - 58) / 2, by + 10.8, bw - 64, 8.2, 6.2, 800);
-      ctx.fillStyle = '#0f172a'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 10.8, 48, 8.2, 6.2, 900);
+      this._drawFitText(ctx, `${phaseTag}${brandName}`, bx + 5 + (bw - 58) / 2, by + 9.6, bw - 64, 8.0, 6.0, 800);
+      ctx.fillStyle = '#1c120b'; ctx.textAlign = 'right';
+      this._drawFitText(ctx, qtyTxt, bx + bw - 6, by + 9.6, 48, 8.0, 6.0, 900);
     } else {
-      const dispName = `${phaseTag}${customer.isRegular ? '❤️' : ''}${customer.style.name}`;
-      ctx.fillStyle = customer.isRegular ? '#be123c' : '#5e1a0f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-      this._drawFitText(ctx, dispName, bx + 7, by + 4.5, bw - 82, 8.6, 6.4, 800);
+      const dispName = isVip
+        ? `👑 VIP • ${customer.style.name}`
+        : `${phaseTag}${customer.isRegular ? '★ ' : ''}${customer.style.name}`;
+      ctx.fillStyle = isVip ? '#92400e' : (customer.isRegular ? '#9f1239' : '#3b1c0e'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, dispName, bx + 7, by + 9.4, bw - 82, 8.2, 6.0, 900);
       const ewalletLbl = (econ && econ.ewalletName) || 'DANA';
-      ctx.fillStyle = customer.isQRIS ? '#0284c7' : '#1b6e35'; ctx.textAlign = 'right';
-      this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 5.0, 76, 7.6, 5.8, 800);
+      ctx.fillStyle = customer.isQRIS ? '#0369a1' : '#15803d'; ctx.textAlign = 'right';
+      this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 9.4, 76, 7.4, 5.6, 800);
     }
 
     // NO REQUEST INGREDIENTS: Show exact Menu Name, Egg Count, Size & Menu Price ordered!
@@ -1726,20 +1772,33 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // Tombol api Mati + Level 1–6 tepat di bawah gambar Kompor Gas Mawar!
+  // Tombol api Mati + Level 1–6 tepat di bawah gambar Kompor Gas Mawar (Desain Gunmetal-Brass LED Berkelas!)
   _drawFlameButtons(ctx, L, state) {
     const { flameBtns } = L;
     ctx.save();
     for (const btn of flameBtns) {
       const active = state.griddle.flameLevel === btn.level;
-      ctx.fillStyle = active ? btn.color : 'rgba(28, 17, 12, 0.95)';
-      ctx.strokeStyle = active ? '#fef08a' : 'rgba(251, 191, 36, 0.34)';
-      ctx.lineWidth = active ? 1.8 : 1;
+      const bg = ctx.createLinearGradient(btn.x, btn.y, btn.x, btn.y + btn.h);
+      if (active) {
+        bg.addColorStop(0, btn.color);
+        bg.addColorStop(1, '#1c110c');
+      } else {
+        bg.addColorStop(0, 'rgba(34, 22, 16, 0.96)');
+        bg.addColorStop(1, 'rgba(16, 10, 7, 0.98)');
+      }
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = active ? '#f5dfb0' : 'rgba(212, 162, 76, 0.28)';
+      ctx.lineWidth = active ? 1.5 : 1;
       ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = active ? '#ffffff' : '#e7d7c5';
+      // Subtle glowing LED bar at bottom of active flame button
+      if (active && btn.level > 0) {
+        ctx.fillStyle = btn.level >= 5 ? '#fb923c' : '#38bdf8';
+        ctx.beginPath(); ctx.roundRect(btn.x + 4, btn.y + btn.h - 3.2, btn.w - 8, 2, 1); ctx.fill();
+      }
+      ctx.fillStyle = active ? '#fffbeb' : '#d6c5b3';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const lbl = btn.level === 0 ? 'Mati' : `🔥${btn.short}`;
-      this._drawFitText(ctx, lbl, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5, btn.w - 4, 8.8, 6.2, 900);
+      this._drawFitText(ctx, lbl, btn.x + btn.w / 2, btn.y + btn.h / 2 - (active && btn.level > 0 ? 0.6 : 0), btn.w - 4, 8.6, 6.2, 900);
     }
     ctx.restore();
   }
@@ -2014,25 +2073,33 @@ export class GameRenderer {
     ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(plate.x + 1.5, plate.y + 1.5, plate.w - 3, plate.h - 3, 11); ctx.stroke();
 
-    // Single Merged Status Header inside Plate: LEFT = Open/Pause | CENTER = Order Ticket | RIGHT = Wok Temp!
+    // Single Merged Status Header inside Plate: LEFT = Open + Streak/Profit | CENTER = Order Ticket | RIGHT = Wok Temp!
     const stb = L.storeToggleBtn;
     if (stb) {
+      const netProfit = state.getShiftNetProfit ? state.getShiftNetProfit() : 0;
+      const streak = state.craftStreak || 0;
       const openTxt = state.closingQueueMode
         ? '⏳ Antrean'
         : (!state.storeOpen
           ? '⏸️ Jeda'
-          : `🟢 ${state.shiftOpenClock || state.getClockText()}`);
+          : streak >= 2
+            ? `★×${streak} • ${state.fmtHud ? state.fmtHud(netProfit) : ''}`
+            : netProfit !== 0
+              ? `📈 ${netProfit > 0 ? '+' : ''}${state.fmtHud ? state.fmtHud(netProfit) : ''}`
+              : `🟢 ${state.shiftOpenClock || state.getClockText()}`);
       ctx.fillStyle = state.closingQueueMode
-        ? 'rgba(154, 52, 18, 0.94)'
-        : (!state.storeOpen ? 'rgba(120, 53, 15, 0.94)' : 'rgba(15, 36, 26, 0.94)');
-      ctx.strokeStyle = state.closingQueueMode
-        ? '#fdba74'
-        : (!state.storeOpen ? '#fcd34d' : 'rgba(105, 224, 131, 0.65)');
+        ? 'rgba(124, 45, 18, 0.94)'
+        : (!state.storeOpen
+          ? 'rgba(92, 42, 14, 0.94)'
+          : streak >= 2 ? 'rgba(104, 62, 16, 0.95)' : 'rgba(16, 28, 22, 0.94)');
+      ctx.strokeStyle = streak >= 2
+        ? '#e8c47a'
+        : (state.closingQueueMode ? '#fdba74' : (!state.storeOpen ? '#d4a24c' : 'rgba(74, 222, 128, 0.55)'));
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.roundRect(stb.x, stb.y, stb.w, stb.h, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : (!state.storeOpen ? '#fef3c7' : '#bbf7d0');
+      ctx.fillStyle = streak >= 2 ? '#fef08a' : (netProfit < 0 ? '#fca5a5' : '#dcfce7');
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 6, 8.2, 5.8, 800);
+      this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 6, 8.0, 5.6, 800);
     }
 
     const tpr = L.tempPillRect;

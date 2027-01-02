@@ -331,7 +331,76 @@ if (btnRotateScreen) {
   });
 }
 
+const mobileKbdBar = document.getElementById('mobile-kbd-bar');
+const mkbLabel = document.getElementById('mkb-label');
+const mkbInput = document.getElementById('mkb-input');
+const mkbDone = document.getElementById('mkb-done');
+let mkbTargetEl = null;
+let isKeyboardProxyOpen = false;
+
+function closeMobileKbdBar() {
+  isKeyboardProxyOpen = false;
+  if (mobileKbdBar) mobileKbdBar.classList.add('hidden');
+  if (mkbTargetEl) {
+    mkbTargetEl.dispatchEvent(new Event('change', { bubbles: true }));
+    mkbTargetEl = null;
+  }
+  if (mkbInput) mkbInput.blur();
+  setTimeout(resizeCanvas, 180);
+}
+
+function openMobileKbdBarFor(target) {
+  if (!mobileKbdBar || !mkbInput || !target || target === mkbInput) return;
+  mkbTargetEl = target;
+  isKeyboardProxyOpen = true;
+  const labelMap = {
+    'nm-menu-name': 'Nama Menu',
+    'nm-menu-price': 'Harga Jual',
+    'world-search-input': 'Cari Wilayah',
+    'cloud-restore-input': 'Kode Cloud'
+  };
+  if (mkbLabel) mkbLabel.textContent = labelMap[target.id] || target.placeholder?.slice(0, 16) || 'Ketik';
+  mkbInput.type = target.type === 'number' ? 'number' : 'text';
+  mkbInput.inputMode = target.type === 'number' ? 'numeric' : 'text';
+  mkbInput.placeholder = target.placeholder || '';
+  mkbInput.maxLength = target.maxLength > 0 ? target.maxLength : 60;
+  mkbInput.value = target.value || '';
+  mobileKbdBar.classList.remove('hidden');
+  setTimeout(() => {
+    mkbInput.focus();
+    try { mkbInput.select(); } catch { /* ignore */ }
+  }, 30);
+}
+
+if (mkbInput) {
+  mkbInput.addEventListener('input', () => {
+    if (!mkbTargetEl) return;
+    mkbTargetEl.value = mkbInput.value;
+    mkbTargetEl.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  mkbInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); closeMobileKbdBar(); }
+  });
+}
+if (mkbDone) mkbDone.addEventListener('click', closeMobileKbdBar);
+
+// Auto-route mobile text/number input focus to upright top bar ABOVE keyboard so keyboard NEVER covers the screen!
+document.addEventListener('focusin', (e) => {
+  const el = e.target;
+  if (!el || el.tagName !== 'INPUT' || el === mkbInput || el.readOnly || el.disabled) return;
+  if (!['text', 'number', 'search'].includes(el.type)) return;
+  const isCompactPhone = isForceLandscape || Math.min(window.innerWidth || 999, window.innerHeight || 999) <= 540;
+  if (isCompactPhone) {
+    el.blur();
+    openMobileKbdBarFor(el);
+  }
+});
+
 function resizeCanvas() {
+  // Freeze layout resize while virtual phone keyboard is open so screen NEVER crushes or jumps!
+  const activeTag = document.activeElement?.tagName;
+  if (isKeyboardProxyOpen || activeTag === 'INPUT' || activeTag === 'TEXTAREA') return;
+
   const isPlaying = state.mode === 'playing';
   if (appShell) appShell.classList.toggle('dok-on', isPlaying); /* dok bahan di bawah saat main */
   if (!isPlaying) closeQuickMenuPopover();
@@ -445,11 +514,12 @@ function syncStartOverlay() {
 }
 syncStartOverlay();
 
-function showToast(msg, durationMs = 2600) {
+function showToast(msg, durationMs = 1650) {
+  if (!msg) return;
   eventToast.textContent = msg;
   eventToast.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => eventToast.classList.add('hidden'), durationMs);
+  toastTimer = setTimeout(() => eventToast.classList.add('hidden'), Math.min(2000, durationMs));
 }
 
 let _lastHudKey = '';
@@ -535,10 +605,8 @@ function detectZone(x, y) {
 }
 
 function actionToggleCartLight() {
-  const L = renderer.layout;
-  const on = state.toggleCartLight();
+  state.toggleCartLight();
   sound.playSwitchClick();
-  particles.spawnPopup(L.lightSwitch.x + 42, L.lightSwitch.y + 18, on ? '💡 ON' : '💡 OFF', on ? '#fde047' : '#cbd5e1', 12);
 }
 
 function actionDrizzleOil() {
@@ -547,28 +615,22 @@ function actionDrizzleOil() {
   const res = state.drizzleWokOil();
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(target.cx, target.cy - 8, res.reason, '#fca5a5', 10.5);
+    showToast(res.reason, 1600);
     return;
   }
   sound.playOilSplash(1.0);
   particles.spawnSizzleSparks(target.cx, target.cy, 12);
   particles.spawnSteam(target.cx, target.cy - 6, 5, 1.0, 0.28);
-  particles.spawnPopup(target.cx, target.cy - 8, `🛢️ Minyak Wajan ${res.wokOilPct}% (Stok ${res.remaining})`, '#fde047', 11);
   updateHud();
 }
 
 function actionCleanGriddle() {
   const L = renderer.layout;
   const target = L.wokZone || L.meatZone;
-  const px = L.cleanBtn ? (L.cleanBtn.x + 44) : target.cx;
-  const py = L.cleanBtn ? (L.cleanBtn.y + 12) : (target.cy - 10);
   if (state.cleanGriddle()) {
     sound.playScrapeClean();
     particles.spawnSteam(target.cx, target.cy, 4, 0.8, 0.22);
-    particles.spawnPopup(px, py, `🧹 Bersih ${Math.round(state.save.hygiene)}%`, '#5eead4', 12);
     syncDokBahanState();
-  } else {
-    particles.spawnPopup(px, py, 'Wajan kinclong ✓', '#86efac', 11);
   }
 }
 
@@ -576,40 +638,23 @@ function actionCleanGriddle() {
 // - If ALL ordered boxes are ready -> delivers complete order bundle at once!
 // - If current box is packed but more boxes still needed -> saves box into holding tray (stagedBoxes)!
 function actionTapDisplayRack() {
-  const L = renderer.layout;
-  const rack = L.displayRack;
-  const front = state.getFrontCustomer();
-
   if (state.canDeliverCompleteOrder()) {
     actionDeliverToBag();
     return;
   }
-
   if (state.cutBoard.stage === 'boxed') {
     actionStageOrDeliver();
-    return;
-  }
-
-  if (front && front.order) {
-    particles.spawnPopup(rack.cx, rack.y - 4, `📋 ${front.style.name}: ${front.order.shortText}`, '#fef08a', 11);
-  } else {
-    particles.spawnPopup(rack.cx, rack.y - 4, '⏳ Menunggu pembeli datang memesan...', '#cbd5e1', 11);
   }
 }
 
 function actionSelectBatchSize(n) {
-  const L = renderer.layout;
   const res = state.setBatchSize(n);
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(L.doughZone.cx, L.doughZone.y - 6, res.reason, '#fca5a5', 10);
+    showToast(res.reason, 1600);
     return;
   }
   sound.playSwitchClick();
-  const msg = n === 1
-    ? '⚪ 1 Porsi (1 Bola Kulit → 1 Dus)'
-    : `⚪ ${n} Porsi Sekaligus (${n} Bola Kulit → Potong ${n} Dus!)`;
-  particles.spawnPopup(L.doughZone.cx, L.doughZone.y - 6, msg, n > 1 ? '#7dd3fc' : '#fef08a', 10.5);
 }
 
 // ==================== AUTHENTIC MARTABAK TELOR ACTIONS (7 REAL STAGES!) ====================
@@ -619,7 +664,7 @@ function actionTapDoughStation() {
   const res = state.startOrSpinDough();
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(dz.cx, dz.cy - 8, res.reason, '#fca5a5', 11);
+    showToast(res.reason, 1700);
     return;
   }
   if (res.action === 'spread') {
@@ -627,39 +672,24 @@ function actionTapDoughStation() {
     hands.trigger('spreadDough', { slotIndex: res.slotIndex });
     sound.playOilSplash(0.75);
     particles.spawnSteam(ws.cx, ws.cy - 4, 5, 0.9, 0.25);
-    const bp = res.batchPortions || 1;
-    particles.spawnPopup(ws.cx, ws.cy - 10, bp > 1 ? `⚪ Kulit BESAR ${bp}P di Wajan!` : '⚪ Kulit 1P di Wajan!', '#86efac', 11);
     return;
   }
   hands.trigger('tossDough');
   sound.playDoughSlap(res.stretches || 1);
   state.screenShake = 0.45;
   particles.spawnChopBurst(dz.cx, dz.cy, ['#fffbeb', '#fde68a', '#f5e6cc'], 6);
-  if (res.action === 'start' && (res.batchPortions || 1) > 1) {
-    particles.spawnPopup(dz.cx, dz.cy - 12, `⚪ Gabung ${res.batchPortions} Bola Kulit!`, '#7dd3fc', 11);
-  } else if (res.ready) {
-    particles.spawnPopup(dz.cx, dz.cy - 12, `✨ Kulit ${res.batchPortions || 1}P Tipis! Ketuk Wajan`, '#86efac', 11);
-    if (res.amazedForeign) {
-      const front = state.getFrontCustomer();
-      const fx = front ? front.visualX * L.w : L.w * 0.35;
-      particles.spawnPopup(fx, L.streetH * 0.42, `🤩 Wow! 🇮🇩 Fame ${state.getCountryFame()}%`, '#fde047', 12);
-    }
-  }
 }
 
 function actionAddEgg() {
   const L = renderer.layout;
   const res = state.addEggToCup();
-  const btn = L.addChickenEggBtn;
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(btn.x + btn.w / 2, btn.y - 6, res.reason, '#fca5a5', 10.5);
+    showToast(res.reason, 1500);
     return;
   }
   sound.playEggCrack();
-  hands.trigger('addTopping', { tx: btn.x + btn.w / 2, ty: btn.y, dx: L.cupZone.cx, dy: L.cupZone.cy, tool: 'tongs' });
   particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, '#fde047', false, 9);
-  // Tanpa teks popup melayang saat memasukkan telur agar tidak menutupi area masak!
 }
 
 /* Dok Kontrol Cepat di Bawah Layar: [📋 Menu (Pop-Up Template & Multi-Pilih 2P/3P!)] + [1 Porsi / 2 Porsi / 3 Porsi] ┃ [Acar | Kecap | Sambal] */
@@ -1037,7 +1067,7 @@ function actionTapTrayBasin(item) {
   const res = state.addIngredientToCupOrBox(item);
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(item.cx, item.cy, res.reason, '#fca5a5', 10.5);
+    showToast(res.reason, 1500);
     return;
   }
   const dest = res.target === 'box' ? L.cutZone : L.cupZone;
@@ -1056,7 +1086,7 @@ function actionTapCupStation() {
   const res = state.whiskMixingCup();
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(cz.cx, cz.cy - 10, res.reason, '#fca5a5', 10.5);
+    showToast(res.reason, 1500);
     return;
   }
   if (res.action === 'pour') {
@@ -1065,16 +1095,11 @@ function actionTapCupStation() {
     sound.playOilSplash(1.25);
     particles.spawnSplash(ws.cx, ws.cy, '#facc15', false, 14);
     particles.spawnSteam(ws.cx, ws.cy - 6, 7, 1.0, 0.30);
-    const bp = res.batchPortions || 1;
-    particles.spawnPopup(ws.cx, ws.cy - 12, bp > 1 ? `CSSSH! Lipat 4x (Adonan ${bp}P → ${bp} Dus!)` : 'CSSSH! Ketuk 4x Lipat!', '#fde047', 10.5);
     return;
   }
   hands.trigger('whiskCup');
   sound.playCupWhisk(state.mixingCup.whiskCount);
   particles.spawnSplash(cz.cx, cz.cy - 4, '#fde047', true, 7);
-  if (res.ready) {
-    particles.spawnPopup(cz.cx, cz.cy - 12, '✓ Siap Tuang ke Wajan!', '#86efac', 11);
-  }
 }
 
 function actionTapWokSlot(slotIndex = 0) {
@@ -1083,20 +1108,18 @@ function actionTapWokSlot(slotIndex = 0) {
   const res = state.interactWokSlot(slotIndex);
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(ws.cx, ws.cy - 8, res.reason, '#fca5a5', 10.5);
+    showToast(res.reason, 1600);
     return;
   }
   if (res.action === 'spread') {
     hands.trigger('spreadDough', { slotIndex });
     sound.playOilSplash(0.75);
     particles.spawnSteam(ws.cx, ws.cy - 4, 5, 0.9, 0.25);
-    particles.spawnPopup(ws.cx, ws.cy - 10, '⚪ Kulit Terbentang!', '#86efac', 11);
   } else if (res.action === 'pour') {
     hands.trigger('pourCup', { slotIndex });
     sound.playOilSplash(1.25);
     particles.spawnSplash(ws.cx, ws.cy, '#facc15', false, 14);
     particles.spawnSteam(ws.cx, ws.cy - 6, 7, 1.0, 0.30);
-    particles.spawnPopup(ws.cx, ws.cy - 12, 'CSSSH! Lipat 4 Sisi!', '#fde047', 11);
   } else if (res.action === 'fold') {
     hands.trigger('foldMartabak', { slotIndex: 0, foldIdx: res.foldIdx ?? (res.folds - 1) });
     sound.playDoughSlap(res.folds);
@@ -1104,43 +1127,34 @@ function actionTapWokSlot(slotIndex = 0) {
     if (res.done) {
       sound.playOilSplash(1.0);
       particles.spawnSizzleSparks(ws.cx, ws.cy, 8);
-      particles.spawnPopup(ws.cx, ws.cy - 12, '🔥 Lipat Selesai! Goreng Sisi 1', '#fde047', 10.5);
     }
   } else if (res.action === 'folding_wait') {
     // Waiting fraction of a second for 4th flap smooth animation to finish!
   } else if (res.action === 'wait_cook') {
     if ((state.save.wokOilPct ?? 82) < 10) {
       sound.playError();
-      particles.spawnPopup(ws.cx, ws.cy - 12, '⚠️ Wajan Kering! Tuang 🛢️ Minyak!', '#fca5a5', 10.5);
+      showToast('🛢️ Wajan kering — tuang minyak!', 1600);
     } else {
       sound.playOilSplash(0.5);
       particles.spawnSteam(ws.cx, ws.cy - 6, 3, 0.7, 0.2);
-      const heatLbl = res.flameLevel === 0 ? `♨️ Panas Sisa ${res.oilTemp}°C` : `Minyak ${res.oilTemp}°C`;
-      particles.spawnPopup(ws.cx, ws.cy - 12, `🔥 ${res.cook}% (${heatLbl})`, '#fde047', 10.2);
     }
   } else if (res.action === 'baste') {
     hands.trigger('splashOil', { slotIndex });
     sound.playOilSplash(0.95);
     particles.spawnSizzleSparks(ws.cx, ws.cy, 10);
     particles.spawnSteam(ws.cx, ws.cy - 6, 4, 0.9, 0.25);
-    particles.spawnPopup(ws.cx, ws.cy - 12, `🛢️ Siram! ${res.cook}%`, '#fde047', 10.5);
   } else if (res.action === 'flip') {
     hands.trigger('flipMartabak', { slotIndex });
     sound.playMartabakFlip();
     state.screenShake = 0.6;
     particles.spawnSizzleSparks(ws.cx, ws.cy, 12);
     particles.spawnSteam(ws.cx, ws.cy - 6, 6, 1.0, 0.28);
-    particles.spawnPopup(ws.cx, ws.cy - 12, '🔄 Dibalik! Goreng Sisi 2', '#86efac', 11);
   } else if (res.action === 'lift') {
     hands.trigger('flipMartabak', { slotIndex });
     sound.playBunPickup();
     particles.spawnSteam(L.cutZone.cx, L.cutZone.cy - 6, 6, 1.0, 0.28);
-    const cutsNeed = res.maxCuts || 3;
-    const splitMsg = res.splitCount > 1 ? ` → Bagi ${res.splitCount} Dus!` : '!';
-    particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, `🔪 Potong ${cutsNeed}x${splitMsg}`, '#fde047', 10.5);
   } else if (res.action === 'discard_burnt') {
     sound.playError();
-    particles.spawnPopup(ws.cx, ws.cy - 8, '🗑️ Gosong dibuang', '#fca5a5', 11);
   }
 }
 
@@ -1154,7 +1168,6 @@ function actionTapCutBoard() {
     }
     const readyIdx = state.wokSlots.findIndex((s) => s.stage === 'frying2' && s.side2Cook >= 78);
     if (readyIdx >= 0) { actionTapWokSlot(readyIdx); return; }
-    particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 8, 'Goreng Martabak dulu!', '#fde047', 10.5);
     return;
   }
   if (cb.stage === 'cooked') {
@@ -1164,10 +1177,6 @@ function actionTapCutBoard() {
       sound.playMartabakCut(res.cuts);
       state.screenShake = 0.85;
       particles.spawnCrumbs(L.cutZone.cx, L.cutZone.cy);
-      if (res.done) {
-        const spTxt = res.splitCount > 1 ? ` → Bagi ${res.splitCount} Dus!` : ' → Ketuk Dus!';
-        particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, `✨ Potong Selesai${spTxt}`, '#86efac', 11);
-      }
     }
     return;
   }
@@ -1181,7 +1190,6 @@ function actionTapCutBoard() {
 }
 
 function actionTapBoxStack() {
-  const L = renderer.layout;
   if (state.cutBoard.stage === 'boxed') {
     actionStageOrDeliver();
     return;
@@ -1193,17 +1201,14 @@ function actionTapBoxStack() {
   const res = state.boxCutBoard();
   if (!res.ok) {
     sound.playError();
-    particles.spawnPopup(L.boxZone.cx, L.boxZone.cy - 8, res.reason, '#fca5a5', 10.5);
+    showToast(res.reason, 1500);
     return;
   }
   hands.trigger('packBox');
   sound.playPaperWrap();
-  const spTag = res.splitCount > 1 ? `${res.splitCount} Dus` : 'Dus';
-  particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 12, `📦 Masuk ${spTag}! Tambah Acar/Kecap/Sambal → Simpan/Serahkan`, '#86efac', 10.2);
 }
 
 function actionStageOrDeliver() {
-  const L = renderer.layout;
   if (state.canDeliverCompleteOrder()) {
     actionDeliverToBag();
     return;
@@ -1211,19 +1216,12 @@ function actionStageOrDeliver() {
   const stg = state.stageCutBoardBoxes();
   if (!stg.ok) {
     sound.playError();
-    particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 8, stg.reason, '#fca5a5', 10.5);
+    showToast(stg.reason, 1500);
     return;
   }
   sound.playPaperWrap();
   if (stg.canDeliverAll) {
     actionDeliverToBag();
-  } else if ((stg.wanted || 0) <= 0) {
-    particles.spawnPopup(L.boxZone.cx, L.boxZone.cy - 12, `📦 Disimpan (${stg.readyCount} dus siap!)`, '#7dd3fc', 11);
-    showToast(`📦 ${stg.readyCount} dus disimpan rapi — siap langsung diberikan saat pembeli datang!`, 2400);
-  } else {
-    const remNeed = Math.max(1, stg.wanted - stg.readyCount);
-    particles.spawnPopup(L.boxZone.cx, L.boxZone.cy - 12, `📦 Disimpan (${stg.readyCount}/${stg.wanted} dus)`, '#7dd3fc', 11);
-    showToast(`📦 ${stg.readyCount}/${stg.wanted} dus disimpan dulu — selesaikan sisa ${remNeed} dus lagi sebelum diserahkan!`, 2400);
   }
 }
 
@@ -1231,18 +1229,15 @@ function actionDeliverToBag() {
   const L = renderer.layout;
   const front = state.getFrontCustomer();
   if (!front) {
-    particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 10, '⏳ Tunggu pelanggan datang!', '#fde047', 11);
     return;
   }
   const res = state.startCompleteOrderDelivery();
   if (!res.ok) {
     if (res.held) {
       sound.playPaperWrap();
-      particles.spawnPopup(L.boxZone.cx, L.boxZone.cy - 10, `📦 Siap ${res.readyCount}/${res.wanted} dus`, '#7dd3fc', 11);
-      showToast(res.reason, 2400);
     } else {
       sound.playError();
-      particles.spawnPopup(L.cutZone.cx, L.cutZone.cy - 10, res.reason, '#fca5a5', 10.5);
+      showToast(res.reason, 1600);
     }
     return;
   }
@@ -1253,16 +1248,14 @@ function actionDeliverToBag() {
 }
 
 function actionSetFlame(level) {
-  const L = renderer.layout;
-  if (!state.setFlameLevel(level)) { sound.playError(); particles.spawnPopup(L.lpgTank.cx + 15, L.lpgTank.y - 10, 'LPG habis!', '#fca5a5', 12); return; }
+  if (!state.setFlameLevel(level)) { sound.playError(); showToast('LPG habis! Ganti/beli LPG', 1600); return; }
   sound.playStoveKnob(level);
 }
 
 function actionTapLpgTank() {
-  const L = renderer.layout;
   if (state.save.lpgPercent > 30) return;
-  if (state.swapLpgTank()) { sound.playStoveKnob(2); particles.spawnPopup(L.lpgTank.cx + 10, L.lpgTank.y - 12, 'LPG 100%', '#86efac', 13); }
-  else { sound.playError(); particles.spawnPopup(L.lpgTank.cx + 15, L.lpgTank.y - 12, 'Beli LPG di 🛒', '#fca5a5', 12); }
+  if (state.swapLpgTank()) { sound.playStoveKnob(2); }
+  else { sound.playError(); showToast('Stok LPG habis — beli di Warung', 1600); }
 }
 
 function actionCycleGlass() {
@@ -1274,10 +1267,8 @@ function actionCycleGlass() {
 }
 
 function actionDiscardBun() {
-  const L = renderer.layout;
-  const res = state.discardWorkstation();
+  state.discardWorkstation();
   sound.playError();
-  particles.spawnPopup(L.trashBtn.x + L.trashBtn.w / 2, L.trashBtn.y - 10, res.msg, '#fca5a5', 10.5);
 }
 
 // ==================== POINTER INPUT ====================
@@ -1449,7 +1440,6 @@ function resumeFromLastSession() {
     hudBar.classList.remove('hidden');
     resizeCanvas();
     updateHud();
-    showToast('▶ Melanjutkan permainan tepat dari posisi terakhir!', 2200);
   } else {
     state.mode = 'home';
     hudBar.classList.add('hidden');
@@ -1534,8 +1524,6 @@ btnOpenCart.addEventListener('click', () => {
   sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
   resizeCanvas();
   updateHud();
-  const moodTxt = state.getShiftMoodLabel ? state.getShiftMoodLabel() : '';
-  showToast(`🔥 Lapak buka (${state.rt.clockText})! Kompor masih MATI — nyalakan api LPG dulu! • ${moodTxt}`, 3200);
 });
 
 btnStartPlay.addEventListener('click', () => { tryEnterNativeLandscape(); openHomeHub(true); });
@@ -3571,29 +3559,25 @@ const stateCallbacks = {
       sound.playSizzleBoost(0.65);
     } else {
       sound.playDrinkServe();
-      showToast(`👷 ${state.save.employee.name} cepat sajikan ${itemName}!`, 1500);
     }
   },
   onEmployeeDeliveryReturn: (del) => {
     sound.playDanaQris();
     const L = renderer.layout;
     const px = L ? L.w * 0.28 : 110;
-    const py = L ? L.streetH * 0.56 : 150;
-    particles.spawnPopup(px, py, `🛵 Kurir Pulang +${fmt(del.totalPaid)} (0%!)`, '#86efac', 13.5);
-    showToast(`🏠 ${del.empName} selesai antar ke ${del.customerName} (${del.km}km)! +${fmt(del.totalPaid)} masuk (0% Komisi Ojol!)`, 3200);
+    const py = L ? L.streetH * 0.52 : 130;
+    particles.spawnPopup(px, py, `🛵 +${fmtShort(del.totalPaid)}`, '#86efac', 12.5);
     updateHud();
   },
   onHandoverComplete: (res) => {
     const L = renderer.layout;
     const px = L ? res.customer.visualX * L.w : 180;
-    const py = L ? L.streetH * 0.54 : 150;
+    const py = L ? L.streetH * 0.50 : 130;
     if (!res.finishedAll) {
-      particles.spawnPopup(px, py, `${res.customer.qtyReceived}/${res.customer.qtyWanted} masuk`, '#fde047', 12);
       return;
     }
     if (res.dispatchedByEmployee) {
       sound.playSwitchClick();
-      particles.spawnPopup(L ? L.w * 0.45 : 170, py, `🛵 Diantar ${state.save.employee?.name || 'Karyawan'}!`, '#86efac', 13);
       updateHud();
       return;
     }
@@ -3601,14 +3585,10 @@ const stateCallbacks = {
     const econ = state.getEconomy();
     if (res.isQRIS) {
       sound.playDanaQris();
-      const delivIdx = res.customer.isOjol ? (res.customer.platform.id === 'grab' ? 1 : res.customer.platform.id === 'shopeefood' ? 2 : 0) : 0;
-      const delivName = res.customer.isOjol ? ((econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || res.customer.platform.brand) : econ.ewalletName;
-      const label = res.isOjol ? `${delivName} (${qTag}) +${fmt(res.paidTotal)}` : `${econ.ewalletName} +${fmt(res.paidTotal)} (${qTag})`;
-      particles.spawnPopup(px, py, label, '#7dd3fc', 13.5);
-      showToast(`${econ.ewalletIcon} ${econ.ewalletName} (${qTag}): ${fmt(res.paidTotal)}${res.commissionCut > 0 ? ` (-18% Delivery)` : ''}`, 2300);
+      particles.spawnPopup(px, py, `+${fmtShort(res.paidTotal)}`, '#7dd3fc', 12.5);
     } else {
       sound.playPayment(false, res.isPipingHot);
-      particles.spawnPopup(px, py, `Tunai +${fmt(res.paidTotal)} (${qTag})`, '#86efac', 14.5);
+      particles.spawnPopup(px, py, `+${fmtShort(res.paidTotal)}`, '#86efac', 12.5);
     }
     updateHud();
   },
@@ -3712,7 +3692,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=63').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=64').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

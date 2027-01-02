@@ -142,12 +142,13 @@ export const ALL_INGREDIENTS = [...FRONT_CONDIMENTS, ...EXTRA_ADDINS];
 export const INGREDIENT_BY_ID = Object.fromEntries(ALL_INGREDIENTS.map((item) => [item.id, item]));
 export const MEAT_BY_ID = Object.fromEntries(MEAT_TYPES.map((m) => [m.id, m]));
 
-// Kursi Tunggu Beratap Payung (Setelah memesan, pelanggan langsung duduk teduh di bawah payung menunggu pesanan jadi!)
+// Kursi Tunggu Beratap Payung (Antrean maksimal naik bertahap hingga 7 pembeli di level Paviliun VIP!)
 export const WAITING_CHAIRS = [
-  { id: 'none', name: 'Tanpa Kursi (Tunggu di Pinggir)', icon: '🧍', price: 0, seats: 0, crowdBonus: 0, ratingBonus: 0, desc: 'Pelanggan menunggu berdiri di sisi gerobak setelah memesan' },
-  { id: 'kursi_plastik', name: 'Kursi Plastik + Payung Warung (2 Kursi)', icon: '☂️', price: 180000, seats: 2, crowdBonus: 0.08, ratingBonus: 0.06, desc: '2 kursi plastik + payung tenda teduh — pembeli duduk santai setelah memesan (+8% minat)' },
-  { id: 'bangku_kayu', name: 'Bangku Kayu + Payung Besar (3 Kursi)', icon: '☂️', price: 650000, seats: 3, crowdBonus: 0.15, ratingBonus: 0.12, desc: 'Bangku panjang kayu beratap payung besar untuk 3 pembeli sekaligus (+15% minat & +rating!)' },
-  { id: 'kursi_kafe', name: 'Set Kursi Kafe + Payung Tenda (4 Kursi)', icon: '⛱️', price: 2400000, seats: 4, crowdBonus: 0.24, ratingBonus: 0.20, desc: 'Area duduk bermeja & payung tenda premium untuk seluruh antrean (+24% minat & +rating tinggi!)' }
+  { id: 'none', name: 'Tanpa Kursi (Tunggu di Pinggir)', icon: '🧍', price: 0, seats: 0, maxQueue: 3, crowdBonus: 0, ratingBonus: 0, desc: 'Pelanggan menunggu berdiri di sisi gerobak (antrean maks 3 orang)' },
+  { id: 'kursi_plastik', name: 'Kursi Plastik + Payung Warung (2 Kursi)', icon: '☂️', price: 180000, seats: 2, maxQueue: 4, crowdBonus: 0.08, ratingBonus: 0.06, desc: '2 kursi plastik + payung tenda teduh — antrean maks 4 orang (+8% minat)' },
+  { id: 'bangku_kayu', name: 'Bangku Kayu + Payung Besar (4 Kursi)', icon: '☂️', price: 650000, seats: 4, maxQueue: 5, crowdBonus: 0.15, ratingBonus: 0.12, desc: 'Bangku panjang kayu beratap payung besar untuk 4 duduk — antrean maks 5 orang (+15% minat!)' },
+  { id: 'kursi_kafe', name: 'Set Kursi Kafe + Payung Tenda (5 Kursi)', icon: '⛱️', price: 2400000, seats: 5, maxQueue: 6, crowdBonus: 0.24, ratingBonus: 0.20, desc: 'Area duduk bermeja & payung tenda elegan untuk 5 duduk — antrean maks 6 orang (+24% minat!)' },
+  { id: 'kursi_paviliun', name: 'Paviliun Lounge VIP Tenda (7 Kursi • MAX)', icon: '👑', price: 6800000, seats: 7, maxQueue: 7, crowdBonus: 0.34, ratingBonus: 0.28, desc: 'Lounge beratap tenda VIP dengan lampu hias untuk 7 pembeli duduk sekaligus — antrean MAKSIMAL 7 orang & menarik Tamu VIP!' }
 ];
 
 // Bahan Belanja Pasar Martabak Telor Sapi (HPP Realistis Kaki Lima: ~Rp 12.600/porsi Reguler 2T -> Margin Sehat ~55-60%!)

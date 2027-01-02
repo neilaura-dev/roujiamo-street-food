@@ -321,6 +321,9 @@ export class GameState {
     // Realistic background street traffic (passing motorbikes & cars with headlights/taillights!)
     this.trafficVehicles = [];
     this.trafficSpawnTimer = 3.5;
+    this.craftStreak = 0;
+    this.bestCraftStreak = 0;
+    this.vipSurgeTimer = 0;
   }
 
   _emptyDoughWork() {
@@ -1776,6 +1779,8 @@ export class GameState {
   enterHomePhase(isNewDay = false) {
     this.mode = 'home';
     this.autoPrep = null;
+    this.craftStreak = 0;
+    this.vipSurgeTimer = 0;
     if (isNewDay) {
       // Ganti hari baru -> standar mulai tepat jam 18.00 (bisa dimaju-mundurkan di Rumah! Bulan, tahun & musim tetap ikut dunia nyata!)
       if (!this.shiftCrossedMidnight) {
@@ -2784,6 +2789,7 @@ export class GameState {
     // - 3 Kulit (3P) ALWAYS yields 3 Dus (sliced cleanly into 3 equal portions!)
     const batchN = Math.max(1, Math.min(3, slot.batchPortions || 1));
     const maxCuts = 2 + batchN; // 1P=3 chops, 2P=4 chops, 3P=5 chops
+    const isArtisanPerfect = slot.side1Cook >= 82 && slot.side1Cook <= 112 && slot.side2Cook >= 82 && slot.side2Cook <= 112;
 
     this.cutBoard = {
       stage: 'cooked',
@@ -2797,6 +2803,7 @@ export class GameState {
       menuName: slot.menuName || null,
       sizeId: slot.sizeId || 'reguler',
       batchSpecs: Array.isArray(slot.batchSpecs) ? slot.batchSpecs.map((s) => ({ ...s })) : null,
+      isArtisanPerfect,
       extraCost: slot.extraCost || 0,
       quality: Math.max(60, Math.min(100, q)),
       serveTemp: Math.round(Math.max(85, this.griddle.temp * 0.65)),
@@ -2884,6 +2891,7 @@ export class GameState {
         hasSambal: !!cb.hasSambal,
         quality: cb.quality || 90,
         serveTemp: cb.serveTemp || 92,
+        isArtisanPerfect: !!cb.isArtisanPerfect,
         extraCost: this.getMartabakExtraCost({ chickenEggs: boxEggs, duckEggs: 0 }),
         matchedItemIdx: -1
       };
@@ -2959,9 +2967,20 @@ export class GameState {
     return { ok: true, count: bundleBoxes.length, customer: front };
   }
 
-  // Waiting Chairs management (so waiting customers can sit comfortably instead of holding bags!)
+  // Waiting Chairs management (scales queue capacity from 3 up to MAX 7 seated customers at Paviliun VIP!)
   getActiveChairObj() {
     return WAITING_CHAIRS.find((c) => c.id === (this.save.chairTier || 'none')) || WAITING_CHAIRS[0];
+  }
+
+  getMaxQueueCapacity() {
+    const ch = this.getActiveChairObj();
+    return Math.min(7, Math.max(3, ch?.maxQueue || (ch?.seats ? ch.seats + 1 : 3)));
+  }
+
+  getShiftNetProfit() {
+    if (!this.shiftStats) return 0;
+    const rev = (this.shiftStats.cashSales || 0) + (this.shiftStats.danaSales || 0);
+    return rev - (this.shiftStats.estimatedHpp || 0);
   }
 
   buyWaitingChair(chairId) {
@@ -3239,7 +3258,7 @@ export class GameState {
   }
 
   spawnCustomer(channel = 'walkin') {
-    if (this.customers.length >= 4) return;
+    if (this.customers.length >= this.getMaxQueueCapacity()) return;
     const canOnline = this.save.dataGb > 0.05;
     const wantedVariant = 'beef';
 
@@ -3324,18 +3343,31 @@ export class GameState {
     } else {
       const biome = resolveStreetBiome(this.save.geo, this.rt.month, this.weather);
       const pool = REGIONAL_CUSTOMER_STYLES[biome.style] || CUSTOMER_STYLES;
-      const style = pool[Math.floor(Math.random() * pool.length)];
+      const baseStyle = pool[Math.floor(Math.random() * pool.length)];
+      const hasVipAlready = this.customers.some((c) => !c.leaving && c.isVipCritic);
+      const vipChance = this.save.chairTier === 'kursi_paviliun' ? 0.20 : 0.12;
+      const isVipCritic = !hasVipAlready
+        && (this.save.totalServed || 0) >= 2
+        && ((this.craftStreak || 0) >= 2 || (this.save.rating || 4.7) >= 4.75)
+        && Math.random() < vipChance;
+      const vipNames = ['Chef Junaedi', 'Kritikus Nusantara', 'Juri Kuliner', 'Ibu Sisca VIP'];
+      const style = isVipCritic
+        ? { ...baseStyle, name: vipNames[Math.floor(Math.random() * vipNames.length)] }
+        : baseStyle;
       const visits = (this.save.regularCustomers && this.save.regularCustomers[style.name]) || 0;
-      const isRegular = visits >= 2;
-      const qtyWanted = isRegular
-        ? (Math.random() < 0.45 ? 1 : (Math.random() < 0.80 ? 2 : 3))
-        : (Math.random() < 0.58 ? 1 : (Math.random() < 0.86 ? 2 : 3));
-      const order = this._generateCustomerOrder(qtyWanted, isRegular, false);
+      const isRegular = !isVipCritic && visits >= 2;
+      const qtyWanted = isVipCritic
+        ? (Math.random() < 0.65 ? 1 : 2)
+        : isRegular
+          ? (Math.random() < 0.45 ? 1 : (Math.random() < 0.80 ? 2 : 3))
+          : (Math.random() < 0.58 ? 1 : (Math.random() < 0.86 ? 2 : 3));
+      const order = this._generateCustomerOrder(qtyWanted, isRegular || isVipCritic, false);
       this.customers.push({
         id: this.customerIdSeq++,
         isOjol: false,
         isHomeDelivery: false,
         isRegular,
+        isVipCritic,
         wantedVariant,
         order,
         matchedCount: 0,
@@ -4057,10 +4089,13 @@ export class GameState {
       }
     }
 
-    // REALISTIC ORGANIC WALK-IN PACING (sepi / sedang / ramai / ngantri)
+    if (this.vipSurgeTimer > 0) this.vipSurgeTimer = Math.max(0, this.vipSurgeTimer - dt);
+
+    // REALISTIC ORGANIC WALK-IN PACING (sepi / sedang / ramai / ngantri) — scales dynamically up to 7 buyers at max chairs!
     // + SEPARATE TOGGLEABLE ONLINE ORDER CHANNEL (Antar Karyawan pakai Motor 0% komisi OR Ojol -18%!)
     const activeCustomers = this.customers.filter((c) => !c.leaving);
-    if (this.storeOpen && !this.closingQueueMode && activeCustomers.length < 4) {
+    const maxQueueCap = this.getMaxQueueCapacity();
+    if (this.storeOpen && !this.closingQueueMode && activeCustomers.length < maxQueueCap) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawnCustomer('walkin');
@@ -4069,7 +4104,7 @@ export class GameState {
         const spandukBonus = 1 + (this.save.upgrades.spanduk - 1) * 0.04;
         const phoneBonus = 1 + (this.getPhoneObj().crowdBonus || 0);
         const hygieneMult = this.save.hygiene < 30 ? 0.72 : 1.0;
-        const vloggerMult = this.vloggerBoostTimer > 0 ? 1.50 : 1.0;
+        const vloggerMult = (this.vloggerBoostTimer > 0 ? 1.50 : 1.0) * (this.vipSurgeTimer > 0 ? 1.28 : 1.0);
         const promoMult = this.activePromo ? (this.activePromo.crowdMult || 1.0) : 1.0;
         const posMult = this.save.ownedHousehold.includes('pos_kasir') ? 1.12 : 1.0;
         const weatherMult = this.weather === 'storm' && !loc.rainShield ? 0.70 : 1.0;
@@ -4132,11 +4167,11 @@ export class GameState {
     // 2. waiting_seated (moves to umbrella waiting chairs 0.62..0.90 if owned!) OR waiting_standing (steps aside!) ->
     // 3. collecting (steps back to counter 0.34 ONLY when ALL their ordered boxes are 100% ready!)
     const chairSeats = this.getActiveChairObj().seats || 0;
-    const seatPositions = chairSeats === 2
-      ? [0.64, 0.80]
-      : chairSeats === 3
-        ? [0.61, 0.74, 0.87]
-        : [0.58, 0.69, 0.80, 0.90];
+    const seatPositions = chairSeats <= 0
+      ? []
+      : chairSeats === 2
+        ? [0.64, 0.82]
+        : Array.from({ length: chairSeats }, (_, idx) => Number((0.48 + (idx / Math.max(1, chairSeats - 1)) * 0.44).toFixed(3)));
     const usedSeats = new Set();
     for (const c of this.customers) {
       if (!c.leaving && c.visitPhase === 'waiting_seated' && c.seatSlot >= 0 && c.seatSlot < chairSeats) {
@@ -4204,7 +4239,7 @@ export class GameState {
       } else if (c.visitPhase === 'waiting_seated' && c.seatSlot >= 0) {
         targetX = seatPositions[c.seatSlot] ?? (0.64 + c.seatSlot * 0.11);
       } else {
-        targetX = 0.62 + Math.min(3, queuePos) * 0.11;
+        targetX = 0.56 + Math.min(6, queuePos) * 0.062;
       }
 
       c.visualX += (targetX - c.visualX) * Math.min(1, dt * 5.2);
@@ -4391,6 +4426,29 @@ export class GameState {
       this.save.dailyStats.ratingCount++;
       if (this.shiftStats) { this.shiftStats.ratingSum += stars; this.shiftStats.ratingCount++; }
       this.save.rating = Number(Math.max(2.0, Math.min(5.0, this.save.rating * 0.90 + stars * 0.10)).toFixed(2));
+
+      // Artisan Golden Craft Streak & Tamu VIP / Kritikus Kuliner Prestige Reward (NO fake tip — pure reputation & demand!)
+      if (matchedVariant && isPipingHot && isWellChopped && !byEmployee) {
+        this.craftStreak = (this.craftStreak || 0) + 1;
+        this.bestCraftStreak = Math.max(this.bestCraftStreak || 0, this.craftStreak);
+        if (this.craftStreak >= 3) {
+          this.save.rating = Number(Math.min(5.0, this.save.rating + 0.02).toFixed(2));
+        }
+      } else if (!byEmployee) {
+        this.craftStreak = 0;
+      }
+
+      if (customer.isVipCritic && matchedVariant && isWellChopped) {
+        this.save.rating = Number(Math.min(5.0, this.save.rating + 0.10).toFixed(2));
+        this.vipSurgeTimer = 60;
+        if (this.save.geo?.isInternational) this.addCountryFame(8);
+        this._pushReview(
+          `${customer.style.name} 👑`,
+          'Kritikus Kuliner',
+          5,
+          `Kulit renyah keemasan & takaran daging sapi pas! Layak antre panjang di ${this.save.geo.district || this.save.geo.city}!`
+        );
+      }
 
       // Grow Loyal Regular Customer relationship (❤️ Langganan Tetap after 2+ satisfied visits!)
       if (!customer.isOjol && stars >= 4.4 && (customer.matchedCount || 0) > 0) {
