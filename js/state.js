@@ -185,7 +185,9 @@ export function createInitialSave() {
       creditCard: { active: false, limit: 3000000, used: 0, overdueCycles: 0 },
       slikKol: 1,
       nib: null,
+      vatOwed: 0,
       taxOwed: 0,
+      taxOverdueCycles: 0,
       valas: { USD: 0, EUR: 0, SGD: 0, JPY: 0, SAR: 0 },
       pawned: [],
       hasPassport: false,
@@ -211,6 +213,8 @@ export function createInitialSave() {
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
+      vatCollected: 0,
+      incomeTaxAccrued: 0,
       ojolCommission: 0,
       shopExpenses: 0,
       foodExpenses: 0,
@@ -473,6 +477,8 @@ export class GameState {
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
+      vatCollected: 0,
+      incomeTaxAccrued: 0,
       ojolCommission: 0,
       estimatedHpp: 0,
       shopExpenses: 0,
@@ -491,8 +497,9 @@ export class GameState {
     const beefUnits = Math.max(1, Math.floor(eggs / 2));
     const vegUnits = (box?.hasScallion ? beefUnits : 0) + (box?.hasFriedOnion ? beefUnits : 0) + (box?.hasChili ? beefUnits : 0) + (box?.hasAcar ? 1 : 0);
     const spiceUnits = (box?.hasKecap ? 1 : 0) + (box?.hasSambal ? 1 : 0);
-    // Realistic base HPP per sold box: Rp 1.000 kulit + Rp 1.500/telur + Rp 4.000/sapi + Rp 1.000 minyak goreng + Rp 400/sayur + Rp 400/bumbu + Rp 600 dus + ~Rp 600 LPG!
-    const baseIdr = 1000 + eggs * 1500 + beefUnits * 4000 + 1000 + vegUnits * 400 + spiceUnits * 400 + 600 + 600;
+    // Kalibrasi Harga Pangan Nasional Real-Time (Bapanas/Kemendag):
+    // Rp 1.200 kulit + Rp 1.800/telur + Rp 5.000/sapi + Rp 1.313 minyak + Rp 600/sayur + Rp 500/bumbu + Rp 700 dus + Rp 475 LPG!
+    const baseIdr = 1200 + eggs * 1800 + beefUnits * 5000 + 1313 + vegUnits * 600 + spiceUnits * 500 + 700 + 475;
     return Math.round(baseIdr * ci);
   }
 
@@ -509,6 +516,8 @@ export class GameState {
       matchedServed: 0,
       cashSales: 0,
       danaSales: 0,
+      vatCollected: 0,
+      incomeTaxAccrued: 0,
       ojolCommission: 0,
       shopExpenses: 0,
       foodExpenses: 0,
@@ -548,6 +557,40 @@ export class GameState {
 
   getEconomy() {
     return getGeoEconomy(this.save.geo);
+  }
+
+  // Real-world active country consumption tax (PPN 12% in ID, MwSt 19% in DE, GST 9% in SG, etc.) + business income tax
+  getTaxInfo() {
+    const econ = this.getEconomy();
+    return {
+      vatName: econ.vatName || 'PPN',
+      vatRate: Number.isFinite(econ.vatRate) ? econ.vatRate : 0.12,
+      vatPctText: econ.vatPctText || '12%',
+      vatLabel: econ.vatLabel || 'PPN 12%',
+      incomeTaxRate: Number.isFinite(econ.incomeTaxRate) ? econ.incomeTaxRate : 0.005,
+      incomeTaxPctText: econ.incomeTaxPctText || '0,5%',
+      incomeTaxName: econ.incomeTaxName || 'PPh Final UMKM',
+      taxAuthority: econ.taxAuthority || 'DJP (Kemenkeu RI)'
+    };
+  }
+
+  computeSaleTaxes(subtotalIdr) {
+    const sub = Math.max(0, Math.round(Number(subtotalIdr) || 0));
+    const tax = this.getTaxInfo();
+    const vatAmount = tax.vatRate > 0 ? Math.round(sub * tax.vatRate) : 0;
+    const incomeTax = tax.incomeTaxRate > 0 ? Math.round(sub * tax.incomeTaxRate) : 0;
+    return {
+      subtotal: sub,
+      vatAmount,
+      incomeTax,
+      grossWithVat: sub + vatAmount,
+      ...tax
+    };
+  }
+
+  getTotalTaxOwed() {
+    const f = this.save.finance || {};
+    return Math.round((f.vatOwed || 0) + (f.taxOwed || 0));
   }
 
   getCostIndex() {
@@ -779,7 +822,9 @@ export class GameState {
       merged.finance.loanDebt = Math.round(clampNum(merged.finance.loanDebt, 0, 1e13, 0));
       merged.finance.goldGrams = Number(clampNum(merged.finance.goldGrams, 0, 1e6, 0).toFixed(2));
       merged.finance.depositBalance = Math.round(clampNum(merged.finance.depositBalance, 0, 1e13, 0));
+      merged.finance.vatOwed = Math.round(clampNum(merged.finance.vatOwed, 0, 1e12, 0));
       merged.finance.taxOwed = Math.round(clampNum(merged.finance.taxOwed, 0, 1e12, 0));
+      merged.finance.taxOverdueCycles = Math.floor(clampNum(merged.finance.taxOverdueCycles, 0, 1000, 0));
       merged.finance.slikKol = Math.floor(clampNum(merged.finance.slikKol, 1, 5, 1));
     }
     return merged;
@@ -1515,6 +1560,7 @@ export class GameState {
         }
       }
       this._tickCreditCardAndSlik(daysPassed);
+      this._tickOverdueTaxes(daysPassed);
 
       // 4. Morning rest & home kWh
       this.save.homeKwh = Math.max(0, Number((this.save.homeKwh - 2.2 * Math.min(2, daysPassed)).toFixed(1)));
@@ -1594,6 +1640,7 @@ export class GameState {
       }
     }
     this._tickCreditCardAndSlik(1);
+    this._tickOverdueTaxes(1);
     this.save.homeKwh = Math.max(0, Number((this.save.homeKwh - 1.8).toFixed(1)));
     // Restore morning rest from Home tier & Springbed/AC (minus 15 if home power is out!)
     const restBase = (this.save.ownedHousehold.includes('kasur_ac') ? 100 : home.startHunger) - (homeNoPower ? 15 : 0);
@@ -1659,6 +1706,10 @@ export class GameState {
     let soldPortions = 0;
     let grossCash = 0;
     let grossDana = 0;
+    let netCashSales = 0;
+    let netDanaSales = 0;
+    let offlineVatTotal = 0;
+    let offlineIncomeTaxTotal = 0;
     let ojolComm = 0;
     let stopReason = null;
 
@@ -1695,6 +1746,9 @@ export class GameState {
         this.save.lpgPercent = Math.max(0, this.save.lpgPercent - lpgPerPortion);
 
         const price = this.getMartabakTotalPrice({ chickenEggs: wantEggs, duckEggs: 0 });
+        const saleTax = this.computeSaleTaxes(price);
+        offlineVatTotal += saleTax.vatAmount;
+        offlineIncomeTaxTotal += saleTax.incomeTax;
         const canOnline = this.save.dataGb > 0.05;
         const isOjol = canOnline && Math.random() < 0.34;
         const isQris = canOnline && (isOjol || Math.random() < 0.45);
@@ -1702,13 +1756,16 @@ export class GameState {
         if (isOjol) {
           const comm = Math.round(price * OJOL_COMMISSION_RATE);
           ojolComm += comm;
-          grossDana += (price - comm);
+          netDanaSales += Math.max(0, price - comm);
+          grossDana += Math.max(0, price - comm) + saleTax.vatAmount;
           this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.03).toFixed(2)));
         } else if (isQris) {
-          grossDana += price;
+          netDanaSales += price;
+          grossDana += saleTax.grossWithVat;
           this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.01).toFixed(2)));
         } else {
-          grossCash += price;
+          netCashSales += price;
+          grossCash += saleTax.grossWithVat;
         }
         soldPortions++;
       } else {
@@ -1726,6 +1783,7 @@ export class GameState {
       if (grossCash > 20000 && !this.save.ownedHousehold.includes('cctv') && Math.random() < 0.55) {
         cashLeak = Math.round(grossCash * (0.12 + Math.random() * 0.14));
         grossCash -= cashLeak;
+        netCashSales = Math.max(0, netCashSales - cashLeak);
         dramaNote = `⚠️ Gaji di bawah UMR 2026! Terjadi selisih laci tunai ${this.fmt(cashLeak)}.`;
       }
       if (emp.mood <= 18 && simHours >= 2) {
@@ -1739,19 +1797,23 @@ export class GameState {
 
     this.save.cash += grossCash;
     this.save.dana += grossDana;
+    this.save.finance.vatOwed = (this.save.finance.vatOwed || 0) + offlineVatTotal;
+    this.save.finance.taxOwed = (this.save.finance.taxOwed || 0) + offlineIncomeTaxTotal;
     this.save.totalServed += Math.max(0, Math.round(soldPortions * 0.75));
     this.save.totalPortionsSold += soldPortions;
-    this.save.dailyStats.cashSales += grossCash;
-    this.save.dailyStats.danaSales += grossDana;
+    this.save.dailyStats.cashSales += netCashSales;
+    this.save.dailyStats.danaSales += netDanaSales;
+    this.save.dailyStats.vatCollected = (this.save.dailyStats.vatCollected || 0) + offlineVatTotal;
+    this.save.dailyStats.incomeTaxAccrued = (this.save.dailyStats.incomeTaxAccrued || 0) + offlineIncomeTaxTotal;
     this.save.dailyStats.ojolCommission += ojolComm;
     this.save.dailyStats.portionsSold += soldPortions;
-    emp.totalOfflineSales += (grossCash + grossDana);
+    emp.totalOfflineSales += (netCashSales + netDanaSales);
     this.save.hygiene = Math.max(25, this.save.hygiene - Math.round(soldPortions * 0.55));
     if (umrRatio >= 1.0) this.save.hygiene = Math.min(95, this.save.hygiene + 18);
 
     const econ = this.getEconomy();
-    if (grossCash > 0) this.addTransaction('Tunai', grossCash, `Jaga Offline ${emp.name}`);
-    if (grossDana > 0) this.addTransaction(econ.ewalletName, grossDana, `Offline QRIS/Ojol ${emp.name}`);
+    if (grossCash > 0) this.addTransaction('Tunai', grossCash, `Jaga Offline ${emp.name}${offlineVatTotal > 0 ? ` (incl. ${econ.vatLabel})` : ''}`);
+    if (grossDana > 0) this.addTransaction(econ.ewalletName, grossDana, `Offline QRIS/Ojol ${emp.name}${offlineVatTotal > 0 ? ` (incl. ${econ.vatLabel})` : ''}`);
 
     const mins = Math.round(elapsedSec / 60);
     const durLabel = mins >= 60 ? `${Math.floor(mins / 60)}j ${mins % 60}m` : `${mins} menit`;
@@ -1763,6 +1825,8 @@ export class GameState {
       soldRoujiamo: soldPortions,
       grossCash,
       grossDana,
+      vatCollected: offlineVatTotal,
+      vatLabel: econ.vatLabel,
       ojolComm,
       cashLeak,
       stopReason,
@@ -4405,10 +4469,15 @@ export class GameState {
 
     let paidTotal = 0;
     let commissionCut = 0;
+    let vatCollectedNow = 0;
     let changeLowWarn = false;
 
     if (finishedAll) {
-      const grossTotal = customer.pendingTotal;
+      const subtotal = customer.pendingTotal;
+      const saleTax = this.computeSaleTaxes(subtotal);
+      const grossTotal = saleTax.grossWithVat; // Harga menu + PPN/VAT asli negara aktif!
+      vatCollectedNow = saleTax.vatAmount;
+
       if (!customer.isOjol && !customer.isHomeDelivery && !customer.isQRIS) {
         // Realistic cash change check scaled to active country's currency (e.g., 50rb/100rb in ID, €20/€50 in EU)
         const noteSmall = this.getScaledCost(50000, 'local');
@@ -4458,8 +4527,16 @@ export class GameState {
       }
 
       const econ = this.getEconomy();
-      const nibBonusTax = Math.round(grossTotal * 0.005); // PPh Final UMKM 0.5%
-      this.save.finance.taxOwed = (this.save.finance.taxOwed || 0) + nibBonusTax;
+      // Record real-world Country Consumption Tax (PPN 12% ID / MwSt 19% DE / GST 9% SG / etc.) + Micro-Business Income Tax (PPh UMKM 0.5%)!
+      this.save.finance.vatOwed = (this.save.finance.vatOwed || 0) + saleTax.vatAmount;
+      this.save.finance.taxOwed = (this.save.finance.taxOwed || 0) + saleTax.incomeTax;
+      this.save.dailyStats.vatCollected = (this.save.dailyStats.vatCollected || 0) + saleTax.vatAmount;
+      this.save.dailyStats.incomeTaxAccrued = (this.save.dailyStats.incomeTaxAccrued || 0) + saleTax.incomeTax;
+      if (this.shiftStats) {
+        this.shiftStats.vatCollected = (this.shiftStats.vatCollected || 0) + saleTax.vatAmount;
+        this.shiftStats.incomeTaxAccrued = (this.shiftStats.incomeTaxAccrued || 0) + saleTax.incomeTax;
+      }
+      const vatNote = saleTax.vatAmount > 0 ? ` (+${saleTax.vatLabel} ${this.fmt(saleTax.vatAmount)})` : '';
 
       if (customer.isHomeDelivery) {
         // Dispatch Employee on your Motorbike/Pick-Up to deliver to the customer's house (0% Ojol commission + Ongkir!)
@@ -4475,7 +4552,9 @@ export class GameState {
             km,
             timer: rideSec,
             totalTime: rideSec,
-            payout: grossTotal,
+            payout: subtotal,
+            vatAmount: saleTax.vatAmount,
+            vatLabel: saleTax.vatLabel,
             deliveryFee: fee,
             boxesCount: customer.qtyWanted,
             vehicleId: this.save.activeVehicle,
@@ -4484,43 +4563,45 @@ export class GameState {
           paidTotal = 0; // Paid in full when employee arrives & returns!
           callbacks.onToast?.(`🛵 ${this.save.employee.name} berangkat antar ke ${customer.style.name} (${km} km • 0% Komisi • -${trip.fuelUsed}% bensin)!`, 3200);
         } else {
-          // Fallback to Ojol (-18%) if employee/motor became unavailable while cooking!
-          commissionCut = Math.round(grossTotal * OJOL_COMMISSION_RATE);
-          paidTotal = Math.max(0, grossTotal - commissionCut);
+          // Fallback to Ojol (-18% on food subtotal; VAT passed straight to state tax obligation!)
+          commissionCut = Math.round(subtotal * OJOL_COMMISSION_RATE);
+          const netFood = Math.max(0, subtotal - commissionCut);
+          paidTotal = netFood + saleTax.vatAmount;
           this.save.dana += paidTotal;
-          this.save.dailyStats.danaSales += paidTotal;
+          this.save.dailyStats.danaSales += netFood;
           this.save.dailyStats.ojolCommission += commissionCut;
-          if (this.shiftStats) { this.shiftStats.danaSales += paidTotal; this.shiftStats.ojolCommission += commissionCut; }
+          if (this.shiftStats) { this.shiftStats.danaSales += netFood; this.shiftStats.ojolCommission += commissionCut; }
           this.qrisFlashTimer = 1.0;
-          this.addTransaction(econ.ewalletName, paidTotal, `Ojol Cadangan (${courierCheck.reason} • -18%)`);
+          this.addTransaction(econ.ewalletName, paidTotal, `Ojol Cadangan (-18%${vatNote})`);
         }
       } else if (customer.isOjol) {
-        // Real 18% Delivery platform commission!
-        commissionCut = Math.round(grossTotal * OJOL_COMMISSION_RATE);
-        paidTotal = Math.max(0, grossTotal - commissionCut);
+        // Real 18% Delivery platform commission on food subtotal + country VAT passed through to tax obligation!
+        commissionCut = Math.round(subtotal * OJOL_COMMISSION_RATE);
+        const netFood = Math.max(0, subtotal - commissionCut);
+        paidTotal = netFood + saleTax.vatAmount;
         this.save.dana += paidTotal;
-        this.save.dailyStats.danaSales += paidTotal;
+        this.save.dailyStats.danaSales += netFood;
         this.save.dailyStats.ojolCommission += commissionCut;
-        if (this.shiftStats) { this.shiftStats.danaSales += paidTotal; this.shiftStats.ojolCommission += commissionCut; }
+        if (this.shiftStats) { this.shiftStats.danaSales += netFood; this.shiftStats.ojolCommission += commissionCut; }
         this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.04).toFixed(2)));
         this.qrisFlashTimer = 1.0;
         const delivIdx = customer.platform.id === 'grab' ? 1 : customer.platform.id === 'shopeefood' ? 2 : 0;
         const delivName = (econ.deliveryBrands && econ.deliveryBrands[delivIdx]) || customer.platform.brand;
-        this.addTransaction(econ.ewalletName, paidTotal, `${delivName} (Potong 18%: -${this.fmt(commissionCut)})`);
+        this.addTransaction(econ.ewalletName, paidTotal, `${delivName} (-18%: -${this.fmt(commissionCut)})${vatNote}`);
       } else if (customer.isQRIS) {
         paidTotal = grossTotal;
         this.save.dana += paidTotal;
-        this.save.dailyStats.danaSales += paidTotal;
-        if (this.shiftStats) this.shiftStats.danaSales += paidTotal;
+        this.save.dailyStats.danaSales += subtotal;
+        if (this.shiftStats) this.shiftStats.danaSales += subtotal;
         this.save.dataGb = Math.max(0, Number((this.save.dataGb - 0.01).toFixed(2)));
         this.qrisFlashTimer = 1.0;
-        this.addTransaction(econ.ewalletName, paidTotal, `${econ.ewalletName} ${customer.style.name}`);
+        this.addTransaction(econ.ewalletName, paidTotal, `${econ.ewalletName} ${customer.style.name}${vatNote}`);
       } else {
         paidTotal = grossTotal;
         this.save.cash += paidTotal;
-        this.save.dailyStats.cashSales += paidTotal;
-        if (this.shiftStats) this.shiftStats.cashSales += paidTotal;
-        this.addTransaction('Tunai', paidTotal, `${customer.style.name}`);
+        this.save.dailyStats.cashSales += subtotal;
+        if (this.shiftStats) this.shiftStats.cashSales += subtotal;
+        this.addTransaction('Tunai', paidTotal, `${customer.style.name}${vatNote}`);
         if (changeLowWarn) {
           callbacks.onToast?.(`💵 Uang kembalian di laci kurang! Tarik Tunai dari ${econ.ewalletName}/Bank`, 3000);
         }
@@ -4555,6 +4636,7 @@ export class GameState {
       customer,
       finishedAll,
       paidTotal,
+      vatAmount: vatCollectedNow,
       commissionCut,
       isPipingHot,
       isOjol: customer.isOjol,
@@ -4571,13 +4653,16 @@ export class GameState {
     this.employeeDelivery = null;
     if (!del) return;
     const econ = this.getEconomy();
-    const totalPaid = (del.payout || 0) + (del.deliveryFee || 0);
+    const netEarned = (del.payout || 0) + (del.deliveryFee || 0);
+    const vatAmt = Math.round(del.vatAmount || 0);
+    const totalPaid = netEarned + vatAmt;
     this.save.dana += totalPaid;
-    this.save.dailyStats.danaSales += totalPaid;
-    if (this.shiftStats) this.shiftStats.danaSales += totalPaid;
+    this.save.dailyStats.danaSales += netEarned;
+    if (this.shiftStats) this.shiftStats.danaSales += netEarned;
     this.qrisFlashTimer = 1.0;
     const empName = this.save.employee?.name || 'Karyawan';
-    this.addTransaction(econ.ewalletName, totalPaid, `🛵 Kurir ${empName} (${del.km}km • 0% Komisi + Ongkir ${this.fmt(del.deliveryFee)})`);
+    const vatSuffix = vatAmt > 0 ? ` + ${del.vatLabel || econ.vatLabel}` : '';
+    this.addTransaction(econ.ewalletName, totalPaid, `🛵 Kurir ${empName} (${del.km}km • 0% Komisi + Ongkir ${this.fmt(del.deliveryFee)}${vatSuffix})`);
     this.employeeBubble = { text: `🏠 Terantar! +${this.fmtShort(totalPaid)}`, timer: 2.6 };
     callbacks.onEmployeeDeliveryReturn?.({ ...del, totalPaid, empName });
     this.persist();
@@ -5175,15 +5260,33 @@ export class GameState {
     }
   }
 
-  // Money Changer / Tabungan Valas (Daily Fluctuating FX Rates!)
+  _tickOverdueTaxes(cycles = 1) {
+    const f = this.save.finance;
+    if (!f) return;
+    const totalOwed = this.getTotalTaxOwed();
+    const threshold = this.getScaledCost(180000, 'local');
+    if (totalOwed < threshold) {
+      f.taxOverdueCycles = 0;
+      return;
+    }
+    f.taxOverdueCycles = (f.taxOverdueCycles || 0) + cycles;
+    if (f.taxOverdueCycles >= 4) {
+      // Sanksi bunga keterlambatan setor pajak (2%/siklus pada pajak tertunggak besar) & penurunan skor SLIK
+      const penalty = Math.round(totalOwed * 0.02 * cycles);
+      f.taxOwed = (f.taxOwed || 0) + penalty;
+      f.slikKol = Math.min(5, (f.slikKol || 1) + 1);
+    }
+  }
+
+  // Money Changer / Tabungan Valas (Daily Fluctuating FX Rates — Live Bank Indonesia Baseline!)
   getValasRate(code) {
     const item = VALAS_CATALOG.find((v) => v.code === code);
-    if (!item) return 16200;
+    if (!item) return 18495;
     const cycleKey = this.getCycleKey();
     const mult = getDailyMarketMultiplier(cycleKey, `fx_${code}`, 1.0);
-    // Gentle realistic daily FX fluctuation (-5% to +6%)
+    // Gentle realistic daily FX fluctuation (-3% to +4%)
     const rate = item.baseRate * (0.97 + (mult - 0.88) * 0.25);
-    return Math.round(rate * 10) / 10;
+    return Math.round(rate * 100) / 100;
   }
 
   getValasSpread() {
@@ -5310,16 +5413,26 @@ export class GameState {
   }
 
   payUmkmTax() {
-    const owed = Math.round(this.save.finance.taxOwed || 0);
+    const vatOwed = Math.round(this.save.finance.vatOwed || 0);
+    const incOwed = Math.round(this.save.finance.taxOwed || 0);
+    const owed = vatOwed + incOwed;
     if (owed <= 0) return { ok: false, reason: 'Tidak ada pajak tertunggak ✓' };
-    if (!this.spendMoney(owed, false, 'Bayar Pajak UMKM (PPh Final 0,5%)')) {
-      return { ok: false, reason: `Butuh Tunai ${this.fmt(owed)}` };
+    const tax = this.getTaxInfo();
+    const txLabel = vatOwed > 0 && incOwed > 0
+      ? `Setor Pajak ${tax.taxAuthority} (${tax.vatLabel} + ${tax.incomeTaxName})`
+      : vatOwed > 0
+        ? `Setor ${tax.vatLabel} (${tax.taxAuthority})`
+        : `Setor ${tax.incomeTaxName} (${tax.taxAuthority})`;
+    if (!this.spendMoney(owed, false, txLabel)) {
+      return { ok: false, reason: `Butuh Tunai ${this.fmt(owed)} (tarik dulu dari ${this.getEconomy().ewalletName}/Bank jika kurang)` };
     }
+    this.save.finance.vatOwed = 0;
     this.save.finance.taxOwed = 0;
+    this.save.finance.taxOverdueCycles = 0;
     this.save.rating = Math.min(5.0, Number((this.save.rating + 0.05).toFixed(2)));
     this.save.finance.slikKol = Math.max(1, (this.save.finance.slikKol || 1) - 1);
     this.persist();
-    return { ok: true, paid: owed };
+    return { ok: true, paid: owed, vatPaid: vatOwed, incomePaid: incOwed, authority: tax.taxAuthority, vatLabel: tax.vatLabel };
   }
 
   buyPassport() {
@@ -5386,22 +5499,31 @@ export class GameState {
     this.save.stock.wrappers -= 15;
 
     const perPortion = this.getBaseMenuPrice('beef');
-    const totalPay = Math.round(perPortion * 15 * 1.15); // +15% paket lengkap!
+    const subtotal = Math.round(perPortion * 15 * 1.15); // +15% paket lengkap!
+    const saleTax = this.computeSaleTaxes(subtotal);
+    const totalPay = saleTax.grossWithVat;
     this.save.dana += totalPay;
-    this.save.dailyStats.danaSales += totalPay;
+    this.save.finance.vatOwed = (this.save.finance.vatOwed || 0) + saleTax.vatAmount;
+    this.save.finance.taxOwed = (this.save.finance.taxOwed || 0) + saleTax.incomeTax;
+    this.save.dailyStats.danaSales += subtotal;
+    this.save.dailyStats.vatCollected = (this.save.dailyStats.vatCollected || 0) + saleTax.vatAmount;
+    this.save.dailyStats.incomeTaxAccrued = (this.save.dailyStats.incomeTaxAccrued || 0) + saleTax.incomeTax;
     this.save.dailyStats.portionsSold += 15;
     this.save.totalPortionsSold += 15;
     if (this.shiftStats) {
-      this.shiftStats.danaSales += totalPay;
+      this.shiftStats.danaSales += subtotal;
+      this.shiftStats.vatCollected = (this.shiftStats.vatCollected || 0) + saleTax.vatAmount;
+      this.shiftStats.incomeTaxAccrued = (this.shiftStats.incomeTaxAccrued || 0) + saleTax.incomeTax;
       this.shiftStats.portionsSold += 15;
       this.shiftStats.estimatedHpp += 15 * this.estimateBoxHpp({ chickenEggs: 2, duckEggs: 0 });
     }
     this.save.finance.lastCateringDate = cycleKey;
     const label = this.rt.events.isRamadhan ? 'Pre-Order Bukber (15p)' : 'Borongan Katering Kantor (15p)';
-    this.addTransaction(this.getEconomy().ewalletName, totalPay, label);
+    const vatTag = saleTax.vatAmount > 0 ? ` (+${saleTax.vatLabel})` : '';
+    this.addTransaction(this.getEconomy().ewalletName, totalPay, `${label}${vatTag}`);
     this._pushReview('Panitia Acara', 'Google Maps', 5, `Pesan 15 porsi ${label} datang hangat semua, top!`);
     this.persist();
-    return { ok: true, totalPay, label };
+    return { ok: true, totalPay, subtotal, vatAmount: saleTax.vatAmount, label };
   }
 
   payEmployeeThr() {

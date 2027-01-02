@@ -151,18 +151,21 @@ export const WAITING_CHAIRS = [
   { id: 'kursi_paviliun', name: 'Paviliun Lounge VIP Tenda (7 Kursi • MAX)', icon: '👑', price: 6800000, seats: 7, maxQueue: 7, crowdBonus: 0.34, ratingBonus: 0.28, desc: 'Lounge beratap tenda VIP dengan lampu hias untuk 7 pembeli duduk sekaligus — antrean MAKSIMAL 7 orang & menarik Tamu VIP!' }
 ];
 
-// Bahan Belanja Pasar Martabak Telor Sapi (HPP Realistis Kaki Lima: ~Rp 12.600/porsi Reguler 2T -> Margin Sehat ~55-60%!)
+// Bahan Belanja Pasar Martabak Telor Sapi — Kalibrasi Harga Pangan Nasional Real-Time (Bapanas / Kemendag / PIHPS):
+// Daging Sapi Murni ~Rp 143.000/kg (~Rp 5.000/porsi) • Telur Ayam Ras ~Rp 28.800/kg (~Rp 1.800/btr)
+// Minyak Goreng Kemasan ~Rp 21.000/L • Tepung Terigu ~Rp 12.200/kg • Bawang Merah ~Rp 40.000/kg • Cabai Rawit ~Rp 83.000/kg • LPG 3kg Rp 19.000 (HET)
+// Total HPP Realistis Martabak Biasa 2T Reguler ≈ Rp 13.400 -> Margin sehat ~46-55%!
 // - warungAvailable: true -> Telur Ayam, Minyak Goreng & Gas LPG bisa beli darurat di warung saat jualan!
 // - warungAvailable: false -> Hanya bisa dibeli di Pasar saat di Rumah / lapak tutup!
 export const STOCK_ITEMS = [
-  { id: 'buns', name: 'Adonan Bola Kulit (Terigu+Minyak)', icon: '⚪', packQty: 20, packCost: 20000, baseMax: 80, perishable: true, warungAvailable: false, desc: '20 bola adonan kulit (Rp 1.000/kulit • Belanja Pasar saat di Rumah)' },
-  { id: 'eggs', name: 'Telur Ayam Segar (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 45000, baseMax: 180, perishable: true, warungAvailable: true, desc: '30 butir telur ayam (Rp 1.500/butir • Pasar atau darurat Warung)' },
-  { id: 'beef', name: 'Daging Sapi Cincang Gurih', icon: '🥩', packQty: 20, packCost: 80000, baseMax: 85, perishable: true, warungAvailable: false, desc: '20 porsi daging sapi cincang (Rp 4.000/porsi • Belanja Pasar)' },
-  { id: 'oil', name: 'Minyak Goreng Kemasan (2 Liter)', icon: '🛢️', packQty: 32, packCost: 32000, baseMax: 128, perishable: false, warungAvailable: true, desc: '32 takaran goreng & siram wajan (Rp 1.000/porsi • Pasar atau darurat Warung!)' },
-  { id: 'veggies', name: 'Daun Bawang, Bwg Goreng, Rawit & Acar', icon: '🥬', packQty: 50, packCost: 20000, baseMax: 160, perishable: true, warungAvailable: false, desc: '50 takaran daun bawang, bawang goreng, rawit & acar (Rp 400/takaran)' },
-  { id: 'spices', name: 'Kecap Manis, Saus Sambal & Garam', icon: '🍯', packQty: 45, packCost: 18000, baseMax: 150, perishable: false, warungAvailable: false, desc: '45 takaran kecap manis, saus sambal & bumbu dasar (Rp 400/takaran)' },
-  { id: 'wrappers', name: 'Dus Batik Martabak & Kertas Minyak', icon: '📦', packQty: 30, packCost: 18000, baseMax: 130, perishable: false, warungAvailable: false, desc: '30 kotak dus martabak & kertas minyak (Rp 600/dus)' },
-  { id: 'lpg', name: 'Gas LPG 3kg / Refill', icon: '🟢', packQty: 1, packCost: 22000, baseMax: 6, perishable: false, warungAvailable: true, desc: '1 tabung LPG 3kg (cukup ~35–45 porsi • Pasar atau darurat Warung)' }
+  { id: 'buns', name: 'Adonan Bola Kulit (Terigu+Minyak)', icon: '⚪', packQty: 20, packCost: 24000, baseMax: 80, perishable: true, warungAvailable: false, desc: '20 bola adonan kulit — Terigu Rp 12,2rb/kg + rendam (Rp 1.200/kulit • Belanja Pasar)' },
+  { id: 'eggs', name: 'Telur Ayam Ras (1 Peti / 30 Butir)', icon: '🥚', packQty: 30, packCost: 54000, baseMax: 180, perishable: true, warungAvailable: true, desc: '30 butir telur ras — Bapanas Rp 28,8rb/kg (Rp 1.800/butir • Pasar atau darurat Warung)' },
+  { id: 'beef', name: 'Daging Sapi Murni Cincang', icon: '🥩', packQty: 20, packCost: 100000, baseMax: 85, perishable: true, warungAvailable: false, desc: '20 porsi daging sapi murni — Bapanas Rp 143rb/kg (Rp 5.000/porsi • Belanja Pasar)' },
+  { id: 'oil', name: 'Minyak Goreng Kemasan (2 Liter)', icon: '🛢️', packQty: 32, packCost: 42000, baseMax: 128, perishable: false, warungAvailable: true, desc: '2L kemasan Rp 21rb/L → 32 takaran wajan (~Rp 1.313/porsi • Pasar atau darurat Warung!)' },
+  { id: 'veggies', name: 'Daun Bawang, Bwg Merah Grg, Rawit & Acar', icon: '🥬', packQty: 50, packCost: 30000, baseMax: 160, perishable: true, warungAvailable: false, desc: '50 takaran (Bwg Merah Rp 40rb/kg, Rawit Rp 83rb/kg • Rp 600/takaran)' },
+  { id: 'spices', name: 'Kecap Manis, Saus Sambal & Garam', icon: '🍯', packQty: 45, packCost: 22500, baseMax: 150, perishable: false, warungAvailable: false, desc: '45 takaran kecap manis, saus sambal & bumbu dasar (Rp 500/takaran)' },
+  { id: 'wrappers', name: 'Dus Batik Martabak & Kertas Minyak', icon: '📦', packQty: 30, packCost: 21000, baseMax: 130, perishable: false, warungAvailable: false, desc: '30 kotak dus martabak & kertas minyak (Rp 700/dus)' },
+  { id: 'lpg', name: 'Gas LPG 3kg (Pangkalan HET)', icon: '🟢', packQty: 1, packCost: 19000, baseMax: 6, perishable: false, warungAvailable: true, desc: '1 tabung LPG 3kg HET Rp 19rb (Warung darurat +10% ≈ Rp 21rb • cukup ~40 porsi)' }
 ];
 
 // Target / Misi Harian (Sistem Masak Dadakan sesuai Pesanan Pelanggan!)
@@ -296,7 +299,8 @@ export const KAMPUNG_GIFTS = [
   { id: 'kmp_renov', name: 'Renovasi Rumah Orang Tua', cost: 5000000, ratingGain: 0.20, healthGain: 100, desc: 'Banggakan keluarga — stamina & sehat 100%!' }
 ];
 
-export const GOLD_BASE_PRICE = 1560000;
+// Harga Emas Batangan Antam 1 Gram (Logam Mulia Terbaru)
+export const GOLD_BASE_PRICE = 2427000;
 
 export const MEAL_OPTIONS = [
   { id: 'martabak_sendiri', name: 'Makan Martabak Sendiri', cost: 0, hungerGain: 50, healthGain: 6, usesOwnStock: true, desc: 'Gratis! Pakai 1 kulit, 1 telur & 1 daging dari stok' },
@@ -388,11 +392,11 @@ export const MARTABAK_SIZES = [
 
 export const MARTABAK_SIZE_BY_ID = Object.fromEntries(MARTABAK_SIZES.map((s) => [s.id, s]));
 
-// Daftar Menu Bawaan Awal Gerobak Martabak (Pemain bebas ubah harga, nonaktifkan, hapus & tambah menu baru sendiri!)
+// Daftar Menu Bawaan Awal Gerobak Martabak (Harga sebelum PPN/VAT • Pemain bebas ubah harga, nonaktifkan, hapus & tambah menu baru sendiri!)
 export const DEFAULT_CUSTOM_MENU = [
   { id: 'menu_biasa', name: 'Martabak Biasa', eggs: 2, sizeId: 'reguler', priceIdr: 25000, enabled: true },
-  { id: 'menu_spesial', name: 'Martabak Spesial', eggs: 3, sizeId: 'reguler', priceIdr: 32000, enabled: true },
-  { id: 'menu_istimewa', name: 'Martabak Istimewa', eggs: 4, sizeId: 'besar', priceIdr: 42000, enabled: true }
+  { id: 'menu_spesial', name: 'Martabak Spesial', eggs: 3, sizeId: 'reguler', priceIdr: 33000, enabled: true },
+  { id: 'menu_istimewa', name: 'Martabak Istimewa', eggs: 4, sizeId: 'besar', priceIdr: 44000, enabled: true }
 ];
 
 // Kompor Gas Mawar 7 Tingkat: Mati (0) + Level Api 1–6!

@@ -1445,20 +1445,21 @@ export class GameRenderer {
       this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 9.4, 76, 7.4, 5.6, 800);
     }
 
-    // NO REQUEST INGREDIENTS: Show exact Menu Name, Egg Count, Size & Menu Price ordered!
+    // NO REQUEST INGREDIENTS: Show exact Menu Name, Egg Count, Size & Menu Price (+Active Country Tax!)
     const items = customer.order?.items || [];
     const activeItem = items.find((it) => !it.fulfilled) || customer.order;
+    const vatTag = econ && econ.vatRate > 0 ? `+${econ.vatLabel}` : '';
     const activePriceTxt = activeItem?.menuPriceIdr && state?.fmt ? state.fmt(activeItem.menuPriceIdr) : '';
     let mainOrderTxt = activeItem?.cupText || 'Martabak Biasa (🥚2T)';
-    let subOrderTxt = activePriceTxt ? `${activePriceTxt} • Racikan Original` : '✨ Racikan Original Gerobak';
+    let subOrderTxt = activePriceTxt ? `${activePriceTxt}${vatTag ? ` ${vatTag}` : ''} • Original` : '✨ Racikan Original Gerobak';
     if (customer.qtyWanted > 1 && customer.order?.isSameSpec) {
       const eachEggs = activeItem?.eggCount || 2;
       const totPrice = activeItem?.menuPriceIdr && state?.fmt ? state.fmt(activeItem.menuPriceIdr * customer.qtyWanted) : '';
       mainOrderTxt = `${customer.qtyWanted}× ${activeItem?.menuName || activeItem?.tierName || 'Martabak'} (🥚${eachEggs}T)`;
-      subOrderTxt = totPrice ? `${totPrice} • Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs}T)` : `💡 Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs} Telur)`;
+      subOrderTxt = totPrice ? `${totPrice}${vatTag ? ` ${vatTag}` : ''} • ${customer.qtyWanted}P` : `💡 Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs} Telur)`;
     } else if (customer.qtyWanted > 1) {
       mainOrderTxt = items.map((it) => `${it.fulfilled ? '✓' : ''}${(it.menuName || it.tierName || 'Reg').replace(/^Martabak\s+/i, '')} ${it.eggCount}T`).join(' + ');
-      subOrderTxt = '✨ Pesanan Sesuai Menu Gerobak';
+      subOrderTxt = vatTag ? `Sesuai Menu • ${vatTag}` : '✨ Pesanan Sesuai Menu Gerobak';
     }
     ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, mainOrderTxt, bx + bw / 2, by + 24.5, bw - 10, 8.8, 6.0, 900);

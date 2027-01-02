@@ -1380,6 +1380,7 @@ function showOfflineReportModal(rep) {
     <div class="eod-row"><span>Martabak Telor Terjual</span><strong>${rep.soldPortions ?? rep.soldRoujiamo ?? 0} dus</strong></div>
     <div class="eod-row"><span>${econ.cashIcon} Setoran Tunai</span><strong class="green-text">+${fmt(rep.grossCash)}</strong></div>
     <div class="eod-row"><span>${econ.ewalletIcon} Masuk ${econ.ewalletName}</span><strong class="dana-text">+${fmt(rep.grossDana)}</strong></div>
+    ${rep.vatCollected > 0 ? `<div class="eod-row"><span>🏛️ Termasuk ${rep.vatLabel || econ.vatLabel} (Setor Pajak)</span><strong class="gold-text">${fmt(rep.vatCollected)}</strong></div>` : ''}
     <div class="eod-row"><span>Potongan Delivery (18%)</span><strong class="red-text">-${fmt(rep.ojolComm)}</strong></div>
     <div class="eod-row eod-total"><span>Total Pemasukan</span><strong class="green-text">+${fmt(totalSales)}</strong></div>
     ${rep.stopReason ? `<p style="font-size:11.5px;color:#fde047;margin-top:6px;">📌 ${rep.stopReason}</p>` : ''}
@@ -1457,7 +1458,7 @@ function renderPrepModal() {
   state.refreshRealTime();
   const econ = state.getEconomy();
   const cityLabel = state.save.geo.district || state.save.geo.city || 'Jakarta';
-  prepDateTitle.textContent = `🏠 Di Rumah • ${cityLabel} (${econ.currencyCode})`;
+  prepDateTitle.textContent = `🏠 Di Rumah • ${cityLabel} (${econ.currencyCode} • ${econ.vatLabel})`;
   if (prepHomeName) prepHomeName.textContent = state.getHomeObj().name;
   if (prepCashIcon) prepCashIcon.textContent = econ.cashIcon;
   prepCashSpan.textContent = fmt(state.save.cash);
@@ -1580,8 +1581,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const rxText = (state.getActiveVehicleObj().marketDiscount || 0) > 0 ? ' • 🏍️ Diskon Kendaraan Aktif!' : '';
       info.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">🏪 Pasar Induk &amp; Harga Bahan (${econ.currencyCode})${rxText}</div>
-          <div class="shop-item-desc">${hasWholesale ? '✅ Diskon Grosir -16% aktif! ' : 'Pergi ke Pasar Induk untuk diskon grosir -16%! '}Kulkas Lv.${state.save.upgrades.kulkas_freezer}.</div>
+          <div class="shop-item-title">🏪 Pasar Induk &amp; Harga Pangan Terbaru (${econ.currencyCode})${rxText}</div>
+          <div class="shop-item-desc">${hasWholesale ? '✅ Diskon Grosir -16% aktif! ' : 'Pergi ke Pasar Induk untuk diskon grosir -16%! '}Kalibrasi Bapanas/Kurs BI • Pajak ${state.save.geo.country}: <strong class="gold-text">${econ.vatLabel}</strong> • Kulkas Lv.${state.save.upgrades.kulkas_freezer}.</div>
         </div>
         <button class="shop-buy-btn ${hasWholesale ? 'owned' : ''}" ${hasWholesale ? 'disabled' : ''}>${hasWholesale ? 'Grosir ✓' : '🏪 Grosir'}</button>
       `;
@@ -1787,14 +1788,15 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     const activeCount = state.getActiveMenus().length;
     const demPct = Math.round(state.getPriceDemandFactor() * 100);
 
-    // Header Ringkas Daftar Menu Gerobak
+    // Header Ringkas Daftar Menu Gerobak + Pajak Negara Aktif!
+    const tax = state.getTaxInfo();
     const hdrCard = document.createElement('div');
     hdrCard.className = 'shop-item';
     hdrCard.style.borderColor = 'rgba(251, 191, 36, 0.52)';
     hdrCard.innerHTML = `
       <div class="shop-item-info" style="width:100%;">
         <div class="shop-item-title">📋 Daftar Menu Martabak Kita <span class="gold-text">(${activeCount}/${menus.length} Aktif)</span></div>
-        <div class="shop-item-desc">Pembeli &amp; Ojol memesan <strong>100% sesuai menu di bawah</strong>. Minat harga pasar di ${state.save.geo.city}: <strong class="${demPct >= 100 ? 'green-text' : demPct >= 80 ? 'gold-text' : 'red-text'}">${demPct}%</strong></div>
+        <div class="shop-item-desc">Pembeli memesan <strong>100% sesuai menu di bawah</strong> • Minat ${state.save.geo.city}: <strong class="${demPct >= 100 ? 'green-text' : demPct >= 80 ? 'gold-text' : 'red-text'}">${demPct}%</strong><br/>🏛️ Pajak Resmi ${state.save.geo.country}: <strong class="gold-text">${tax.vatLabel}</strong>${tax.incomeTaxRate > 0 ? ` + ${tax.incomeTaxName} (${tax.incomeTaxPctText})` : ''} • <em>${tax.taxAuthority}</em></div>
       </div>
     `;
     container.appendChild(hdrCard);
@@ -1804,6 +1806,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const hpp = state.getMenuItemHpp(m);
       const fair = state.getMenuItemFairPrice(m);
       const jual = m.priceIdr || 25000;
+      const saleTax = state.computeSaleTaxes(jual);
       const laba = jual - hpp.total;
       const margin = jual > 0 ? Math.round((laba / jual) * 100) : 0;
       const mCls = margin >= 45 ? 'margin-good' : margin >= 25 ? 'margin-mid' : 'margin-low';
@@ -1825,8 +1828,8 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           </div>
           <div class="menu-price-bar">
             <div>
-              <div style="font-size:12px;">Jual: <strong class="gold-text">${fmt(jual)}</strong> <span style="font-size:10px;color:var(--muted);">(Wajar ~${fmt(fair)})</span></div>
-              <div style="font-size:10.5px;margin-top:2px;">Modal HPP: <strong>${fmt(hpp.total)}</strong> • Laba: <span class="margin-pill ${mCls}">${laba >= 0 ? '+' : ''}${fmt(laba)} (${margin}%)</span></div>
+              <div style="font-size:12px;">Jual: <strong class="gold-text">${fmt(jual)}</strong>${saleTax.vatAmount > 0 ? ` <span style="font-size:10.5px;color:#7dd3fc;">(+${saleTax.vatLabel}: <strong>${fmt(saleTax.grossWithVat)}</strong>)</span>` : ` <span style="font-size:10px;color:#86efac;">(${saleTax.vatLabel})</span>`}</div>
+              <div style="font-size:10.5px;margin-top:2px;">Modal HPP: <strong>${fmt(hpp.total)}</strong> • Laba: <span class="margin-pill ${mCls}">${laba >= 0 ? '+' : ''}${fmt(laba)} (${margin}%)</span> <span style="font-size:9.5px;color:var(--muted);">(Wajar ~${fmt(fair)})</span></div>
             </div>
             <div class="price-ctrl">
               <button type="button" class="price-step-btn btn-minus">-${stepSpec.label}</button>
@@ -1915,12 +1918,13 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const fairP = state.getMenuItemFairPrice({ eggs: eg, sizeId: szId });
       if (autoPrice) priceIn.value = fairP;
       const jual = Number(priceIn.value) || 0;
+      const saleTax = state.computeSaleTaxes(jual);
       const hpp = state.getMenuItemHpp({ eggs: eg, sizeId: szId });
       const laba = jual - hpp.total;
       const margin = jual > 0 ? Math.round((laba / jual) * 100) : 0;
       const mCls = margin >= 45 ? 'margin-good' : margin >= 25 ? 'margin-mid' : 'margin-low';
       prevEl.innerHTML = `
-        <div><strong>HPP (${hpp.size.name}, ${eg}T): ${fmt(hpp.total)}</strong> • Saran wajar: ${fmt(fairP)} • Est. Laba: <span class="margin-pill ${mCls}">${laba >= 0 ? '+' : ''}${fmt(laba)} (${margin}%)</span></div>
+        <div><strong>HPP (${hpp.size.name}, ${eg}T): ${fmt(hpp.total)}</strong> • Pembeli bayar: <strong class="dana-text">${fmt(saleTax.grossWithVat)}</strong>${saleTax.vatAmount > 0 ? ` (+${saleTax.vatLabel})` : ''} • Laba: <span class="margin-pill ${mCls}">${laba >= 0 ? '+' : ''}${fmt(laba)} (${margin}%)</span></div>
         <div style="font-size:10px;color:var(--muted);margin-top:2px;">${hpp.rows.map((r) => `${r.name.split(' ')[0]} ${fmt(r.cost)}`).join(' • ')}</div>
       `;
     };
@@ -2536,11 +2540,12 @@ function renderWorldMapModal() {
       const sb = resolveStreetBiome(spot, state.rt.month, state.weather);
 
       const spotUmrLocal = formatMoneyShort(spot.umr2026, spot);
+      const spotTaxLabel = spot.vatLabel || 'PPN 12%';
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
         <div class="shop-item-info">
-          <div class="shop-item-title">📍 ${spot.district} <span class="gold-text">(${spot.city})</span> <span class="dana-text" style="font-size:10px;">${spot.currencyCode || 'IDR'}</span></div>
+          <div class="shop-item-title">📍 ${spot.district} <span class="gold-text">(${spot.city})</span> <span class="dana-text" style="font-size:10px;">${spot.currencyCode || 'IDR'} • ${spotTaxLabel}</span></div>
           <div class="shop-item-desc">UMR: ${spotUmrLocal}/bln • Biaya hidup ${spot.costIndex || spot.pricePower}x • ${sb.style.replace(/_/g, ' ')} • ${distKm.toLocaleString('id-ID')} km</div>
         </div>
         <div style="display:flex; flex-direction:column; gap:4px;">
@@ -2557,7 +2562,7 @@ function renderWorldMapModal() {
         if (res.ok) {
           draftHireSalary = state.getUmr2026();
           sound.playUpgrade();
-          showToast(`🗺️ Pindah ke ${spot.district}, ${spot.country}! Mata uang: ${res.economy.currencyCode} (${res.economy.currencySymbol.trim()}) • Harga & UMR disesuaikan!`, 4200);
+          showToast(`🗺️ Pindah ke ${spot.district}, ${spot.country}! ${res.economy.currencyCode} (${res.economy.currencySymbol.trim()}) • Pajak: ${res.economy.vatLabel}!`, 4200);
           renderWorldMapModal();
           updateHud();
         } else {
@@ -2817,19 +2822,30 @@ function renderEmpireModal() {
     });
     empireContent.appendChild(ccCard);
 
-    // 5. Legalitas NIB (OSS) & Pajak UMKM (PPh Final 0,5%)
+    // 5. Legalitas NIB (OSS) & Pajak Resmi Negara Aktif (PPN 12% ID / MwSt 19% DE / GST 9% SG / Sales Tax AS / dll + Pajak Usaha!)
+    const tax = state.getTaxInfo();
     const nibCost = state.getScaledCost(150000, 'local');
-    const taxOwed = Math.round(f.taxOwed || 0);
+    const vatOwed = Math.round(f.vatOwed || 0);
+    const incOwed = Math.round(f.taxOwed || 0);
+    const totalTaxOwed = vatOwed + incOwed;
+    const overdueWarn = (f.taxOverdueCycles || 0) >= 3 && totalTaxOwed > 0
+      ? ' • <strong class="red-text">⚠️ Jatuh tempo! Segera setor agar bebas denda 2% & jaga SLIK!</strong>'
+      : '';
     const nibCard = document.createElement('div');
     nibCard.className = 'shop-item';
+    nibCard.style.borderColor = totalTaxOwed > 0 ? 'rgba(251, 191, 36, 0.58)' : 'rgba(74, 222, 128, 0.42)';
     nibCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">📋 Legalitas NIB (OSS) ${f.nib ? `<span class="green-text">${f.nib.number} ✓</span>` : ''}</div>
-        <div class="shop-item-desc">${f.nib ? 'Bebas razia Satpol PP, diskon bunga KUR &amp; naikkan limit kredit!' : 'Daftar NIB resmi UMKM → aman dari razia, diskon KUR &amp; +rating!'} • Pajak UMKM (0,5%): <strong class="${taxOwed > 0 ? 'gold-text' : 'green-text'}">${fmt(taxOwed)}</strong></div>
+        <div class="shop-item-title">🏛️ Pajak ${state.save.geo.country} (${tax.taxAuthority}) ${f.nib ? `<span class="green-text">• ${f.nib.number} ✓</span>` : ''}</div>
+        <div class="shop-item-desc">
+          • <strong>${tax.vatLabel}</strong> (dipungut dari pembeli): <strong class="${vatOwed > 0 ? 'gold-text' : 'green-text'}">${fmt(vatOwed)}</strong><br/>
+          • <strong>${tax.incomeTaxName} (${tax.incomeTaxPctText})</strong>: <strong class="${incOwed > 0 ? 'gold-text' : 'green-text'}">${fmt(incOwed)}</strong> • Total Setor: <strong class="${totalTaxOwed > 0 ? 'red-text' : 'green-text'}">${fmt(totalTaxOwed)}</strong>${overdueWarn}<br/>
+          ${f.nib ? '✓ NIB OSS aktif — aman dari razia & diskon bunga KUR.' : 'Daftar NIB resmi UMKM → aman dari razia, diskon KUR & +rating!'}
+        </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
-        ${!f.nib ? `<button class="shop-buy-btn btn-nib" ${totalWallet < nibCost ? 'disabled' : ''}>Daftar ${fmtShort(nibCost)}</button>` : ''}
-        <button class="price-step-btn btn-tax" ${taxOwed <= 0 || totalWallet < taxOwed ? 'disabled' : ''}>${taxOwed > 0 ? `Bayar Pajak` : 'Pajak Lunas ✓'}</button>
+        ${!f.nib ? `<button class="shop-buy-btn btn-nib" ${totalWallet < nibCost ? 'disabled' : ''}>Daftar NIB ${fmtShort(nibCost)}</button>` : ''}
+        <button class="shop-buy-btn btn-tax" ${totalTaxOwed <= 0 || totalWallet < totalTaxOwed ? 'disabled' : ''}>${totalTaxOwed > 0 ? `Setor ${fmtShort(totalTaxOwed)}` : 'Pajak Lunas ✓'}</button>
       </div>
     `;
     const nibBtn = nibCard.querySelector('.btn-nib');
@@ -2840,7 +2856,7 @@ function renderEmpireModal() {
     });
     nibCard.querySelector('.btn-tax').addEventListener('click', () => {
       const r = state.payUmkmTax();
-      if (r.ok) { sound.playDanaQris(); showToast(`✓ Pajak UMKM ${fmt(r.paid)} lunas! SLIK & rating terjaga!`); renderEmpireModal(); updateHud(); }
+      if (r.ok) { sound.playDanaQris(); showToast(`✓ Pajak ${r.authority} lunas (${fmt(r.paid)})! SLIK & rating terjaga!`); renderEmpireModal(); updateHud(); }
       else { sound.playError(); showToast(r.reason); }
     });
     empireContent.appendChild(nibCard);
@@ -2884,8 +2900,8 @@ function renderEmpireModal() {
     vHead.style.borderColor = 'rgba(253,224,71,0.5)';
     vHead.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">💱 Money Changer &amp; Tabungan Valas Global</div>
-        <div class="shop-item-desc">Tukar uang ke mata uang asing (kurs fluktuatif harian) untuk investasi atau modal pindah negara!</div>
+        <div class="shop-item-title">💱 Money Changer &amp; Tabungan Valas (Kurs BI Terbaru)</div>
+        <div class="shop-item-desc">Tukar uang ke mata uang asing mengacu <strong>Kurs Transaksi Bank Indonesia</strong> terkini (fluktuatif harian) untuk investasi atau modal pindah negara!</div>
       </div>
     `;
     empireContent.appendChild(vHead);
@@ -3294,7 +3310,9 @@ function showEndOfDayModal() {
   const s = state.shiftStats || state.save.dailyStats;
   const totalSales = (s.cashSales || 0) + (s.danaSales || 0);
   const hppUsed = Math.round(s.estimatedHpp || 0);
-  const operExp = Math.round((s.foodExpenses || 0) + (s.cartElectricCost || 0) + (s.transportLapakCost || 0) + (s.salaryPaid || 0));
+  const incomeTaxUsed = Math.round(s.incomeTaxAccrued || 0);
+  const vatCollected = Math.round(s.vatCollected || 0);
+  const operExp = Math.round((s.foodExpenses || 0) + (s.cartElectricCost || 0) + (s.transportLapakCost || 0) + (s.salaryPaid || 0) + incomeTaxUsed);
   const profit = totalSales - (hppUsed + operExp);
   const avgStar = s.ratingCount > 0 ? (s.ratingSum / s.ratingCount).toFixed(1) : state.save.rating.toFixed(1);
 
@@ -3308,12 +3326,19 @@ function showEndOfDayModal() {
   document.getElementById('eod-display').textContent = `${s.matchedServed || 0}p`;
   document.getElementById('eod-rating').textContent = `★ ${avgStar}`;
   const econ = state.getEconomy();
+  const tax = state.getTaxInfo();
   const cashSalesLbl = document.getElementById('eod-cash-sales-lbl');
   const danaSalesLbl = document.getElementById('eod-dana-sales-lbl');
   const balLbl = document.getElementById('eod-bal-lbl');
-  if (cashSalesLbl) cashSalesLbl.textContent = `${econ.cashIcon} Penjualan Tunai`;
-  if (danaSalesLbl) danaSalesLbl.textContent = `${econ.ewalletIcon} ${econ.ewalletName} (Bersih Delivery/QRIS)`;
+  const vatLbl = document.getElementById('eod-vat-lbl');
+  const vatVal = document.getElementById('eod-vat-val');
+  const taxOwedEl = document.getElementById('eod-tax-owed');
+  if (cashSalesLbl) cashSalesLbl.textContent = `${econ.cashIcon} Omzet Tunai (Neto)`;
+  if (danaSalesLbl) danaSalesLbl.textContent = `${econ.ewalletIcon} ${econ.ewalletName} (Neto Delivery/QRIS)`;
   if (balLbl) balLbl.textContent = `${econ.cashIcon} Tunai • ${econ.ewalletIcon} ${econ.ewalletName}`;
+  if (vatLbl) vatLbl.textContent = `🏛️ ${tax.vatLabel} Dipungut (Setor ${tax.taxAuthority})`;
+  if (vatVal) vatVal.textContent = fmt(vatCollected);
+  if (taxOwedEl) taxOwedEl.textContent = fmt(state.getTotalTaxOwed());
   document.getElementById('eod-cash-sales').textContent = fmt(s.cashSales || 0);
   document.getElementById('eod-dana-sales').textContent = fmt(s.danaSales || 0);
   document.getElementById('eod-ojol-comm').textContent = fmt(s.ojolCommission || 0);
@@ -3692,7 +3717,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=64').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=65').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

@@ -1,9 +1,7 @@
-// World Economy, Currency & Real-World Cost-of-Living Engine (v25)
-// Adopted & calibrated from the-driver-2 (ln_aturan.js, uang.js, ekosistem.js):
-// - Complete 195-country currency codes, symbols, decimal precision & IDR exchange rates
-// - Realistic Dining & Cost-of-Living Parity Index (e.g., Indonesia 1.0x vs Munich/Germany ~11.5x -> ~€13-€22 meals!)
-// - Real 2026 Local Minimum Wage (UMR/UMP) per country & Indonesian province
-// - Local Bank & E-Wallet branding per country + clean local currency formatting & step increments
+// World Economy, Currency, Global Real-World Taxes & Cost-of-Living Engine (v65)
+// - Live Bank Indonesia Exchange Rates (USD Rp 18.495, EUR Rp 19.655, SGD Rp 14.219, MYR Rp 4.440, JPY Rp 113,83, GBP Rp 23.531, AUD Rp 11.993, SAR Rp 4.929, CNY Rp 2.776, CHF Rp 21.317)
+// - Authentic Real-World Consumption Tax (PPN 12% Indonesia, MwSt 19% Jerman, GST 9% Singapura, SST 8% Malaysia, JCT 10% Jepang, VAT 20% UK/Prancis, Sales Tax 8,25% AS, dll) across ALL 195+ territories
+// - Real Local Minimum Wage (UMR/UMP), Dining Parity Index & Local Banking/E-Wallet Branding
 
 // Official-style 2026 Indonesian Provincial UMR (IDR / month)
 export const INDO_PROV_UMR_2026 = {
@@ -17,28 +15,301 @@ export const INDO_PROV_UMR_2026 = {
   papuabaratdaya: 3720000, papuatengah: 4380000, papuapegunungan: 4380000, papuaselatan: 4380000
 };
 
-// Exchange Rates: 1 unit of Currency -> IDR (2026 baseline from the-driver-2)
+// Exchange Rates: 1 unit of Currency -> IDR (Live Bank Indonesia Kurs Transaksi Baseline)
 export const FX_RATES_IDR = {
-  IDR: 1, SGD: 12460, MYR: 3860, BND: 12460, THB: 470, MMK: 7.7, BDT: 135, INR: 192, PKR: 58,
-  IRR: 0.25, IQD: 12.4, KWD: 52600, JOD: 22850, SAR: 4320, AED: 4410, QAR: 4450, BHD: 42950,
-  OMR: 42080, YER: 64, CNY: 2240, HKD: 2080, MOP: 2020, TWD: 505, KRW: 11.8, JPY: 108,
-  KZT: 33, KGS: 186, UZS: 1.28, TMT: 4620, TJS: 1520, AFN: 228, NPR: 120, BTN: 192, LKR: 54,
-  MVR: 1050, SYP: 1.2, LBP: 0.18, ILS: 4450, AZN: 9530, GEL: 5850, AMD: 41.5, MNT: 4.7,
-  KPW: 18, AUD: 10500, TRY: 475, EUR: 17500, BGN: 8950, RON: 3520, RSD: 150, MKD: 285,
-  ALL: 175, BAM: 8950, HUF: 43.5, CZK: 695, PLN: 4120, CHF: 18400, GBP: 20650, DKK: 2345,
-  SEK: 1540, NOK: 1480, ISK: 116, UAH: 395, MDL: 910, BYN: 4950, RUB: 168, LAK: 0.75,
-  KHR: 4.0, VND: 0.64, PHP: 278, USD: 16200, EGP: 330, MAD: 1630, DZD: 120, TND: 5250,
-  LYD: 3350, SDG: 27, MRU: 410, NGN: 10.8, GHS: 1050, XOF: 26.7, GNF: 1.88, SLE: 710,
-  LRD: 84, GMD: 235, CVE: 159, KES: 125, TZS: 6.2, UGX: 4.4, ETB: 130, RWF: 11.8, BIF: 5.5,
-  SOS: 28, DJF: 91, ERN: 1080, SSP: 4.5, MGA: 3.5, MUR: 350, KMF: 35.5, SCR: 1160, MWK: 9.3,
-  MZN: 254, ZMW: 615, CDF: 5.7, XAF: 26.7, STN: 714, AOA: 17.8, ZAR: 880, NAD: 880, BWP: 1190,
-  SZL: 880, LSL: 880, CAD: 11800, MXN: 820, GTQ: 2100, BZD: 8100, HNL: 645, NIO: 440,
-  CRC: 31.5, PAB: 16200, CUP: 675, JMD: 104, HTG: 123, DOP: 268, BSD: 16200, TTD: 2390,
-  BBD: 8100, XCD: 6000, COP: 3.85, VES: 350, GYD: 77.5, SRD: 455, PEN: 4320, BRL: 2850,
-  BOB: 2340, PYG: 2.1, CLP: 16.8, ARS: 15.5, UYU: 385, NZD: 9550, PGK: 4120, FJD: 7150,
-  SBD: 1940, VUV: 135, XPF: 146, WST: 5850, TOP: 6850, GIP: 20650, BMD: 16200, KYD: 19450,
-  AWG: 9000, ANG: 9000, FKP: 20650
+  IDR: 1,
+  // Kurs Resmi Bank Indonesia (Kurs Tengah Transaksi)
+  USD: 18495, EUR: 19655, SGD: 14219, BND: 14219, MYR: 4440, JPY: 113.83, GBP: 23531,
+  AUD: 11993, SAR: 4929, CNY: 2776, THB: 544, KRW: 13.89, CHF: 21317,
+  // Asia & Timur Tengah (selaras kurs USD=18.495)
+  AED: 5036, QAR: 5081, BHD: 49058, OMR: 48039, KWD: 60150, JOD: 26086, ILS: 5070,
+  HKD: 2378, MOP: 2309, TWD: 576, PHP: 318, VND: 0.73, KHR: 4.55, LAK: 0.84, MMK: 8.8,
+  INR: 219, PKR: 66.5, BDT: 154, LKR: 63, NPR: 137, BTN: 219, MVR: 1200,
+  IRR: 0.28, IQD: 14.1, YER: 74, SYP: 1.4, LBP: 0.21,
+  KZT: 37.5, KGS: 212, UZS: 1.45, TMT: 5280, TJS: 1735, AFN: 260, AZN: 10880, GEL: 6680, AMD: 47.4, MNT: 5.4, KPW: 20.5,
+  TRY: 520,
+  // Eropa (selaras kurs EUR=19.655 & GBP=23.531)
+  BGN: 10050, BAM: 10050, DKK: 2635, SEK: 1715, NOK: 1675, ISK: 133,
+  PLN: 4580, CZK: 778, HUF: 48.2, RON: 3950, RSD: 168, MKD: 320, ALL: 199,
+  UAH: 445, MDL: 1030, BYN: 5650, RUB: 192, GIP: 23531, FKP: 23531,
+  // Amerika & Oseania
+  CAD: 13400, NZD: 10850, MXN: 915, BRL: 3080, ARS: 17.8, CLP: 19.2, COP: 4.35, PEN: 4930, UYU: 438,
+  BOB: 2675, PYG: 2.38, VES: 395, GYD: 88.5, SRD: 520,
+  GTQ: 2395, BZD: 9248, HNL: 735, NIO: 502, CRC: 36, PAB: 18495, CUP: 770,
+  JMD: 118, HTG: 140, DOP: 306, BSD: 18495, BMD: 18495, KYD: 22194, TTD: 2730, BBD: 9248, XCD: 6850, AWG: 10332, ANG: 10332,
+  PGK: 4700, FJD: 8160, SBD: 2215, VUV: 154, XPF: 164.7, WST: 6680, TOP: 7820,
+  // Afrika
+  EGP: 370, MAD: 1860, DZD: 137, TND: 5995, LYD: 3825, SDG: 30.8, MRU: 468,
+  NGN: 12.1, GHS: 1200, XOF: 29.96, XAF: 29.96, GNF: 2.15, SLE: 810, LRD: 96, GMD: 268, CVE: 178,
+  KES: 143, TZS: 7.1, UGX: 5.0, ETB: 148, RWF: 13.5, BIF: 6.3, SOS: 32, DJF: 104, ERN: 1233, SSP: 5.1,
+  MGA: 4.0, MUR: 400, KMF: 40, SCR: 1325, MWK: 10.6, MZN: 290, ZMW: 702, CDF: 6.5, STN: 802, AOA: 20.3,
+  ZAR: 1015, NAD: 1015, BWP: 1360, SZL: 1015, LSL: 1015
 };
+
+// Authentic Real-World Consumption Tax (PPN/VAT/GST/MwSt/Sales Tax) + Micro-Business Income Tax per Country!
+// Format: [vatName, vatRate, incomeTaxRate, taxAuthority, incomeTaxName]
+export const COUNTRY_TAX_RATES = {
+  // Indonesia: PPN 12% (UU HPP) + PPh Final UMKM 0,5% (PP 55/2022) — DJP Kemenkeu RI
+  id: ['PPN', 0.12, 0.005, 'DJP (Kemenkeu RI)', 'PPh Final UMKM'],
+  // Asia Tenggara
+  sg: ['GST', 0.09, 0.01, 'IRAS Singapore', 'SME Income Tax'],
+  my: ['SST', 0.08, 0.01, 'RMCD / LHDN', 'Cukai Perniagaan'],
+  bn: ['Bebas VAT', 0, 0, 'MOFE Brunei', 'Bebas Pajak'],
+  tl: ['Sales Tax', 0.025, 0.005, 'Autoridade Tributária', 'Imposto Rendimento'],
+  th: ['VAT', 0.07, 0.01, 'Revenue Dept Thailand', 'Pajak Usaha'],
+  vn: ['VAT', 0.10, 0.015, 'GDT Vietnam', 'Thuế TNCN/HKD'],
+  ph: ['VAT', 0.12, 0.01, 'BIR Philippines', 'Percentage Tax'],
+  kh: ['VAT', 0.10, 0.01, 'GDT Cambodia', 'Minimum Tax'],
+  la: ['VAT', 0.10, 0.01, 'Tax Dept Laos', 'Profit Tax'],
+  mm: ['CT', 0.05, 0.01, 'IRD Myanmar', 'Income Tax'],
+  // Asia Timur & Selatan & Tengah
+  jp: ['消費税', 0.10, 0.015, 'NTA Japan (国税庁)', '所得税 UMKM'],
+  kr: ['VAT', 0.10, 0.015, 'NTS Korea (국세청)', '종합소득세'],
+  cn: ['VAT (增值税)', 0.13, 0.01, 'STA China', 'Small Business Tax'],
+  tw: ['VAT', 0.05, 0.01, 'NTA Taiwan', 'Business Tax'],
+  hk: ['Bebas VAT', 0, 0.008, 'IRD Hong Kong', 'Profits Tax'],
+  mo: ['Bebas VAT', 0, 0.005, 'DSF Macau', 'Complementary Tax'],
+  mn: ['VAT', 0.10, 0.01, 'GDT Mongolia', 'Micro Income Tax'],
+  kp: ['Turnover Tax', 0.05, 0.01, 'State Tax', 'State Levy'],
+  in: ['GST', 0.18, 0.01, 'CBIC / ITD India', 'Composition Tax'],
+  pk: ['GST', 0.18, 0.01, 'FBR Pakistan', 'Turnover Tax'],
+  bd: ['VAT', 0.15, 0.01, 'NBR Bangladesh', 'SME Tax'],
+  lk: ['VAT', 0.18, 0.01, 'IRD Sri Lanka', 'Income Tax'],
+  np: ['VAT', 0.13, 0.01, 'IRD Nepal', 'Business Tax'],
+  bt: ['BST', 0.05, 0.01, 'DRC Bhutan', 'BIT'],
+  mv: ['GST', 0.08, 0.005, 'MIRA Maldives', 'BPT'],
+  kz: ['VAT', 0.12, 0.01, 'SRC Kazakhstan', 'Simplified Tax'],
+  uz: ['VAT', 0.12, 0.01, 'STC Uzbekistan', 'Turnover Tax'],
+  kg: ['VAT', 0.12, 0.01, 'STS Kyrgyzstan', 'Unified Tax'],
+  tj: ['VAT', 0.14, 0.01, 'Tax Committee TJ', 'Simplified Tax'],
+  tm: ['VAT', 0.15, 0.01, 'State Tax TM', 'Turnover Tax'],
+  af: ['BRT', 0.04, 0.01, 'ARD Afghanistan', 'Business Tax'],
+  az: ['VAT', 0.18, 0.01, 'STS Azerbaijan', 'Simplified Tax'],
+  ge: ['VAT', 0.18, 0.01, 'RS Georgia', 'Small Business 1%'],
+  am: ['VAT', 0.20, 0.01, 'SRC Armenia', 'Turnover Tax'],
+  // Timur Tengah
+  sa: ['VAT', 0.15, 0, 'ZATCA Saudi Arabia', 'Zakat / Bebas PPh'],
+  ae: ['VAT', 0.05, 0, 'FTA UAE', 'Bebas PPh UMKM'],
+  bh: ['VAT', 0.10, 0, 'NBR Bahrain', 'Bebas PPh'],
+  om: ['VAT', 0.05, 0, 'OTA Oman', 'Bebas PPh UMKM'],
+  qa: ['Bebas VAT', 0, 0, 'GTA Qatar', 'Bebas Pajak'],
+  kw: ['Bebas VAT', 0, 0, 'MOF Kuwait', 'Bebas Pajak'],
+  jo: ['GST', 0.16, 0.01, 'ISTD Jordan', 'Income Tax'],
+  tr: ['KDV', 0.20, 0.015, 'GİB Türkiye', 'Gelir Vergisi'],
+  il: ['VAT', 0.18, 0.015, 'ITA Israel', 'Income Tax'],
+  ps: ['VAT', 0.16, 0.01, 'PMOF Tax', 'Income Tax'],
+  lb: ['VAT', 0.11, 0.01, 'MOF Lebanon', 'Income Tax'],
+  ir: ['VAT', 0.10, 0.01, 'INTA Iran', 'Income Tax'],
+  iq: ['Bebas VAT', 0, 0.01, 'GCT Iraq', 'Income Tax'],
+  ye: ['GST', 0.05, 0.01, 'Tax Authority YE', 'Business Tax'],
+  sy: ['CT', 0.05, 0.01, 'MOF Syria', 'Income Tax'],
+  // Eropa
+  de: ['MwSt', 0.19, 0.02, 'Finanzamt', 'Gewerbesteuer'],
+  fr: ['TVA', 0.20, 0.02, 'DGFiP France', 'Micro-BIC'],
+  gb: ['VAT', 0.20, 0.018, 'HMRC UK', 'Self-Assessment'],
+  nl: ['BTW', 0.21, 0.02, 'Belastingdienst', 'Inkomstenbelasting'],
+  be: ['BTW/TVA', 0.21, 0.02, 'FPS Finance BE', 'Bedrijfsbelasting'],
+  it: ['IVA', 0.22, 0.018, 'Agenzia Entrate', 'Regime Forfettario'],
+  es: ['IVA', 0.21, 0.018, 'AEAT España', 'IRPF Autónomo'],
+  pt: ['IVA', 0.23, 0.018, 'AT Portugal', 'IRS Simplificado'],
+  at: ['USt', 0.20, 0.02, 'BMF Österreich', 'Einkommensteuer'],
+  ch: ['MWST', 0.081, 0.015, 'ESTV / AFC Swiss', 'Steuer'],
+  li: ['MWST', 0.081, 0.012, 'Steuerverwaltung LI', 'Erwerbssteuer'],
+  ie: ['VAT', 0.23, 0.018, 'Revenue Ireland', 'Income Tax'],
+  lu: ['TVA', 0.17, 0.015, 'AED Luxembourg', 'Impôt Commercial'],
+  dk: ['Moms', 0.25, 0.022, 'Skattestyrelsen', 'Skat'],
+  se: ['Moms', 0.25, 0.022, 'Skatteverket', 'F-Skatt'],
+  no: ['MVA', 0.25, 0.022, 'Skatteetaten', 'Skatt'],
+  fi: ['ALV', 0.255, 0.02, 'Vero Finland', 'Tulovero'],
+  is: ['VSK', 0.24, 0.02, 'Skatturinn', 'Tekjuskattur'],
+  pl: ['VAT', 0.23, 0.015, 'KAS Polska', 'Ryczałt'],
+  cz: ['DPH', 0.21, 0.015, 'FS Česko', 'Daň z příjmů'],
+  sk: ['DPH', 0.23, 0.015, 'FS Slovensko', 'Daň z príjmu'],
+  hu: ['ÁFA', 0.27, 0.015, 'NAV Hungary', 'KATA/SZJA'],
+  ro: ['TVA', 0.19, 0.01, 'ANAF România', 'Impozit Micro 1%'],
+  bg: ['ДДС', 0.20, 0.01, 'NRA Bulgaria', 'Patent Tax'],
+  gr: ['ΦΠΑ', 0.24, 0.018, 'AADE Greece', 'Income Tax'],
+  hr: ['PDV', 0.25, 0.015, 'Porezna Uprava', 'Paušalni Porez'],
+  si: ['DDV', 0.22, 0.015, 'FURS Slovenia', 'Normiranci Tax'],
+  ee: ['KM', 0.24, 0.015, 'EMTA Estonia', 'Ettevõtluskonto'],
+  lv: ['PVN', 0.21, 0.015, 'VID Latvia', 'MUN Tax'],
+  lt: ['PVM', 0.21, 0.015, 'VMI Lithuania', 'GPM'],
+  cy: ['VAT', 0.19, 0.012, 'Tax Dept Cyprus', 'Income Tax'],
+  mt: ['VAT', 0.18, 0.012, 'MTCA Malta', 'Income Tax'],
+  rs: ['PDV', 0.20, 0.01, 'Poreska Uprava RS', 'Paušal'],
+  ba: ['PDV', 0.17, 0.01, 'UINO BiH', 'Porez'],
+  me: ['PDV', 0.21, 0.01, 'Poreska Uprava ME', 'Porez'],
+  mk: ['DDV', 0.18, 0.01, 'PRO Macedonia', 'Income Tax'],
+  al: ['TVSH', 0.20, 0.01, 'DPT Albania', 'Small Business Tax'],
+  xk: ['TVSH', 0.18, 0.01, 'ATK Kosovo', 'Turnover Tax'],
+  ua: ['ПДВ', 0.20, 0.01, 'STS Ukraine', 'Single Tax'],
+  md: ['TVA', 0.20, 0.01, 'SFS Moldova', 'SME Tax'],
+  by: ['НДС', 0.20, 0.01, 'MNS Belarus', 'Simplified Tax'],
+  ru: ['НДС', 0.20, 0.015, 'FTS Russia (ФНС)', 'УСН / Налог'],
+  ad: ['IGI', 0.045, 0.01, 'Tributs Andorra', 'IRPF'],
+  mc: ['TVA', 0.20, 0, 'DSF Monaco', 'Bebas PPh'],
+  sm: ['Monofase', 0.17, 0.01, 'Ufficio Tributario', 'IGR'],
+  va: ['Bebas VAT', 0, 0, 'Vatican', 'Bebas Pajak'],
+  gi: ['Bebas VAT', 0, 0.01, 'HM GoG Tax', 'Income Tax'],
+  fo: ['MVG', 0.25, 0.018, 'TAKS Faroe', 'Income Tax'],
+  gl: ['Bebas VAT', 0, 0.02, 'Aka Greenland', 'Income Tax'],
+  sj: ['Bebas VAT', 0, 0.008, 'Skatteetaten SJ', 'Svalbard Tax'],
+  gp: ['TVA', 0.085, 0.015, 'DGFiP DOM', 'Micro-BIC'],
+  gf: ['Bebas VAT', 0, 0.015, 'DGFiP Guyane', 'Micro-BIC'],
+  re: ['TVA', 0.085, 0.015, 'DGFiP Réunion', 'Micro-BIC'],
+  // Amerika Utara, Tengah, Karibia & Selatan
+  us: ['Sales Tax', 0.0825, 0.018, 'IRS / State Tax', 'Small Biz Tax'],
+  ca: ['GST/HST', 0.13, 0.018, 'CRA Canada', 'Small Biz Tax'],
+  mx: ['IVA', 0.16, 0.01, 'SAT México', 'RESICO'],
+  br: ['ICMS/IBS', 0.17, 0.015, 'Receita Federal', 'Simples Nacional'],
+  ar: ['IVA', 0.21, 0.015, 'ARCA Argentina', 'Monotributo'],
+  cl: ['IVA', 0.19, 0.012, 'SII Chile', 'Pro-Pyme'],
+  co: ['IVA', 0.19, 0.012, 'DIAN Colombia', 'Régimen Simple'],
+  pe: ['IGV', 0.18, 0.01, 'SUNAT Perú', 'NRUS'],
+  uy: ['IVA', 0.22, 0.012, 'DGI Uruguay', 'Monotributo'],
+  ec: ['IVA', 0.15, 0.01, 'SRI Ecuador', 'RIMPE'],
+  bo: ['IVA', 0.13, 0.01, 'SIN Bolivia', 'Régimen Simplif.'],
+  py: ['IVA', 0.10, 0.01, 'DNIT Paraguay', 'IRE Simple'],
+  ve: ['IVA', 0.16, 0.01, 'SENIAT Venezuela', 'ISLR'],
+  pa: ['ITBMS', 0.07, 0.01, 'DGI Panamá', 'ISR'],
+  cr: ['IVA', 0.13, 0.01, 'Hacienda CR', 'Régimen Simplif.'],
+  gt: ['IVA', 0.12, 0.01, 'SAT Guatemala', 'Pequeño Contrib.'],
+  sv: ['IVA', 0.13, 0.01, 'MH El Salvador', 'ISR'],
+  hn: ['ISV', 0.15, 0.01, 'SAR Honduras', 'ISR'],
+  ni: ['IVA', 0.15, 0.01, 'DGI Nicaragua', 'Cuota Fija'],
+  bz: ['GST', 0.125, 0.01, 'BTS Belize', 'Business Tax'],
+  do: ['ITBIS', 0.18, 0.01, 'DGII Dom. Rep.', 'RST'],
+  pr: ['IVU', 0.115, 0.015, 'Hacienda PR', 'Income Tax'],
+  jm: ['GCT', 0.15, 0.01, 'TAJ Jamaica', 'Income Tax'],
+  bs: ['VAT', 0.10, 0, 'DIR Bahamas', 'Bebas PPh'],
+  bb: ['VAT', 0.175, 0.01, 'BRA Barbados', 'Income Tax'],
+  tt: ['VAT', 0.125, 0.01, 'IRD Trinidad', 'Business Levy'],
+  ky: ['Bebas VAT', 0, 0, 'Cayman Islands', 'Bebas Pajak'],
+  bm: ['Bebas VAT', 0, 0, 'Bermuda Tax', 'Bebas PPh'],
+  aw: ['BBO', 0.07, 0.01, 'DIMP Aruba', 'Profit Tax'],
+  cw: ['OB', 0.06, 0.01, 'Belastingdienst CW', 'Income Tax'],
+  gy: ['VAT', 0.14, 0.01, 'GRA Guyana', 'Income Tax'],
+  sr: ['BTW', 0.10, 0.01, 'Belastingdienst SR', 'Inkomstenbelasting'],
+  cu: ['Sales Tax', 0.10, 0.01, 'ONAT Cuba', 'Impuesto Ventas'],
+  ht: ['TCA', 0.10, 0.01, 'DGI Haïti', 'Impôt'],
+  lc: ['VAT', 0.125, 0.01, 'IRD St. Lucia', 'Income Tax'],
+  vc: ['VAT', 0.16, 0.01, 'IRD SVG', 'Income Tax'],
+  gd: ['VAT', 0.15, 0.01, 'IRD Grenada', 'Income Tax'],
+  ag: ['ABST', 0.15, 0, 'IRD Antigua', 'Bebas PPh'],
+  dm: ['VAT', 0.15, 0.01, 'IRD Dominica', 'Income Tax'],
+  kn: ['VAT', 0.17, 0, 'IRD St. Kitts', 'Bebas PPh'],
+  // Oseania & Pasifik
+  au: ['GST', 0.10, 0.018, 'ATO Australia', 'Small Biz Tax'],
+  nz: ['GST', 0.15, 0.018, 'IRD New Zealand', 'Income Tax'],
+  cx: ['Bebas GST', 0, 0.015, 'ATO Territory', 'Income Tax'],
+  cc: ['Bebas GST', 0, 0.015, 'ATO Territory', 'Income Tax'],
+  fj: ['VAT', 0.15, 0.01, 'FRCS Fiji', 'Income Tax'],
+  pg: ['GST', 0.10, 0.01, 'IRC PNG', 'Income Tax'],
+  ws: ['VAGST', 0.15, 0.01, 'MCR Samoa', 'Income Tax'],
+  to: ['CT', 0.15, 0.01, 'MORC Tonga', 'Income Tax'],
+  vu: ['VAT', 0.15, 0, 'DCIR Vanuatu', 'Bebas PPh'],
+  sb: ['Sales Tax', 0.10, 0.01, 'IRD Solomon', 'Income Tax'],
+  ck: ['VAT', 0.15, 0.01, 'MFEM Cook Isl.', 'Income Tax'],
+  nc: ['TGC', 0.11, 0.012, 'DSF New Caledonia', 'Impôt'],
+  pf: ['TVA', 0.16, 0.01, 'DICP Polynesia', 'CST'],
+  gu: ['GRT', 0.05, 0.012, 'DRT Guam', 'Income Tax'],
+  mp: ['BGRT', 0.05, 0.012, 'DRT CNMI', 'Income Tax'],
+  as: ['Excise', 0.05, 0.01, 'AS Tax Office', 'Income Tax'],
+  pw: ['PGST', 0.10, 0.01, 'BRTA Palau', 'Business Tax'],
+  fm: ['GRT', 0.03, 0.01, 'FSM Customs/Tax', 'Gross Tax'],
+  mh: ['GRT', 0.03, 0.01, 'MOF Marshall', 'Gross Tax'],
+  tv: ['TCT', 0.07, 0.01, 'Tuvalu Revenue', 'Income Tax'],
+  ki: ['VAT', 0.125, 0.01, 'MFED Kiribati', 'Income Tax'],
+  nr: ['Bebas VAT', 0, 0.01, 'Nauru Revenue', 'Business Tax'],
+  nu: ['NCT', 0.125, 0.01, 'Niue Tax', 'Income Tax'],
+  fk: ['Bebas VAT', 0, 0.01, 'FIG Taxation', 'Income Tax'],
+  aq: ['Bebas VAT', 0, 0, 'Antarctic Treaty', 'Bebas Pajak'],
+  // Afrika
+  eg: ['VAT', 0.14, 0.01, 'ETA Egypt', 'SME Tax'],
+  za: ['VAT', 0.15, 0.01, 'SARS South Africa', 'Turnover Tax'],
+  ma: ['TVA', 0.20, 0.01, 'DGI Maroc', 'Auto-Entrepreneur'],
+  eh: ['TVA', 0.20, 0.01, 'DGI', 'Auto-Entrepreneur'],
+  dz: ['TVA', 0.19, 0.01, 'DGI Algérie', 'IFU'],
+  tn: ['TVA', 0.19, 0.01, 'DGI Tunisie', 'Forfaitaire'],
+  ly: ['Bebas VAT', 0, 0.01, 'Tax Authority LY', 'Income Tax'],
+  sd: ['VAT', 0.17, 0.01, 'Tax Chamber SD', 'Business Tax'],
+  mr: ['TVA', 0.16, 0.01, 'DGI Mauritanie', 'IMF'],
+  ng: ['VAT', 0.075, 0.01, 'FIRS Nigeria', 'SME Tax'],
+  gh: ['VAT', 0.15, 0.01, 'GRA Ghana', 'Flat Rate Tax'],
+  ke: ['VAT', 0.16, 0.01, 'KRA Kenya', 'Turnover Tax'],
+  tz: ['VAT', 0.18, 0.01, 'TRA Tanzania', 'Presumptive Tax'],
+  ug: ['VAT', 0.18, 0.01, 'URA Uganda', 'Presumptive Tax'],
+  et: ['VAT', 0.15, 0.01, 'MOR Ethiopia', 'Turnover Tax'],
+  rw: ['VAT', 0.18, 0.01, 'RRA Rwanda', 'Flat Tax'],
+  bi: ['TVA', 0.18, 0.01, 'OBR Burundi', 'Impôt'],
+  sn: ['TVA', 0.18, 0.01, 'DGID Sénégal', 'CGU'],
+  ci: ['TVA', 0.18, 0.01, 'DGI Côte d\'Ivoire', 'Taxe Micro'],
+  ml: ['TVA', 0.18, 0.01, 'DGI Mali', 'Impôt Synthétique'],
+  bf: ['TVA', 0.18, 0.01, 'DGI Burkina', 'CME'],
+  ne: ['TVA', 0.19, 0.01, 'DGI Niger', 'Impôt Synthétique'],
+  tg: ['TVA', 0.18, 0.01, 'OTR Togo', 'TPU'],
+  bj: ['TVA', 0.18, 0.01, 'DGI Bénin', 'TPS'],
+  cm: ['TVA', 0.1925, 0.01, 'DGI Cameroun', 'Impôt Libératoire'],
+  ga: ['TVA', 0.18, 0.01, 'DGI Gabon', 'Impôt Synthétique'],
+  cg: ['TVA', 0.18, 0.01, 'DGID Congo', 'Impôt Forfaitaire'],
+  cd: ['TVA', 0.16, 0.01, 'DGI RD Congo', 'Impôt Micro'],
+  td: ['TVA', 0.18, 0.01, 'DGI Tchad', 'IGL'],
+  cf: ['TVA', 0.19, 0.01, 'DGID RCA', 'Impôt Synthétique'],
+  gq: ['TVA', 0.15, 0.01, 'DGI Eq. Guinea', 'Minimum Tax'],
+  gn: ['TVA', 0.18, 0.01, 'DNI Guinée', 'TPU'],
+  gw: ['IGV', 0.19, 0.01, 'DGCI Guinea-Bissau', 'Impôt'],
+  sl: ['GST', 0.15, 0.01, 'NRA Sierra Leone', 'Micro Tax'],
+  lr: ['GST', 0.10, 0.01, 'LRA Liberia', 'Turnover Tax'],
+  gm: ['VAT', 0.15, 0.01, 'GRA Gambia', 'Turnover Tax'],
+  cv: ['IVA', 0.15, 0.01, 'DNRE Cabo Verde', 'REMPE'],
+  ao: ['IVA', 0.14, 0.01, 'AGT Angola', 'Regime Simplif.'],
+  na: ['VAT', 0.15, 0.01, 'NamRA Namibia', 'Income Tax'],
+  bw: ['VAT', 0.14, 0.01, 'BURS Botswana', 'Income Tax'],
+  sz: ['VAT', 0.15, 0.01, 'ERS Eswatini', 'Income Tax'],
+  ls: ['VAT', 0.15, 0.01, 'RSL Lesotho', 'Income Tax'],
+  zm: ['VAT', 0.16, 0.01, 'ZRA Zambia', 'Turnover Tax'],
+  zw: ['VAT', 0.15, 0.01, 'ZIMRA Zimbabwe', 'Presumptive Tax'],
+  mz: ['IVA', 0.16, 0.01, 'AT Moçambique', 'ISPC'],
+  mw: ['VAT', 0.165, 0.01, 'MRA Malawi', 'Turnover Tax'],
+  mg: ['TVA', 0.20, 0.01, 'DGI Madagascar', 'Impôt Synthétique'],
+  mu: ['VAT', 0.15, 0.01, 'MRA Mauritius', 'Income Tax'],
+  sc: ['VAT', 0.15, 0.01, 'SRC Seychelles', 'Business Tax'],
+  km: ['CT', 0.10, 0.01, 'AGID Comoros', 'Impôt'],
+  st: ['IVA', 0.15, 0.01, 'DGI São Tomé', 'Impôt'],
+  dj: ['TVA', 0.10, 0.01, 'DGI Djibouti', 'Patente'],
+  so: ['Sales Tax', 0.05, 0.01, 'MOF Somalia', 'Business Tax'],
+  er: ['Sales Tax', 0.05, 0.01, 'IRD Eritrea', 'Business Tax'],
+  ss: ['Sales Tax', 0.18, 0.01, 'NRA South Sudan', 'Business Tax']
+};
+
+export function formatTaxPct(rate) {
+  const pct = (Number(rate) || 0) * 100;
+  if (pct <= 0) return '0%';
+  const rounded = Math.round(pct * 100) / 100;
+  return `${String(rounded).replace('.', ',')}%`;
+}
+
+export function getCountryTaxInfo(countryCode = 'id') {
+  const cc = (countryCode || 'id').toLowerCase();
+  const row = COUNTRY_TAX_RATES[cc] || ['VAT', 0.15, 0.01, 'Local Tax Office', 'Business Tax'];
+  const vatName = row[0];
+  const vatRate = row[1];
+  const incomeTaxRate = row[2];
+  const taxAuthority = row[3];
+  const incomeTaxName = row[4];
+  const vatPctText = formatTaxPct(vatRate);
+  const vatLabel = vatRate > 0 ? `${vatName} ${vatPctText}` : `${vatName} (0%)`;
+  return {
+    vatName,
+    vatRate,
+    vatPctText,
+    vatLabel,
+    incomeTaxRate,
+    incomeTaxPctText: formatTaxPct(incomeTaxRate),
+    incomeTaxName,
+    taxAuthority
+  };
+}
 
 // Country -> Currency Metadata [code, symbol, decimals, name]
 const CC_CURR_RAW = {
@@ -351,11 +622,11 @@ export const INDONESIAN_BANKS = [
 ];
 
 export const VALAS_CATALOG = [
-  { code: 'USD', name: 'Dolar AS', symbol: '$', flag: '🇺🇸', baseRate: 16200, lot: 10 },
-  { code: 'EUR', name: 'Euro Eropa', symbol: '€', flag: '🇪🇺', baseRate: 17500, lot: 10 },
-  { code: 'SGD', name: 'Dolar Singapura', symbol: 'S$', flag: '🇸🇬', baseRate: 12460, lot: 10 },
-  { code: 'JPY', name: 'Yen Jepang', symbol: '¥', flag: '🇯🇵', baseRate: 108, lot: 1000 },
-  { code: 'SAR', name: 'Riyal Saudi', symbol: 'SAR ', flag: '🇸🇦', baseRate: 4320, lot: 50 }
+  { code: 'USD', name: 'Dolar AS', symbol: '$', flag: '🇺🇸', baseRate: 18495, lot: 10 },
+  { code: 'EUR', name: 'Euro Eropa', symbol: '€', flag: '🇪🇺', baseRate: 19655, lot: 10 },
+  { code: 'SGD', name: 'Dolar Singapura', symbol: 'S$', flag: '🇸🇬', baseRate: 14219, lot: 10 },
+  { code: 'JPY', name: 'Yen Jepang', symbol: '¥', flag: '🇯🇵', baseRate: 113.83, lot: 1000 },
+  { code: 'SAR', name: 'Riyal Saudi', symbol: 'SAR ', flag: '🇸🇦', baseRate: 4929, lot: 50 }
 ];
 
 export const SLIK_LABELS = {
@@ -382,8 +653,9 @@ export function getCountryEconomy(countryCode = 'id', provId = 'jakarta', medan 
   const symbol = raw[1];
   const dec = raw[2];
   const currName = raw[3];
-  const fxRateIdr = FX_RATES_IDR[code] || 16200;
+  const fxRateIdr = FX_RATES_IDR[code] || 18495;
   const isInternational = cc !== 'id';
+  const tax = getCountryTaxInfo(cc);
 
   let costIndex = REAL_COST_INDEX[cc];
   if (costIndex == null) {
@@ -435,7 +707,15 @@ export function getCountryEconomy(countryCode = 'id', provId = 'jakarta', medan 
     ewalletName: brand.ewalletName,
     ewalletIcon: brand.ewalletIcon,
     cashIcon: brand.cashIcon,
-    deliveryBrands: brand.deliveryBrands
+    deliveryBrands: brand.deliveryBrands,
+    vatName: tax.vatName,
+    vatRate: tax.vatRate,
+    vatPctText: tax.vatPctText,
+    vatLabel: tax.vatLabel,
+    incomeTaxRate: tax.incomeTaxRate,
+    incomeTaxPctText: tax.incomeTaxPctText,
+    incomeTaxName: tax.incomeTaxName,
+    taxAuthority: tax.taxAuthority
   };
 }
 
