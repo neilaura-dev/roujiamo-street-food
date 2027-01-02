@@ -514,21 +514,17 @@ function detectZone(x, y) {
 
   if (hitRect(x, y, L.lightSwitch, 5)) return { type: 'lightSwitch' };
   if (hitRect(x, y, L.glassBtn, 6)) return { type: 'glassBtn' };
-  if (hitRect(x, y, L.qrisStand, 4)) return { type: 'wallet' };
-  if (hitRect(x, y, L.walletBtn, 4)) return { type: 'wallet' };
-  if (hitRect(x, y, L.cleanBtn, 4)) return { type: 'cleanBtn' };
-  if (hitRect(x, y, L.oilBottles, 4)) return { type: 'oilBottles' };
+  if (L.qrisStand && hitRect(x, y, L.qrisStand, 4)) return { type: 'wallet' };
+  if (L.walletBtn && hitRect(x, y, L.walletBtn, 4)) return { type: 'wallet' };
+  if (L.cleanBtn && hitRect(x, y, L.cleanBtn, 4)) return { type: 'cleanBtn' };
+  if (L.oilBottles && hitRect(x, y, L.oilBottles, 4)) return { type: 'oilBottles' };
   if (hitRect(x, y, L.bagZone, 8)) return { type: 'bag' };
   if (L.storeToggleBtn && hitRect(x, y, L.storeToggleBtn, 3)) return { type: 'storeToggle' };
   if (L.displayRack && hitRect(x, y, L.displayRack, 3)) return { type: 'displayBeef' };
   if (hitRect(x, y, L.lpgTank, 3)) return { type: 'lpgTank' };
   if (L.oilTank && hitRect(x, y, L.oilTank, 3)) return { type: 'oilBottles' };
   for (const fb of L.flameBtns) if (hitRect(x, y, fb, 3)) return { type: 'flameBtn', level: fb.level };
-  if (L.addChickenEggBtn && hitRect(x, y, L.addChickenEggBtn, 3)) return { type: 'addChickenEgg' };
   if (hitRect(x, y, L.trashBtn, 3)) return { type: 'trashBtn' };
-  if (L.batchBtns && state.doughWork.stage === 'empty') {
-    for (const bb of L.batchBtns) if (hitRect(x, y, bb, 2)) return { type: 'batchBtn', n: bb.n };
-  }
   if (L.doughZone && hitRect(x, y, L.doughZone, 3)) return { type: 'doughZone' };
   if (L.cupZone && hitRect(x, y, L.cupZone, 3)) return { type: 'cupZone' };
   if (L.cutZone && hitRect(x, y, L.cutZone, 3)) return { type: 'cutZone' };
@@ -564,12 +560,15 @@ function actionDrizzleOil() {
 function actionCleanGriddle() {
   const L = renderer.layout;
   const target = L.wokZone || L.meatZone;
+  const px = L.cleanBtn ? (L.cleanBtn.x + 44) : target.cx;
+  const py = L.cleanBtn ? (L.cleanBtn.y + 12) : (target.cy - 10);
   if (state.cleanGriddle()) {
     sound.playScrapeClean();
     particles.spawnSteam(target.cx, target.cy, 4, 0.8, 0.22);
-    particles.spawnPopup(L.cleanBtn.x + 44, L.cleanBtn.y + 12, `🧹 ${Math.round(state.save.hygiene)}%`, '#5eead4', 12);
+    particles.spawnPopup(px, py, `🧹 Bersih ${Math.round(state.save.hygiene)}%`, '#5eead4', 12);
+    syncDokBahanState();
   } else {
-    particles.spawnPopup(L.cleanBtn.x + 44, L.cleanBtn.y + 12, 'Wajan kinclong ✓', '#86efac', 11);
+    particles.spawnPopup(px, py, 'Wajan kinclong ✓', '#86efac', 11);
   }
 }
 
@@ -890,33 +889,30 @@ if (btnQmpEdit) {
 function isiDokBahan() {
   if (!dokEl || dokEl.childElementCount) return;
 
-  // 1. Tombol Utama 📋 MENU (membuka pop-up kecil berisi daftar menu martabak template kita!)
-  const menuBtn = document.createElement('button');
-  menuBtn.type = 'button';
-  menuBtn.id = 'btn-quick-menu';
-  menuBtn.className = 'dok-menu-btn';
-  menuBtn.innerHTML = `<span class="dok-menu-ico">📋</span><span class="dok-menu-txt"><strong>Menu</strong><small id="dok-menu-sub">Pilih &amp; Racik</small></span>`;
-  menuBtn.setAttribute('aria-label', 'Buka pop-up daftar menu martabak');
-  menuBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleQuickMenuPopover(); });
-  dokEl.appendChild(menuBtn);
+  // ERGONOMI JEMPOL KANAN:
+  // KIRI (Jarang/Packing): [🧹 Bersih] [🛢️ Siram] | [🥗 Acar] [🍯 Kecap] [🌶️ Sambal]
+  // KANAN (PALING SERING DIJANGKAU JEMPOL KANAN!): [1P / 2P / 3P] [📋 MENU]
 
-  // 2. Sebelahnya: Tombol Satuan Jumlah Porsi (1 Porsi / 2 Porsi / 3 Porsi)
-  const qtyBtn = document.createElement('button');
-  qtyBtn.type = 'button';
-  qtyBtn.id = 'btn-quick-qty';
-  qtyBtn.className = 'dok-qty-btn';
-  qtyBtn.innerHTML = `<span class="dok-qty-val" id="dok-qty-val">1P</span><span class="dok-lbl" id="dok-qty-lbl">1 Porsi</span>`;
-  qtyBtn.setAttribute('aria-label', 'Ganti jumlah porsi (1, 2, atau 3 porsi)');
-  qtyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); actionCycleQuickQty(); });
-  dokEl.appendChild(qtyBtn);
+  // 1. Kiri: Utilitas Gerobak (Bersih Wajan & Tuang Minyak Goreng)
+  const cleanBtn = document.createElement('button');
+  cleanBtn.type = 'button';
+  cleanBtn.id = 'btn-dok-clean';
+  cleanBtn.className = 'dok-util-btn';
+  cleanBtn.innerHTML = `<span class="dok-util-ico">🧹</span><span class="dok-lbl" id="dok-clean-lbl">90%</span>`;
+  cleanBtn.setAttribute('aria-label', 'Bersihkan wajan dan meja');
+  cleanBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); closeQuickMenuPopover(); sound.init(); actionCleanGriddle(); });
+  dokEl.appendChild(cleanBtn);
 
-  // Pemisah ke 3 pelengkap packing Dus
-  const sp = document.createElement('span');
-  sp.className = 'sep';
-  sp.setAttribute('aria-hidden', 'true');
-  dokEl.appendChild(sp);
+  const oilBtn = document.createElement('button');
+  oilBtn.type = 'button';
+  oilBtn.id = 'btn-dok-oil';
+  oilBtn.className = 'dok-util-btn';
+  oilBtn.innerHTML = `<span class="dok-util-ico">🛢️</span><span class="dok-lbl" id="dok-oil-lbl">Siram</span>`;
+  oilBtn.setAttribute('aria-label', 'Tuang minyak goreng ke wajan');
+  oilBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); closeQuickMenuPopover(); sound.init(); actionDrizzleOil(); syncDokBahanState(); });
+  dokEl.appendChild(oilBtn);
 
-  // 3. Pelengkap Packing Dus (Acar, Kecap, Sambal) dengan foto PNG asli
+  // 2. Tengah-Kiri: Pelengkap Packing Dus (Acar, Kecap, Sambal)
   BOX_CONDIMENTS.forEach((it) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -929,6 +925,32 @@ function isiDokBahan() {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); dokTap(it.id, b); });
     dokEl.appendChild(b);
   });
+
+  // Pemisah menuju Zona Jempol Kanan!
+  const sp = document.createElement('span');
+  sp.className = 'sep';
+  sp.setAttribute('aria-hidden', 'true');
+  dokEl.appendChild(sp);
+
+  // 3. KANAN: Satuan Jumlah Porsi (1P / 2P / 3P) — tepat di sebelah tombol Menu!
+  const qtyBtn = document.createElement('button');
+  qtyBtn.type = 'button';
+  qtyBtn.id = 'btn-quick-qty';
+  qtyBtn.className = 'dok-qty-btn';
+  qtyBtn.innerHTML = `<span class="dok-qty-val" id="dok-qty-val">1P</span><span class="dok-lbl" id="dok-qty-lbl">1 Porsi</span>`;
+  qtyBtn.setAttribute('aria-label', 'Ganti jumlah porsi (1, 2, atau 3 porsi)');
+  qtyBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); actionCycleQuickQty(); });
+  dokEl.appendChild(qtyBtn);
+
+  // 4. PALING KANAN (JEMPOL KANAN UTAMA!): Tombol 📋 MENU!
+  const menuBtn = document.createElement('button');
+  menuBtn.type = 'button';
+  menuBtn.id = 'btn-quick-menu';
+  menuBtn.className = 'dok-menu-btn';
+  menuBtn.innerHTML = `<span class="dok-menu-ico">📋</span><span class="dok-menu-txt"><strong>Menu</strong><small id="dok-menu-sub">Pilih &amp; Racik</small></span>`;
+  menuBtn.setAttribute('aria-label', 'Buka pop-up daftar menu martabak');
+  menuBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleQuickMenuPopover(); });
+  dokEl.appendChild(menuBtn);
 }
 function dokTap(id, btn) {
   if (state.mode !== 'playing') return;
@@ -969,6 +991,23 @@ function syncDokBahanState() {
   if (qtyBtn) {
     qtyBtn.classList.toggle('qty-rec', recBatch > 1 && portions !== recBatch);
     qtyBtn.classList.toggle('qty-multi', portions > 1);
+  }
+
+  const cleanBtn = document.getElementById('btn-dok-clean');
+  const cleanLbl = document.getElementById('dok-clean-lbl');
+  if (cleanBtn && cleanLbl) {
+    const hyg = Math.round(state.save.hygiene ?? 90);
+    if (cleanLbl.textContent !== `${hyg}%`) cleanLbl.textContent = `${hyg}%`;
+    cleanBtn.classList.toggle('util-warn', hyg < 45);
+  }
+  const oilBtn = document.getElementById('btn-dok-oil');
+  const oilLbl = document.getElementById('dok-oil-lbl');
+  if (oilBtn && oilLbl) {
+    const oPct = Math.round(state.save.wokOilPct ?? 82);
+    const oLow = oPct <= 22 || (state.save.stock.oil ?? 0) <= 4;
+    const oTxt = oLow ? 'Tuang!' : `${oPct}%`;
+    if (oilLbl.textContent !== oTxt) oilLbl.textContent = oTxt;
+    oilBtn.classList.toggle('util-warn', oLow);
   }
 
   for (const b of dokEl.querySelectorAll('button[data-dok]')) {
@@ -3673,7 +3712,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=61').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=62').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

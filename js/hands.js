@@ -350,7 +350,11 @@ export class FirstPersonHands {
     ctx.save();
     ctx.translate(-12 * s, -34 * s);
     const cup = sprites.get('martabakCup');
-    if (cup) ctx.drawImage(cup, -24 * s, -24 * s, 48 * s, 48 * s);
+    if (cup && cup.width && cup.height) {
+      const dh = 48 * s;
+      const dw = dh * (cup.width / cup.height);
+      ctx.drawImage(cup, -dw / 2, -dh / 2, dw, dh);
+    }
     ctx.restore();
   }
 
@@ -391,7 +395,11 @@ export class FirstPersonHands {
     ctx.save();
     ctx.translate(-6 * s, -42 * s);
     const box = sprites.get('martabakBoxClosed') || sprites.get('wrapper');
-    if (box) ctx.drawImage(box, -40 * s, -30 * s, 80 * s, 60 * s);
+    if (box && box.width && box.height) {
+      const dh = 66 * s;
+      const dw = dh * (box.width / box.height);
+      ctx.drawImage(box, -dw / 2, -dh / 2, dw, dh);
+    }
     ctx.restore();
   }
 }

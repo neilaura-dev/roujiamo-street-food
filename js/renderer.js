@@ -48,11 +48,27 @@ export class GameRenderer {
 
   // Helper to draw sprite cleanly preserving aspect ratio ("contain")
   _drawFit(ctx, img, cx, cy, maxW, maxH) {
-    if (!img || !img.width || !img.height) return;
+    if (!img || !img.width || !img.height || maxW <= 0 || maxH <= 0) return;
     const scale = Math.min(maxW / img.width, maxH / img.height);
     const dw = img.width * scale;
     const dh = img.height * scale;
     ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+  }
+
+  // Aspect-ratio-locked "cover" helper (NEVER stretches or squishes textures/backgrounds!)
+  _drawCover(ctx, img, x, y, w, h, alignY = 0.5) {
+    if (!img || !img.width || !img.height || w <= 0 || h <= 0) return;
+    const scale = Math.max(w / img.width, h / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    const dx = x + (w - dw) * 0.5;
+    const dy = y + (h - dh) * alignY;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
   }
 
   // Universal auto-fitting canvas text helper so NO text EVER overflows or clips its container!
@@ -73,117 +89,105 @@ export class GameRenderer {
     if (this.layout && this._layoutKey === key) return this.layout;
     this._layoutKey = key;
     const isLand = w >= h * 1.15;
-    const pad = Math.max(2, Math.round(w * (isLand ? 0.006 : 0.012)));
-    const sideRailW = isLand
-      ? Math.max(26, Math.min(36, Math.round(w * 0.042)))
-      : Math.max(26, Math.min(34, Math.round(w * 0.078)));
+    const pad = Math.max(3, Math.round(w * (isLand ? 0.006 : 0.012)));
+    // ZERO wasted side rail & ZERO wasted empty glass etalase bar! Every pixel goes to the street & Gerobak!
+    const sideRailW = 0;
     const streetTop = 0;
-    const safeTop = Math.max(20, Math.min(isLand ? 29 : 120, Math.round(this.safeTop || (isLand ? 25 : 62))));
+    const safeTop = Math.max(20, Math.min(isLand ? 28 : 120, Math.round(this.safeTop || (isLand ? 24 : 62))));
     const eaveY = isLand
-      ? Math.min(Math.round(h * 0.125), Math.max(22, safeTop + 1))
+      ? Math.min(Math.round(h * 0.12), Math.max(22, safeTop + 1))
       : Math.max(Math.round(h * 0.105), safeTop + 14);
     const streetH = isLand
-      ? Math.max(eaveY + 28, Math.min(Math.round(h * 0.265), Math.round(h * 0.245)))
-      : Math.max(Math.round(h * 0.275), eaveY + 92);
+      ? Math.max(eaveY + 34, Math.min(Math.round(h * 0.29), Math.round(h * 0.265)))
+      : Math.max(Math.round(h * 0.285), eaveY + 92);
 
     const counterTop = streetH;
-    // Ultra-compact illuminated Glass Etalase Strip — ZERO wasted vertical space!
-    const trayZoneH = isLand ? Math.max(16, Math.min(25, Math.round(h * 0.068))) : 36;
-    const workTop = counterTop + trayZoneH;
-    const workH = Math.max(40, h - workTop);
+    const trayZoneH = 0;
+    const workTop = counterTop;
+    const workH = Math.max(60, h - workTop);
 
     const trays = [];
     const packRowTag = null;
+    const qrisStand = null;
+    const tissueBox = null;
 
-    const qrisStand = {
-      x: pad,
-      y: counterTop + 2,
-      w: Math.max(18, sideRailW - 2),
-      h: Math.max(12, trayZoneH - 4),
-      cx: pad + Math.max(18, sideRailW - 2) / 2,
-      cy: counterTop + 2 + Math.max(12, trayZoneH - 4) / 2
-    };
-
-    const lightSwitch = { x: 5, y: eaveY + 3, w: isLand ? 22 : 28, h: isLand ? 24 : 34 };
-    const glassBtn = { x: w - 78, y: streetH - 19, w: 73, h: 16 };
-    const tissueBox = {
-      x: w - pad - (isLand ? 48 : 60),
-      y: counterTop + 2,
-      w: isLand ? 44 : 56,
-      h: Math.max(12, trayZoneH - 4)
-    };
+    const lightSwitch = { x: 5, y: eaveY + 3, w: isLand ? 22 : 26, h: isLand ? 24 : 32 };
+    const glassBtn = { x: w - 76, y: streetH - 19, w: 72, h: 16 };
     const bagZone = { x: w * 0.10, y: eaveY + 4, w: w * 0.50, h: Math.max(20, streetH - eaveY - 6), cx: w * 0.34, cy: streetH * 0.78 };
 
-    const plateTopPad = isLand ? (h < 270 ? 11 : 13) : 14;
+    const plateTopPad = 2;
     const bottomPad = Math.max(2, (this.safeBottom || 0) + 2);
     const stoveGap = 4;
-    const plateX = pad + sideRailW + 4;
+    const plateX = pad;
     const plateY = workTop + plateTopPad;
-    const plateW = Math.max(120, w - plateX - pad);
+    const plateW = Math.max(160, w - pad * 2);
 
     let plateH, stoveBayY, stoveBayH;
-    let displayRack, zincDeck, doughZone, batchBtns, wokZone, leftZone, cupZone, addChickenEggBtn, cutZone, splitBtn, boxZone, trashBtn;
+    let storeToggleBtn, tempPillRect, displayRack, zincDeck, doughZone, wokZone, leftZone, cupZone, cutZone, splitBtn, boxZone, trashBtn;
     let lpgTank, oilTank, burnerFlameZone, flameBtns;
+    const batchBtns = null;
+    const addChickenEggBtn = null;
 
     if (isLand) {
-      // ==================== PANORAMIC HORIZONTAL (LANDSCAPE) GEROBAK MARTABAK ====================
-      // STRICT ZERO-OVERFLOW BUDGET: plateY + plateH === h - bottomPad < h for ALL phone heights (210px..500px)!
-      plateH = Math.max(60, h - plateY - bottomPad);
-      const padIn = 3;
-      const gap = 3;
+      // ==================== ZERO-WASTE RIGHT-THUMB PANORAMIC HORIZONTAL GEROBAK ====================
+      // TOP HEADER (1 merged row inside plate): [🟢 Buka] [Live Order Ticket] [🌡️ Temp]
+      // COL 1 LEFT (22% — Auto-Prep Stage & Buang): Talenan Seng + Gelas Kocok + Buang
+      // COL 2 CENTER (30% — Cut & Pack): Talenan Kayu Potong Kape + Dus Batik
+      // COL 3 RIGHT (48% — RIGHT-THUMB PRIMARY ZONE!): Giant Round Wajan + Kompor Mawar/LPG/Minyak + Api [Mati|1..6]!
+      plateH = Math.max(80, h - plateY - bottomPad);
+      const padIn = 4;
+      const gap = 4;
       const innerX = plateX + padIn;
       const innerY = plateY + padIn;
-      const innerW = Math.max(100, plateW - padIn * 2);
-      const innerH = Math.max(48, plateH - padIn * 2);
+      const innerW = Math.max(120, plateW - padIn * 2);
+      const innerH = Math.max(60, plateH - padIn * 2);
 
-      const dispH = Math.max(14, Math.min(20, Math.round(innerH * 0.115)));
-      displayRack = { x: innerX, y: innerY, w: innerW, h: dispH, cx: innerX + innerW / 2, cy: innerY + dispH / 2 };
+      // Single merged status & order bar (reclaims +40px vertical space!)
+      const dispH = Math.max(16, Math.min(20, Math.round(innerH * 0.10)));
+      const stbW = Math.max(76, Math.min(118, Math.round(innerW * 0.15)));
+      const tpW = Math.max(46, Math.min(58, Math.round(innerW * 0.075)));
+      storeToggleBtn = { x: innerX, y: innerY, w: stbW, h: dispH };
+      tempPillRect = { x: innerX + innerW - tpW, y: innerY, w: tpW, h: dispH };
+      const dispX = innerX + stbW + 4;
+      const dispW = Math.max(80, tempPillRect.x - dispX - 4);
+      displayRack = { x: dispX, y: innerY, w: dispW, h: dispH, cx: dispX + dispW / 2, cy: innerY + dispH / 2 };
 
-      const bodyY = displayRack.y + dispH + gap;
-      const bodyH = Math.max(30, innerH - dispH - gap);
+      const bodyY = innerY + dispH + gap;
+      const bodyH = Math.max(48, innerH - dispH - gap);
 
-      const col1W = Math.round((innerW - gap * 2) * 0.30);
-      const col2W = Math.round((innerW - gap * 2) * 0.28);
-      const col3W = Math.max(60, innerW - gap * 2 - col1W - col2W);
+      const col1W = Math.round((innerW - gap * 2) * 0.22);
+      const col2W = Math.round((innerW - gap * 2) * 0.30);
+      const col3W = Math.max(120, innerW - gap * 2 - col1W - col2W);
       const col1X = innerX;
       const col2X = col1X + col1W + gap;
       const col3X = col2X + col2W + gap;
 
-      // COL 1: Top = Talenan Seng (55%), Bottom = Gelas Kocok (60%) + Telur Btn (40%)
-      const doughH = Math.round((bodyH - gap) * 0.55);
+      // COL 1 LEFT (22%): Top = Talenan Seng (56%), Bottom = Gelas Kocok (64%) + Buang (36%) — NO Egg Button!
+      const doughH = Math.round((bodyH - gap) * 0.56);
       const cupRowY = bodyY + doughH + gap;
-      const cupRowH = Math.max(14, bodyH - doughH - gap);
+      const cupRowH = Math.max(24, bodyH - doughH - gap);
       zincDeck = { x: col1X, y: bodyY, w: col1W, h: doughH };
       doughZone = { x: col1X, y: bodyY, w: col1W, h: doughH, cx: col1X + col1W / 2, cy: bodyY + doughH / 2 };
-      const batchGap = 2;
-      const batchBtnW = (col1W - 4 - batchGap * 2) / 3;
-      const batchBtnH = Math.max(12, Math.min(15, Math.round(doughH * 0.19)));
-      batchBtns = [1, 2, 3].map((n, idx) => ({
-        n, x: col1X + 2 + idx * (batchBtnW + batchGap), y: bodyY + 2, w: batchBtnW, h: batchBtnH
-      }));
 
       leftZone = { x: col1X, y: cupRowY, w: col1W, h: cupRowH };
-      const cupW = Math.round((col1W - 3) * 0.60);
-      const eggBtnW = Math.max(20, col1W - 3 - cupW);
+      const cupW = Math.round((col1W - 3) * 0.64);
+      const trashW = Math.max(28, col1W - 3 - cupW);
       cupZone = { x: col1X, y: cupRowY, w: cupW, h: cupRowH, cx: col1X + cupW / 2, cy: cupRowY + cupRowH / 2 };
-      addChickenEggBtn = { x: col1X + cupW + 3, y: cupRowY, w: eggBtnW, h: cupRowH };
+      trashBtn = { x: col1X + cupW + 3, y: cupRowY, w: trashW, h: cupRowH };
 
-      // COL 2: Top = Talenan Kayu Jati Potong Kape (57%), Bottom = Dus Batik (68%) + Buang (32%)
-      const cutH = Math.round((bodyH - gap) * 0.57);
+      // COL 2 CENTER (30%): Top = Talenan Kayu Potong Kape (58%), Bottom = Dus Batik (42%)
+      const cutH = Math.round((bodyH - gap) * 0.58);
       const boxRowY = bodyY + cutH + gap;
-      const boxRowH = Math.max(14, bodyH - cutH - gap);
+      const boxRowH = Math.max(24, bodyH - cutH - gap);
       cutZone = { x: col2X, y: bodyY, w: col2W, h: cutH, cx: col2X + col2W / 2, cy: bodyY + cutH / 2 };
-      splitBtn = { x: col2X + 2, y: bodyY + 2, w: col2W - 4, h: batchBtnH };
-      const boxW = Math.round((col2W - 3) * 0.68);
-      const trashW = Math.max(20, col2W - 3 - boxW);
-      boxZone = { x: col2X, y: boxRowY, w: boxW, h: boxRowH, cx: col2X + boxW / 2, cy: boxRowY + boxRowH / 2 };
-      trashBtn = { x: col2X + boxW + 3, y: boxRowY, w: trashW, h: boxRowH };
+      splitBtn = { x: col2X + 2, y: bodyY + 2, w: col2W - 4, h: 14 };
+      boxZone = { x: col2X, y: boxRowY, w: col2W, h: boxRowH, cx: col2X + col2W / 2, cy: boxRowY + boxRowH / 2 };
 
-      // COL 3: STRICT SUM === bodyH! Giant Wok (top) + Kompor Mawar/LPG/Minyak (middle) + Api [Mati|1..6] (bottom)
-      const flameBtnH = Math.max(16, Math.min(23, Math.round(bodyH * 0.155)));
-      const midStoveH = Math.max(22, Math.min(48, Math.round(bodyH * 0.265)));
-      const wokH = Math.max(24, bodyH - midStoveH - flameBtnH - gap * 2);
-      const actualMidStoveH = Math.max(18, bodyH - wokH - flameBtnH - gap * 2);
+      // COL 3 RIGHT (48% — RIGHT-THUMB PRIMARY COOKING ZONE!): STRICT SUM === bodyH!
+      const flameBtnH = Math.max(19, Math.min(25, Math.round(bodyH * 0.14)));
+      const midStoveH = Math.max(28, Math.min(50, Math.round(bodyH * 0.235)));
+      const wokH = Math.max(40, bodyH - midStoveH - flameBtnH - gap * 2);
+      const actualMidStoveH = Math.max(24, bodyH - wokH - flameBtnH - gap * 2);
       wokZone = {
         slotIndex: 0, x: col3X, y: bodyY, w: col3W, h: wokH,
         cx: col3X + col3W / 2, cy: bodyY + wokH / 2
@@ -192,110 +196,98 @@ export class GameRenderer {
       const midStoveY = bodyY + wokH + gap;
       stoveBayY = midStoveY;
       stoveBayH = actualMidStoveH + gap + flameBtnH;
-      const burnW = Math.round((col3W - gap * 2) * 0.42);
+      const burnW = Math.round((col3W - gap * 2) * 0.40);
       const lpgW = Math.round((col3W - gap * 2 - burnW) * 0.50);
-      const oilW = Math.max(20, col3W - gap * 2 - burnW - lpgW);
+      const oilW = Math.max(30, col3W - gap * 2 - burnW - lpgW);
       burnerFlameZone = { x: col3X, y: midStoveY, w: burnW, h: actualMidStoveH };
       lpgTank = { x: col3X + burnW + gap, y: midStoveY, w: lpgW, h: actualMidStoveH, cx: col3X + burnW + gap + lpgW / 2, cy: midStoveY + actualMidStoveH / 2 };
       oilTank = { x: lpgTank.x + lpgW + gap, y: midStoveY, w: oilW, h: actualMidStoveH, cx: lpgTank.x + lpgW + gap + oilW / 2, cy: midStoveY + actualMidStoveH / 2 };
 
       const flameRowY = midStoveY + actualMidStoveH + gap;
-      const fGap = 2;
+      const fGap = 3;
       const flameBtnW = (col3W - fGap * (FLAME_LEVELS.length - 1)) / FLAME_LEVELS.length;
       flameBtns = FLAME_LEVELS.map((fl, idx) => ({
         ...fl, x: col3X + idx * (flameBtnW + fGap), y: flameRowY, w: flameBtnW, h: flameBtnH
       }));
     } else {
-      // ==================== COMPACT PORTRAIT GEROBAK LAYOUT (ZERO WASTED GAPS!) ====================
-      stoveBayH = Math.max(66, Math.min(78, Math.round(workH * 0.21)));
-      plateH = Math.max(150, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
+      // ==================== ZERO-WASTE PORTRAIT LAYOUT (CONSISTENT & CLEAN!) ====================
+      stoveBayH = Math.max(66, Math.min(82, Math.round(workH * 0.18)));
+      plateH = Math.max(120, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
 
-      const innerX = plateX + 4;
-      const innerY = plateY + 4;
-      const innerW = plateW - 8;
-      const innerH = plateH - 8;
+      const padIn = 4;
       const gap = 4;
+      const innerX = plateX + padIn;
+      const innerY = plateY + padIn;
+      const innerW = Math.max(120, plateW - padIn * 2);
+      const innerH = Math.max(90, plateH - padIn * 2);
 
-      const dispH = Math.max(21, Math.min(27, Math.round(innerH * 0.11)));
-      displayRack = { x: innerX, y: innerY, w: innerW, h: dispH, cx: innerX + innerW / 2, cy: innerY + dispH / 2 };
+      const dispH = Math.max(20, Math.min(24, Math.round(innerH * 0.085)));
+      const stbW = Math.max(62, Math.min(86, Math.round(innerW * 0.22)));
+      const tpW = 46;
+      storeToggleBtn = { x: innerX, y: innerY, w: stbW, h: dispH };
+      tempPillRect = { x: innerX + innerW - tpW, y: innerY, w: tpW, h: dispH };
+      const dispX = innerX + stbW + 3;
+      const dispW = Math.max(60, tempPillRect.x - dispX - 3);
+      displayRack = { x: dispX, y: innerY, w: dispW, h: dispH, cx: dispX + dispW / 2, cy: innerY + dispH / 2 };
 
-      const bodyY = displayRack.y + dispH + gap;
-      const bodyH = Math.max(108, innerH - dispH - gap);
-      const upperH = Math.round((bodyH - gap) * 0.54);
-      const lowerH = bodyH - gap - upperH;
+      const bodyY = innerY + dispH + gap;
+      const bodyH = Math.max(80, innerH - dispH - gap);
+      const upperH = Math.round((bodyH - gap) * 0.56);
+      const lowerH = Math.max(40, bodyH - gap - upperH);
       const lowerY = bodyY + upperH + gap;
 
-      // Upper Hero Row: Left = Talenan Seng (43%) | Right = GIANT Wok (57%, NO flame buttons stealing wok space!)
-      const doughW = Math.round((innerW - gap) * 0.43);
+      // Upper Hero Row: Left = Talenan Seng (36%) | Right = GIANT ROUND WOK (64%!)
+      const doughW = Math.round((innerW - gap) * 0.36);
       const wokW = innerW - gap - doughW;
       zincDeck = { x: innerX, y: bodyY, w: doughW, h: upperH };
       doughZone = { x: innerX, y: bodyY, w: doughW, h: upperH, cx: innerX + doughW / 2, cy: bodyY + upperH / 2 };
-      const batchGap = 3;
-      const batchBtnW = (doughW - 4 - batchGap * 2) / 3;
-      batchBtns = [1, 2, 3].map((n, idx) => ({
-        n, x: innerX + 2 + idx * (batchBtnW + batchGap), y: bodyY + 2, w: batchBtnW, h: 16
-      }));
       wokZone = {
         slotIndex: 0, x: innerX + doughW + gap, y: bodyY, w: wokW, h: upperH,
         cx: innerX + doughW + gap + wokW / 2, cy: bodyY + upperH / 2
       };
 
-      // Lower Work Row: Gelas Kocok + Telur (37%) | Talenan Kayu Potong Kape (41%) | Dus + Buang (22%)
-      const leftW = Math.round((innerW - gap * 2) * 0.37);
-      const midW = Math.round((innerW - gap * 2) * 0.41);
+      // Lower Work Row: Gelas Kocok (28%) | Talenan Kayu Potong Kape (44%) | Dus Batik + Buang (28%)
+      const leftW = Math.round((innerW - gap * 2) * 0.28);
+      const midW = Math.round((innerW - gap * 2) * 0.44);
       const rightW = innerW - gap * 2 - leftW - midW;
 
       leftZone = { x: innerX, y: lowerY, w: leftW, h: lowerH };
-      const eggBtnH = Math.max(16, Math.min(24, Math.round(lowerH * 0.26)));
-      const cupH = Math.max(20, lowerH - eggBtnH - 3);
-      cupZone = { x: innerX, y: lowerY, w: leftW, h: cupH, cx: innerX + leftW / 2, cy: lowerY + cupH / 2 };
-      addChickenEggBtn = { x: innerX, y: cupZone.y + cupZone.h + 3, w: leftW, h: Math.max(16, lowerH - cupH - 3) };
+      cupZone = { x: innerX, y: lowerY, w: leftW, h: lowerH, cx: innerX + leftW / 2, cy: lowerY + lowerH / 2 };
 
       const cutX = innerX + leftW + gap;
       cutZone = { x: cutX, y: lowerY, w: midW, h: lowerH, cx: cutX + midW / 2, cy: lowerY + lowerH / 2 };
-      splitBtn = { x: cutX + 2, y: lowerY + 2, w: midW - 4, h: 16 };
+      splitBtn = { x: cutX + 2, y: lowerY + 2, w: midW - 4, h: 15 };
 
       const rightX = cutX + midW + gap;
-      const trashH = Math.max(16, Math.min(23, Math.round(lowerH * 0.25)));
-      const boxH = Math.max(20, lowerH - trashH - 3);
+      const trashH = Math.max(18, Math.min(24, Math.round(lowerH * 0.24)));
+      const boxH = Math.max(24, lowerH - trashH - 3);
       boxZone = { x: rightX, y: lowerY, w: rightW, h: boxH, cx: rightX + rightW / 2, cy: lowerY + boxH / 2 };
       trashBtn = { x: rightX, y: boxZone.y + boxZone.h + 3, w: rightW, h: Math.max(16, lowerH - boxH - 3) };
 
-      // Bottom Stove Bay (2 neat rows):
-      // Row 1: [LPG 27%] [Minyak 27%] [Kompor Gas Mawar Asli 46%]
-      // Row 2: [Mati] [1] [2] [3] [4] [5] [6] right underneath Kompor Gas Mawar!
       stoveBayY = plateY + plateH + stoveGap;
       const flameBtnH = 23;
-      const topBayH = Math.max(36, stoveBayH - flameBtnH - 4);
-      const totalBayW = w - pad * 2 - 2;
+      const topBayH = Math.max(34, stoveBayH - flameBtnH - 4);
+      const totalBayW = w - pad * 2;
       const lpgW = Math.round(totalBayW * 0.275);
       const oilW = Math.round(totalBayW * 0.275);
-      lpgTank = { x: pad + 1, y: stoveBayY, w: lpgW, h: topBayH, cx: pad + 1 + lpgW / 2, cy: stoveBayY + topBayH / 2 };
+      lpgTank = { x: pad, y: stoveBayY, w: lpgW, h: topBayH, cx: pad + lpgW / 2, cy: stoveBayY + topBayH / 2 };
       oilTank = { x: lpgTank.x + lpgW + 4, y: stoveBayY, w: oilW, h: topBayH, cx: lpgTank.x + lpgW + 4 + oilW / 2, cy: stoveBayY + topBayH / 2 };
       const flameBarX = oilTank.x + oilW + 4;
-      const flameBarW = Math.max(96, w - pad - flameBarX - 1);
+      const flameBarW = Math.max(80, w - pad - flameBarX);
       burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: topBayH };
 
       const flameRowY = stoveBayY + topBayH + 4;
       const fGap = 3;
       const flameBtnW = (totalBayW - fGap * (FLAME_LEVELS.length - 1)) / FLAME_LEVELS.length;
       flameBtns = FLAME_LEVELS.map((fl, idx) => ({
-        ...fl, x: pad + 1 + idx * (flameBtnW + fGap), y: flameRowY, w: flameBtnW, h: flameBtnH
+        ...fl, x: pad + idx * (flameBtnW + fGap), y: flameRowY, w: flameBtnW, h: flameBtnH
       }));
     }
 
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
-    const railGap = 3;
-    const railAvail = Math.max(42, plateH - 2);
-    const oilH = Math.max(14, Math.round((railAvail - railGap * 2) * 0.36));
-    const walH = Math.max(14, Math.round((railAvail - railGap * 2) * 0.32));
-    const clnH = Math.max(14, railAvail - oilH - walH - railGap * 2);
-    const oilBottles = {
-      x: pad, y: plateY + 1, w: sideRailW, h: oilH,
-      cx: pad + sideRailW / 2, cy: plateY + 1 + oilH / 2
-    };
-    const walletBtn = { x: pad, y: oilBottles.y + oilBottles.h + railGap, w: sideRailW, h: walH };
-    const cleanBtn = { x: pad, y: walletBtn.y + walletBtn.h + railGap, w: sideRailW, h: clnH };
+    const oilBottles = null;
+    const walletBtn = null;
+    const cleanBtn = null;
 
     const displayBeefRack = displayRack;
     const displayChickenRack = displayRack;
@@ -306,20 +298,13 @@ export class GameRenderer {
     const wokSlots = [wokZone];
     const meatZones = { beef: wokZone, chicken: wokZone, lamb: wokZone };
     const meatZone = wokZone;
-    const addBeefBtn = addChickenEggBtn;
-    const addChickenBtn = addChickenEggBtn;
-    const addLambBtn = addCheeseBtn;
+    const addBeefBtn = null;
+    const addChickenBtn = null;
+    const addLambBtn = null;
     const bunWarmZone = doughZone;
     const bunSpot = cutZone;
     const wrapper = boxZone;
-    const extraSlots = [
-      { ...EXTRA_ADDINS[0], ...addChickenEggBtn, cx: addChickenEggBtn.x + addChickenEggBtn.w / 2, cy: addChickenEggBtn.y + addChickenEggBtn.h / 2 }
-    ];
-
-    const tempPillW = 54;
-    const tempPillX = plateX + plateW - tempPillW - 2;
-    const storeToggleW = Math.min(Math.max(96, tempPillX - plateX - 6), 192);
-    const storeToggleBtn = { x: plateX + 2, y: plateY - 14.5, w: storeToggleW, h: 13.5 };
+    const extraSlots = [];
 
     this.layout = {
       w, h, isLand, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
@@ -328,7 +313,7 @@ export class GameRenderer {
       wokZone, wokSlots, doughZone, batchBtns, cupZone, cutZone, splitBtn, boxZone,
       addChickenEggBtn, addDuckEggBtn, addCheeseBtn,
       meatZone, meatZones, addBeefBtn, addChickenBtn, addLambBtn, trashBtn, bunSpot, bunWarmZone, extraSlots, wrapper,
-      stoveBayY, stoveBayH, lpgTank, oilTank, burnerFlameZone, flameBtns, glassBtn, bagZone, storeToggleBtn
+      stoveBayY, stoveBayH, lpgTank, oilTank, burnerFlameZone, flameBtns, glassBtn, bagZone, storeToggleBtn, tempPillRect
     };
     return this.layout;
   }
@@ -358,9 +343,9 @@ export class GameRenderer {
     if (frontBuyer) this._drawMinimalBuyerBadge(ctx, L, frontBuyer, state);
     if (!isIndoor) particles.drawRoofEaveDripsAndSplashes(ctx);
 
-    this._drawStainlessCounterAndQris(ctx, L, state);
+    if (L.trayZoneH > 0) this._drawStainlessCounterAndQris(ctx, L, state);
     this._drawWorkbenchBackdrop(ctx, L);
-    this._drawSideCartProps(ctx, L, state);
+    if (L.oilBottles) this._drawSideCartProps(ctx, L, state);
     this._drawHotAluminumTable(ctx, L, state, hands);
     this._drawStoveBayAndLpg(ctx, L, state);
     this._drawFlameButtons(ctx, L, state);
@@ -481,7 +466,7 @@ export class GameRenderer {
         ctx.save();
         ctx.globalAlpha = isNight ? 0.36 : isSunset || isDawn ? 0.62 : 0.78;
         const mh = streetH * 0.44;
-        ctx.drawImage(mImg, 0, streetH * 0.20, w, mh);
+        this._drawCover(ctx, mImg, 0, streetH * 0.20, w, mh, 1.0);
         ctx.restore();
       }
     }
@@ -493,11 +478,23 @@ export class GameRenderer {
     const imgR = sprites.getScenery(bRight) || sprites.get('ruko_indo');
     ctx.save();
     ctx.globalAlpha = isNight ? 0.56 : isSunset || isDawn ? 0.76 : 0.92;
-    const rh = streetH * 0.62;
-    const ry = streetH * 0.27;
-    if (imgL) ctx.drawImage(imgL, -4, ry, w * 0.38, rh);
-    if (imgM) ctx.drawImage(imgM, w * 0.32, ry - 5, w * 0.38, rh + 5);
-    if (imgR) ctx.drawImage(imgR, w * 0.66, ry, w * 0.38, rh);
+    // Aspect-ratio-locked ruko skyline tiling across full street width (ZERO horizontal squishing/gepeng!)
+    const rh = Math.max(40, streetH * 0.66);
+    const ry = streetH * 0.88 - rh;
+    const bPool = [imgL, imgM, imgR].filter(Boolean);
+    if (bPool.length > 0) {
+      let bx = -4;
+      let idx = 0;
+      while (bx < w + 6) {
+        const bImg = bPool[idx % bPool.length];
+        const aspect = (bImg.width && bImg.height) ? (bImg.width / bImg.height) : 1.35;
+        const bw = Math.max(60, Math.round(rh * aspect));
+        const yOff = (idx % 2 === 1) ? -3 : 0;
+        ctx.drawImage(bImg, bx, ry + yOff, bw, rh - yOff);
+        bx += bw - 4;
+        idx++;
+      }
+    }
     ctx.globalAlpha = 1;
 
     // 3. Seasonal Regional Trees (Sakura, Snow Pines, Palm/Date, Savanna, Tropical)
@@ -505,7 +502,8 @@ export class GameRenderer {
     if (treeImg) {
       ctx.globalAlpha = isNight ? 0.52 : 0.88;
       const th = streetH * 0.44;
-      const tw = th * 0.82;
+      const tAsp = (treeImg.width && treeImg.height) ? (treeImg.width / treeImg.height) : 0.82;
+      const tw = th * tAsp;
       ctx.drawImage(treeImg, -tw * 0.18, streetH * 0.43, tw, th);
       ctx.drawImage(treeImg, w - tw * 0.82, streetH * 0.43, tw, th);
       ctx.globalAlpha = 1;
@@ -823,14 +821,15 @@ export class GameRenderer {
       ctx.beginPath(); ctx.roundRect(bx - 1, by + 9, 12, 20 * Math.max(0.45, bagStockRatio), 4); ctx.fill();
     }
 
-    // Authentic Photorealistic Indonesian Gerobak Martabak Woven Crimson & Cream Striped Awning!
+    // Authentic Photorealistic Indonesian Gerobak Martabak Woven Crimson & Cream Striped Awning (aspect-locked!)
     const awningImg = sprites.get('gerobakAwningRoof');
     if (awningImg && awningImg.width && awningImg.height) {
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, w, eaveY + 1); ctx.clip();
-      const tileW = Math.max(140, Math.round(eaveY * 1.45));
+      const natH = Math.max(eaveY + 2, 72);
+      const tileW = Math.max(96, Math.round(natH * (awningImg.width / awningImg.height)));
       for (let ax = 0; ax < w; ax += tileW) {
-        ctx.drawImage(awningImg, ax, 0, tileW + 1, eaveY + 1);
+        ctx.drawImage(awningImg, ax, 0, tileW + 1, natH);
       }
       // Subtle top HUD legibility dark scrim & rain-wet sheen
       const topScrim = ctx.createLinearGradient(0, 0, 0, eaveY);
@@ -1943,10 +1942,10 @@ export class GameRenderer {
 
     ctx.save();
     ctx.beginPath(); ctx.roundRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6, 9); ctx.clip();
-    // Photorealistic Oiled Indonesian Teak Wood Gerobak Counter Deck!
+    // Photorealistic Oiled Indonesian Teak Wood Gerobak Counter Deck (aspect-locked cover, ZERO stretching!)
     const woodDeck = sprites.get('gerobakWoodFrame');
     if (woodDeck && woodDeck.width && woodDeck.height) {
-      ctx.drawImage(woodDeck, plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
+      this._drawCover(ctx, woodDeck, plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
       ctx.fillStyle = 'rgba(20, 10, 5, 0.42)';
       ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
     } else {
@@ -1965,7 +1964,7 @@ export class GameRenderer {
       ctx.beginPath(); ctx.roundRect(zd.x, zd.y, zd.w, zd.h, 9); ctx.clip();
       const zImg = sprites.get('gerobakStainlessDeck') || sprites.get('zincPlate');
       if (zImg) {
-        ctx.drawImage(zImg, zd.x, zd.y, zd.w, zd.h);
+        this._drawCover(ctx, zImg, zd.x, zd.y, zd.w, zd.h);
       } else {
         const zg = ctx.createLinearGradient(zd.x, zd.y, zd.x + zd.w, zd.y + zd.h);
         zg.addColorStop(0, '#cbd5e1'); zg.addColorStop(0.5, '#94a3b8'); zg.addColorStop(1, '#64748b');
@@ -2015,56 +2014,45 @@ export class GameRenderer {
     ctx.strokeStyle = '#d97706'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.roundRect(plate.x + 1.5, plate.y + 1.5, plate.w - 3, plate.h - 3, 11); ctx.stroke();
 
-    // Top bezel strip: LEFT = Open/Close-to-Cook Pill, CENTER = Zone Label, RIGHT = Wok Temp Pill!
-    const tempPillW = 54, tempPillX = plate.x + plate.w - tempPillW - 2, tempPillY = plate.y - 15.5;
-    const stb = L.storeToggleBtn || { x: plate.x + 2, y: tempPillY, w: Math.min(Math.max(96, tempPillX - plate.x - 6), 192), h: 14.5 };
-    const openTxt = state.closingQueueMode
-      ? '⏳ Tutup stlh antrean'
-      : (!state.storeOpen
-        ? '⏸️ Antrean Dijeda • Ketuk Buka'
-        : `🟢 Buka ${state.shiftOpenClock || state.getClockText()} • Masak Dadakan`);
-    ctx.fillStyle = state.closingQueueMode
-      ? 'rgba(154, 52, 18, 0.92)'
-      : (!state.storeOpen ? 'rgba(120, 53, 15, 0.92)' : 'rgba(15, 36, 26, 0.92)');
-    ctx.strokeStyle = state.closingQueueMode
-      ? '#fdba74'
-      : (!state.storeOpen ? '#fcd34d' : 'rgba(105, 224, 131, 0.6)');
-    ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.roundRect(stb.x, stb.y, stb.w, stb.h, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : (!state.storeOpen ? '#fef3c7' : '#bbf7d0');
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 8, 8.0, 5.8, 800);
-
-    // Subtle spatial guide labels in bezel strip when in landscape!
-    if (L.isLand && L.zincDeck) {
-      const midLblX = L.zincDeck.x + L.zincDeck.w / 2;
-      if (midLblX - 50 > stb.x + stb.w + 4 && midLblX + 50 < tempPillX - 4) {
-        ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        this._drawFitText(ctx, '⚡ TALENAN SENG TENGAH • 🍳 WAJAN KANAN', midLblX, tempPillY + 7.4, Math.min(220, tempPillX - (stb.x + stb.w) - 16), 8.2, 6.2, 800);
-      }
+    // Single Merged Status Header inside Plate: LEFT = Open/Pause | CENTER = Order Ticket | RIGHT = Wok Temp!
+    const stb = L.storeToggleBtn;
+    if (stb) {
+      const openTxt = state.closingQueueMode
+        ? '⏳ Antrean'
+        : (!state.storeOpen
+          ? '⏸️ Jeda'
+          : `🟢 ${state.shiftOpenClock || state.getClockText()}`);
+      ctx.fillStyle = state.closingQueueMode
+        ? 'rgba(154, 52, 18, 0.94)'
+        : (!state.storeOpen ? 'rgba(120, 53, 15, 0.94)' : 'rgba(15, 36, 26, 0.94)');
+      ctx.strokeStyle = state.closingQueueMode
+        ? '#fdba74'
+        : (!state.storeOpen ? '#fcd34d' : 'rgba(105, 224, 131, 0.65)');
+      ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.roundRect(stb.x, stb.y, stb.w, stb.h, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = state.closingQueueMode ? '#ffedd5' : (!state.storeOpen ? '#fef3c7' : '#bbf7d0');
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, openTxt, stb.x + stb.w / 2, stb.y + stb.h / 2 + 0.3, stb.w - 6, 8.2, 5.8, 800);
     }
 
-    const isHot = temp >= 115, isCold = temp < 85;
-    ctx.fillStyle = isHot ? '#b91c1c' : isCold ? '#1e3a5f' : '#92400e';
-    ctx.strokeStyle = isHot ? '#fcd34d' : isCold ? '#7dd3fc' : '#fdba74';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.roundRect(tempPillX, tempPillY, tempPillW, 14.5, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `${Math.round(temp)}°C`, tempPillX + tempPillW / 2, tempPillY + 7.5, tempPillW - 8, 8.4, 6.6, 800);
+    const tpr = L.tempPillRect;
+    if (tpr) {
+      const isHot = temp >= 115, isCold = temp < 85;
+      ctx.fillStyle = isHot ? '#b91c1c' : isCold ? '#1e3a5f' : '#92400e';
+      ctx.strokeStyle = isHot ? '#fcd34d' : isCold ? '#7dd3fc' : '#fdba74';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.roundRect(tpr.x, tpr.y, tpr.w, tpr.h, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      this._drawFitText(ctx, `${Math.round(temp)}°C`, tpr.x + tpr.w / 2, tpr.y + tpr.h / 2 + 0.3, tpr.w - 6, 8.4, 6.2, 900);
+    }
 
-    // 1. TOP STRIP: Live Made-to-Order Ticket Bar
+    // 1. MERGED TOP STRIP: Live Made-to-Order Ticket Bar
     this._drawRoujiamoDisplayRack(ctx, L, state);
 
-    // 2. UPPER HERO ROW: Left = Talenan Seng (Banting Kulit) | Right = 1 Giant Realistic Black Iron Wok!
+    // 2. WORKSTATIONS (Zero-Waste Ergonomic Flow: Left Auto-Prep -> Center Cut & Dus -> Right Giant Wok!)
     this._drawDoughStation(ctx, L.doughZone, state);
     this._drawBlackFlatMartabakWok(ctx, L, state, hands);
-
-    // 3. LOWER WORK ROW: Left = Stainless Cup + Unlimited +🥚Telur Ayam | Center = Talenan Kape & Packing | Right = Dus Batik + Buang
     this._drawMixingCupStation(ctx, L.cupZone, state);
-    const cup = state.mixingCup || {};
-    const needEgg = (cup.chickenEggs || 0) === 0;
-    this._drawPlateBtn(ctx, L.addChickenEggBtn, `+🥚 Telur Ayam (${state.save.stock.eggs || 0})`, needEgg && (state.save.stock.eggs || 0) > 0);
     this._drawCutBoardStation(ctx, L.cutZone, state, hands);
     this._drawMartabakBoxStack(ctx, L.boxZone, state);
     this._drawPlateBtn(ctx, L.trashBtn, '🗑️ Buang', false, true);
@@ -2238,13 +2226,15 @@ export class GameRenderer {
 
     const cx = wz.cx;
     const topPad = L.isLand ? 13 : 15;
-    const availH = Math.max(32, wz.h - topPad - 2);
+    const availH = Math.max(36, wz.h - topPad - 2);
     const cy = wz.y + topPad + availH * 0.5;
-    const ry = Math.max(15, Math.min(availH * 0.45, wz.w * 0.36));
-    const rx = Math.max(19, Math.min(wz.w * 0.42, ry * 1.14));
+    // TRUE ROUND cast-iron wok pan (rx === ry, ZERO squished oval distortion!)
+    const r = Math.max(18, Math.min(availH * 0.45, (wz.w - 10) * 0.39));
+    const rx = r;
+    const ry = r;
 
     ctx.save();
-    // 1. REALISTIC HIGH-RES BUMP-MAPPED CAST-IRON MARTABAK WOK SPRITE (strictly bounded inside wokZone!)
+    // 1. REALISTIC HIGH-RES BUMP-MAPPED CAST-IRON MARTABAK WOK SPRITE (strictly bounded & aspect-locked!)
     const wokImg = sprites.get('realWokPan');
     const wokOilPct = Math.max(0, Math.min(100, state.save.wokOilPct ?? 82));
     const isDryWok = wokOilPct < 8;
@@ -2253,14 +2243,7 @@ export class GameRenderer {
       : 'rgba(0, 0, 0, 0.34)';
     ctx.beginPath(); ctx.ellipse(cx, cy + 1, rx + 4, ry + 4, 0, 0, Math.PI * 2); ctx.fill();
     if (wokImg && wokImg.width && wokImg.height) {
-      const aspect = wokImg.width / wokImg.height;
-      let wokH = Math.min(availH * 1.02, ry * 2.16);
-      let wokW = wokH * aspect;
-      if (wokW > wz.w - 2) {
-        wokW = wz.w - 2;
-        wokH = wokW / aspect;
-      }
-      ctx.drawImage(wokImg, cx - wokW / 2, cy - wokH / 2, wokW, wokH);
+      this._drawFit(ctx, wokImg, cx, cy, Math.min(wz.w - 2, r * 2.58), Math.min(availH * 1.02, r * 2.18));
     } else {
       ctx.fillStyle = '#1c1917';
       ctx.beginPath(); ctx.ellipse(cx, cy, rx + 3, ry + 3, 0, 0, Math.PI * 2); ctx.fill();
@@ -2670,75 +2653,52 @@ export class GameRenderer {
     ctx.beginPath(); ctx.roundRect(z.x, z.y, z.w, z.h, 7); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
 
-    // Top 16px: Clear UP-FRONT [1P] [2P] [3P] Dough Batch Selector when empty, OR active batch badge when spinning!
-    const topStripH = 19;
-    if (d.stage === 'empty' && this.layout?.batchBtns) {
-      for (const b of this.layout.batchBtns) {
-        const isSel = selBatch === b.n;
-        const isRec = recBatch === b.n && b.n > 1;
-        const canAfford = bunsStock >= b.n;
-        ctx.fillStyle = !canAfford
-          ? 'rgba(30, 41, 59, 0.65)'
-          : isSel
-            ? (b.n > 1 ? '#0284c7' : '#b45309')
-            : 'rgba(15, 23, 42, 0.86)';
-        ctx.strokeStyle = isSel
-          ? '#fef08a'
-          : (isRec && canAfford ? `rgba(74, 222, 128, ${pulse})` : 'rgba(148, 163, 184, 0.42)');
-        ctx.lineWidth = isSel || isRec ? 1.5 : 1;
-        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 4.5); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = !canAfford ? '#64748b' : (isSel ? '#ffffff' : (isRec ? '#86efac' : '#cbd5e1'));
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        this._drawFitText(ctx, `${b.n} Porsi`, b.x + b.w / 2, b.y + b.h / 2 + 0.4, b.w - 4, 8.2, 6.2, 900);
-      }
-    } else if (d.stage !== 'empty') {
+    // Clean Talenan Seng (NO duplicate 1P/2P/3P buttons — portion count is controlled cleanly on the bottom-right dock!)
+    const topStripH = d.stage !== 'empty' ? 16 : 3;
+    if (d.stage !== 'empty') {
       ctx.fillStyle = activeBatch > 1 ? 'rgba(2, 132, 199, 0.94)' : 'rgba(15, 23, 42, 0.88)';
-      ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 15, 4.5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(z.x + 2, z.y + 2, z.w - 4, 13, 4); ctx.fill();
       ctx.fillStyle = '#fef08a';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, activeBatch > 1 ? `⚪ Kulit BESAR ${activeBatch}P (${activeBatch} bola → ${activeBatch} Dus)` : '⚪ Kulit 1 Porsi (1 bola)', z.cx, z.y + 9.6, z.w - 6, 7.0, 5.0, 900);
+      this._drawFitText(ctx, activeBatch > 1 ? `⚪ Kulit ${activeBatch}P` : '⚪ Kulit 1P', z.cx, z.y + 8.6, z.w - 6, 7.0, 5.2, 900);
     }
 
     const imgTop = z.y + topStripH;
     const imgAreaH = Math.max(20, z.h - topStripH - 14);
     const cy = imgTop + imgAreaH * 0.5;
+    const fitBox = Math.min(z.w * 0.84, imgAreaH * 0.92);
 
     if (d.stage === 'empty') {
       const bowl = sprites.get('martabakDoughBowl');
       if (bowl && bunsStock > 0) {
-        // Visually show 1, 2, or 3 dough balls ready to combine when 1P/2P/3P is chosen!
-        if (selBatch === 1) {
-          this._drawFit(ctx, bowl, z.cx, cy, z.w * 0.72, imgAreaH * 0.90);
-        } else {
-          this._drawFit(ctx, bowl, z.cx, cy, z.w * 0.76, imgAreaH * 0.92);
-          // Overlay bright cream merged dough-ball indicators matching exact count (2 or 3)!
-          const r = Math.min(9.5, imgAreaH * 0.16);
+        this._drawFit(ctx, bowl, z.cx, cy, fitBox, fitBox);
+        if (selBatch > 1) {
+          const r = Math.min(8.5, fitBox * 0.14);
           const offsets = selBatch === 2
-            ? [[-r * 0.9, 0], [r * 0.9, 0]]
-            : [[-r * 1.1, r * 0.4], [0, -r * 0.6], [r * 1.1, r * 0.4]];
+            ? [[-r * 0.85, 0], [r * 0.85, 0]]
+            : [[-r * 1.0, r * 0.35], [0, -r * 0.55], [r * 1.0, r * 0.35]];
           for (const [ox, oy] of offsets) {
             ctx.fillStyle = '#fffbeb';
             ctx.strokeStyle = '#d97706';
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.3;
             ctx.beginPath(); ctx.arc(z.cx + ox, cy + oy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
           }
         }
       }
     } else {
       const sc = d.displayScale || Math.min(1, 0.30 + (d.stretches / Math.max(1, d.maxStretches)) * 0.70);
-      const batchBoost = activeBatch === 3 ? 1.12 : activeBatch === 2 ? 1.06 : 1.0;
+      const batchBoost = activeBatch === 3 ? 1.08 : activeBatch === 2 ? 1.04 : 1.0;
       const skinSpr = sprites.get('realDoughStretched');
       ctx.save();
       ctx.translate(z.cx, cy);
       ctx.rotate(d.displaySpinAngle ?? d.spinAngle ?? 0);
+      // Square aspect-locked fit so spinning dough NEVER squishes into an oval!
+      const dSize = Math.min(z.w * 0.90, imgAreaH * 0.94) * (0.42 + sc * 0.54) * batchBoost;
       if (skinSpr) {
-        const dw = Math.min(z.w * 0.94, z.w * (0.36 + sc * 0.52) * batchBoost);
-        const dh = Math.min(imgAreaH * 0.96, imgAreaH * (0.42 + sc * 0.52) * batchBoost);
-        ctx.drawImage(skinSpr, -dw / 2, -dh / 2, dw, dh);
+        this._drawFit(ctx, skinSpr, 0, 0, dSize, dSize);
       } else {
-        const rx = z.w * (0.14 + sc * 0.30), ry = imgAreaH * (0.18 + sc * 0.28);
         ctx.fillStyle = 'rgba(255, 252, 244, 0.94)';
-        ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, dSize * 0.44, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -2818,8 +2778,8 @@ export class GameRenderer {
       : canWhisk
         ? `🥄 Kocok ${Math.round(cup.whiskProgress)}%`
         : eggs === 0
-          ? '🥤 +Telur Bawah'
-          : '🥤 +🥩 Sapi Atas';
+          ? '🥤 Gelas Adonan'
+          : `🥚 ${eggs}T • Racik`;
     this._drawFitText(ctx, lbl, z.cx, z.y + z.h - 7.2, z.w - 6, 7.4, 5.2, 800);
     ctx.restore();
   }

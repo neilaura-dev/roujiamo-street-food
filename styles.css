@@ -1244,14 +1244,35 @@ button {
   border-radius: 2px;
 }
 
-/* Tombol 📋 MENU & Satuan Porsi (1P/2P/3P) di Dok Bawah */
+/* Tombol Utilitas Sekunder di Kiri Dok (Bersih Wajan & Tuang Minyak) */
+#dok-bahan button.dok-util-btn {
+  flex: 0.72 1 0;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px 4px;
+  background: linear-gradient(180deg, #2d1c13 0%, #1a0f09 100%);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  color: #e7d7c5;
+}
+#dok-bahan button.dok-util-btn.util-warn {
+  border-color: #f87171;
+  background: linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%);
+  color: #fef08a;
+  animation: dokPulse 1.15s ease-in-out infinite;
+}
+.dok-util-ico {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* Tombol 📋 MENU & Satuan Porsi (1P/2P/3P) di Kanan Dok (Jangkauan Jempol Kanan!) */
 #dok-bahan button.dok-menu-btn {
-  flex: 1.55 1 0;
+  flex: 1.75 1 0;
   flex-direction: row;
   justify-content: center;
   align-items: center;
   gap: 5px;
-  padding: 4px 6px;
+  padding: 4px 7px;
   background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
   border: 1.5px solid #fbbf24;
   color: #fffbeb;
@@ -1316,10 +1337,11 @@ button {
   line-height: 1.05;
 }
 
-/* Pop-Up Kecil Daftar Menu Template Martabak tepat di atas tombol 📋 Menu! */
+/* Pop-Up Kecil Daftar Menu Template Martabak tepat di atas tombol 📋 Menu (SEBELAH KANAN — Jangkauan Jempol Kanan!) */
 .quick-menu-popover {
   position: absolute;
-  left: 8px;
+  right: 8px;
+  left: auto;
   bottom: 66px;
   width: min(330px, calc(100% - 16px));
   max-height: min(260px, calc(100% - 120px));
@@ -1336,12 +1358,16 @@ button {
 }
 @media (min-aspect-ratio: 11/10) {
   .quick-menu-popover {
-    bottom: 54px;
-    width: min(380px, calc(100% - 16px));
-    max-height: min(220px, calc(100% - 92px));
+    right: 8px;
+    left: auto;
+    bottom: 48px;
+    width: min(410px, calc(100% - 16px));
+    max-height: min(230px, calc(100% - 76px));
   }
 }
 #app-shell.is-landscape .quick-menu-popover {
+  right: 8px;
+  left: auto;
   bottom: 48px;
   width: min(410px, calc(100% - 16px));
   max-height: min(230px, calc(100% - 76px));
