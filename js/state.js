@@ -84,8 +84,8 @@ export function createInitialSave() {
     lastLapakPaidCycle: 0,
     lastCommutePaidCycle: 0,
     lastLapakPaidKey: '',
-    // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown; new day always starts at 14:00!)
-    gameMinutes: 14 * 60,
+    // Fast 1-min-per-real-sec continuous 24h game clock + Senin-Minggu weekday (NO calendar date shown; standar buka jam 18:00, bisa maju/mundur!)
+    gameMinutes: 18 * 60,
     gameDow: rt.dow, // 0=Minggu, 1=Senin, 2=Selasa, 3=Rabu, 4=Kamis, 5=Jumat, 6=Sabtu
     cycleDay: 1,
     cash: 320000,
@@ -991,7 +991,7 @@ export class GameState {
 
   adjustStartHour(deltaHours) {
     // Maju/mundur jam mulai di Rumah: MENIT SELALU RESET KE :00!
-    const normMin = (((this.save.gameMinutes ?? (14 * 60)) % 1440) + 1440) % 1440;
+    const normMin = (((this.save.gameMinutes ?? (18 * 60)) % 1440) + 1440) % 1440;
     const curHour = Math.floor(normMin / 60);
     const nextHour = ((curHour + Math.round(deltaHours)) % 24 + 24) % 24;
     this.save.gameMinutes = nextHour * 60;
@@ -1777,13 +1777,13 @@ export class GameState {
     this.mode = 'home';
     this.autoPrep = null;
     if (isNewDay) {
-      // Ganti hari baru -> selalu mulai tepat jam 14.00! (Bulan, tahun & musim tetap ikut dunia nyata!)
+      // Ganti hari baru -> standar mulai tepat jam 18.00 (bisa dimaju-mundurkan di Rumah! Bulan, tahun & musim tetap ikut dunia nyata!)
       if (!this.shiftCrossedMidnight) {
         this.save.gameDow = (((this.save.gameDow ?? 1) + 1) % 7);
         this.save.cycleDay = (this.save.cycleDay || 1) + 1;
         this._settleMidnightCycle();
       }
-      this.save.gameMinutes = 14 * 60;
+      this.save.gameMinutes = 18 * 60;
       this.shiftCrossedMidnight = false;
     } else if (typeof this.save.gameMinutes === 'number') {
       // Pastikan menit rapi saat berada di rumah
@@ -2232,15 +2232,17 @@ export class GameState {
   }
 
   // Returns recommended batch size (2 or 3) if front customer wants 2-3 identical boxes, else 1!
+  // Returns recommended batch size (1..3) matching remaining unfulfilled boxes for front customer (works for BOTH identical & mixed orders!)
   getRecommendedBatchSize() {
     const front = this.getFrontCustomer();
-    if (!front || !front.order || !front.order.isSameSpec) return 1;
+    if (!front || !front.order) return 1;
     const rem = (front.order.items || []).filter((it) => !it.fulfilled).length;
-    return Math.max(1, Math.min(3, rem));
+    return Math.max(1, Math.min(3, rem || 1));
   }
 
-  // ==================== 1-TAP MENU TEMPLATE AUTO-PREP CHOREOGRAPHY (MERACIK -> MENGADON -> LEMPAR KE KUALI!) ====================
-  startAutoPrepMenu(menuId, portionsArg = null) {
+  // ==================== 1-TAP / MULTI-MENU TEMPLATE AUTO-PREP CHOREOGRAPHY (MERACIK -> MENGADON -> LEMPAR KE KUALI!) ====================
+  // Accepts EITHER a single menuId string (with portionsArg 1..3) OR an array of 1..3 menuIds (e.g. ['biasa','spesial','istimewa'])!
+  startAutoPrepMenu(menuOrIds, portionsArg = null) {
     if (this.autoPrep) return { ok: false, reason: 'Sedang meracik adonan... tunggu sebentar!' };
     if (this.wokSlots[0]?.stage !== 'empty') {
       return { ok: false, reason: 'Kuali sedang dipakai! Selesaikan martabak di kuali dulu.' };
@@ -2248,25 +2250,58 @@ export class GameState {
     if (this.doughWork.stage !== 'empty' || (this.mixingCup.chickenEggs || 0) > 0 || this.mixingCup.meatType) {
       return { ok: false, reason: 'Kosongkan dulu adonan lama (ketuk 🗑️ Buang)!' };
     }
-    const menu = this.getMenuItemById(menuId) || this.getActiveMenus()[0];
-    if (!menu) return { ok: false, reason: 'Menu tidak ditemukan!' };
-    const portions = Math.max(1, Math.min(3, Math.round(Number(portionsArg ?? this.selectedBatchSize) || 1)));
-    this.selectedBatchSize = portions;
-    const sz = this.getMenuItemSize(menu);
 
-    const needBuns = Math.max(1, Math.round((sz.doughMult || 1) * portions));
-    const needEggs = Math.max(1, (menu.eggs || 2) * portions);
-    const needBeef = Math.max(1, Math.round((sz.beefMult || 1) * portions));
-    const needVeggies = Math.max(1, Math.round((sz.veggieMult || 1) * portions));
+    const activeMenus = this.getActiveMenus();
+    if (!activeMenus.length) return { ok: false, reason: 'Menu tidak ditemukan!' };
+
+    let rawIds = [];
+    if (Array.isArray(menuOrIds) && menuOrIds.length > 0) {
+      rawIds = menuOrIds.slice(0, 3);
+    } else {
+      const pCount = Math.max(1, Math.min(3, Math.round(Number(portionsArg ?? this.selectedBatchSize) || 1)));
+      const single = this.getMenuItemById(menuOrIds) || activeMenus[0];
+      if (!single) return { ok: false, reason: 'Menu tidak ditemukan!' };
+      rawIds = Array.from({ length: pCount }, () => single.id);
+    }
+
+    const batchSpecs = rawIds.map((id) => {
+      const m = this.getMenuItemById(id) || activeMenus[0];
+      const sz = this.getMenuItemSize(m);
+      return {
+        menuId: m.id,
+        menuName: m.name,
+        sizeId: sz.id,
+        sizeName: sz.short,
+        eggs: Math.max(1, Math.round(m.eggs || 2)),
+        doughMult: sz.doughMult || 1,
+        beefMult: sz.beefMult || 1,
+        veggieMult: sz.veggieMult || 1
+      };
+    });
+
+    const portions = batchSpecs.length;
+    this.selectedBatchSize = portions;
+    const primary = batchSpecs[0];
+    const uniqueNames = [...new Set(batchSpecs.map((s) => s.menuName.replace(/^Martabak\s+/i, '')))];
+    const isMixed = uniqueNames.length > 1;
+    const displayName = isMixed ? `Campur ${uniqueNames.join('+')}` : primary.menuName;
+    const shortDisplayName = isMixed
+      ? (uniqueNames.join('+').length <= 18 ? uniqueNames.join('+') : `Mix ${portions} Menu`)
+      : primary.menuName;
+
+    const needBuns = Math.max(portions, Math.round(batchSpecs.reduce((s, x) => s + x.doughMult, 0)));
+    const needEggs = Math.max(portions, batchSpecs.reduce((s, x) => s + x.eggs, 0));
+    const needBeef = Math.max(portions, Math.round(batchSpecs.reduce((s, x) => s + x.beefMult, 0)));
+    const needVeggies = Math.max(portions, Math.round(batchSpecs.reduce((s, x) => s + x.veggieMult, 0)));
 
     if ((this.save.stock.buns || 0) < needBuns) {
-      return { ok: false, reason: `Adonan kulit kurang untuk ${menu.name} (${portions}P): butuh ${needBuns}, sisa ${this.save.stock.buns || 0}!` };
+      return { ok: false, reason: `Adonan kulit kurang untuk ${shortDisplayName} (${portions}P): butuh ${needBuns}, sisa ${this.save.stock.buns || 0}!` };
     }
     if ((this.save.stock.eggs || 0) < needEggs) {
-      return { ok: false, reason: `Telur ayam kurang untuk ${menu.name} (${portions}P): butuh ${needEggs}, sisa ${this.save.stock.eggs || 0}!` };
+      return { ok: false, reason: `Telur ayam kurang untuk ${shortDisplayName} (${portions}P): butuh ${needEggs}, sisa ${this.save.stock.eggs || 0}!` };
     }
     if ((this.save.stock.beef || 0) < needBeef) {
-      return { ok: false, reason: `Daging sapi kurang untuk ${menu.name} (${portions}P): butuh ${needBeef}, sisa ${this.save.stock.beef || 0}!` };
+      return { ok: false, reason: `Daging sapi kurang untuk ${shortDisplayName} (${portions}P): butuh ${needBeef}, sisa ${this.save.stock.beef || 0}!` };
     }
 
     // Reserve dough balls immediately as dough appears on Talenan Seng
@@ -2284,12 +2319,14 @@ export class GameState {
     this.save.hunger = Math.max(0, this.save.hunger - 0.14 * portions);
 
     this.autoPrep = {
-      menuId: menu.id,
-      menuName: menu.name,
-      sizeId: sz.id,
-      sizeName: sz.short,
+      menuId: isMixed ? null : primary.menuId,
+      menuName: shortDisplayName,
+      fullName: displayName,
+      sizeId: primary.sizeId,
+      sizeName: primary.sizeName,
+      batchSpecs,
       portions,
-      eggsPerPortion: menu.eggs || 2,
+      eggsPerPortion: primary.eggs,
       needEggs,
       crackedEggs: 0,
       needBeef,
@@ -2297,9 +2334,9 @@ export class GameState {
       phase: 'dough',
       stepTimer: 0.02,
       stepCount: 0,
-      statusText: `⚪ Banting kulit ${menu.name} (${portions}P)...`
+      statusText: `⚪ Banting kulit ${shortDisplayName} (${portions}P)...`
     };
-    return { ok: true, menu, portions, lowOilWarn: (this.save.wokOilPct ?? 82) < 10 };
+    return { ok: true, menu: this.getMenuItemById(primary.menuId), batchSpecs, portions, lowOilWarn: (this.save.wokOilPct ?? 82) < 10 };
   }
 
   _tickAutoPrep(dt, callbacks) {
@@ -2332,6 +2369,7 @@ export class GameState {
       slot.menuId = ap.menuId;
       slot.menuName = ap.menuName;
       slot.sizeId = ap.sizeId;
+      slot.batchSpecs = Array.isArray(ap.batchSpecs) ? ap.batchSpecs.map((s) => ({ ...s })) : null;
       slot.skinQuality = 100;
       slot.temp = this.griddle.temp;
       this.wokSlots[0] = slot;
@@ -2424,6 +2462,7 @@ export class GameState {
       slot.menuId = ap.menuId;
       slot.menuName = ap.menuName;
       slot.sizeId = ap.sizeId;
+      slot.batchSpecs = Array.isArray(ap.batchSpecs) ? ap.batchSpecs.map((s) => ({ ...s })) : null;
       slot.portionScale = ap.needBeef;
       slot.folds = 0;
       slot.foldProgress = [0, 0, 0, 0];
@@ -2757,6 +2796,7 @@ export class GameState {
       menuId: slot.menuId || null,
       menuName: slot.menuName || null,
       sizeId: slot.sizeId || 'reguler',
+      batchSpecs: Array.isArray(slot.batchSpecs) ? slot.batchSpecs.map((s) => ({ ...s })) : null,
       extraCost: slot.extraCost || 0,
       quality: Math.max(60, Math.min(100, q)),
       serveTemp: Math.round(Math.max(85, this.griddle.temp * 0.65)),
@@ -2825,13 +2865,15 @@ export class GameState {
 
     const front = this.getFrontCustomer();
     const createdBoxes = [];
+    const specs = Array.isArray(cb.batchSpecs) && cb.batchSpecs.length === n ? cb.batchSpecs : null;
     for (let i = 0; i < n; i++) {
-      const boxEggs = baseEggs + (i < remEggs ? 1 : 0);
+      const sp = specs ? specs[i] : null;
+      const boxEggs = sp ? sp.eggs : (baseEggs + (i < remEggs ? 1 : 0));
       const boxObj = {
         meatType: 'beef',
-        menuId: cb.menuId || null,
-        menuName: cb.menuName || null,
-        sizeId: cb.sizeId || 'reguler',
+        menuId: sp ? sp.menuId : (cb.menuId || null),
+        menuName: sp ? sp.menuName : (cb.menuName || null),
+        sizeId: sp ? sp.sizeId : (cb.sizeId || 'reguler'),
         chickenEggs: boxEggs,
         duckEggs: 0,
         hasScallion: !!cb.hasScallion,
@@ -3175,6 +3217,9 @@ export class GameState {
     if (totalEggs < wantedEggs) {
       penalty = Math.min(0.65, (wantedEggs - totalEggs) * 0.28);
       note = `Pesan ${tierName} (${wantedEggs}T), dapat ${totalEggs}T`;
+    } else if (order.menuId && cb.menuId && order.menuId !== cb.menuId) {
+      // Soft tie-breaker for mixed orders so exact menuId boxes pair with their exact ordered item first!
+      penalty = 0.02;
     }
 
     // Original signature recipe bonus (zero penalty if omitted — pure reward for authentic craft!)

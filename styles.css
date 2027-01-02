@@ -1342,9 +1342,9 @@ button {
   }
 }
 #app-shell.is-landscape .quick-menu-popover {
-  bottom: 54px;
-  width: min(380px, calc(100% - 16px));
-  max-height: min(220px, calc(100% - 92px));
+  bottom: 48px;
+  width: min(410px, calc(100% - 16px));
+  max-height: min(230px, calc(100% - 76px));
 }
 .qmp-head {
   display: flex;
@@ -1426,6 +1426,97 @@ button {
   font-size: 9.5px;
   font-weight: 700;
   color: #e7d7c5;
+}
+.qmp-item-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 900;
+}
+.qmp-item-btn.qmp-picked {
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(186, 230, 253, 0.25);
+}
+.qmp-mix-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px 8px;
+  background: rgba(12, 7, 4, 0.72);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.22);
+}
+.qmp-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2.5px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  background: rgba(14, 116, 144, 0.34);
+  color: #e0f2fe;
+  font-size: 9.8px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.qmp-slot-chip.empty {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.42);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d6c5b3;
+  cursor: default;
+}
+.qmp-mix-clear {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.35);
+  color: #fca5a5;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.qmp-mix-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(22, 13, 8, 0.96);
+  border-top: 1px solid rgba(251, 191, 36, 0.28);
+}
+.qmp-match-btn {
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(180, 83, 9, 0.38);
+  color: #fef08a;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qmp-start-btn {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1.5px solid #4ade80;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qmp-start-btn:disabled {
+  opacity: 0.42;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #332118;
+  cursor: default;
 }
 
 /* Tabel 4 kolom Jual vs Modal (HPP) di Tab Menu */
@@ -1567,83 +1658,89 @@ body.force-landscape #app-shell.is-landscape {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  top: max(2px, env(safe-area-inset-top));
+  flex-wrap: nowrap;
+  gap: 4px;
+  top: 2px;
   left: 6px;
   right: 6px;
 }
 body.force-landscape #app-shell.is-landscape #hud-bar {
-  top: 3px;
-  left: max(8px, env(safe-area-inset-top));
-  right: max(8px, env(safe-area-inset-bottom));
+  top: 2px;
+  left: 6px;
+  right: 6px;
 }
 #app-shell.is-landscape .hud-row {
   width: auto;
+  flex-wrap: nowrap;
 }
 #app-shell.is-landscape .hud-row-top {
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 #app-shell.is-landscape .hud-row-actions {
-  gap: 3px;
-  flex: 1;
-  max-width: 460px;
+  gap: 2.5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 470px;
   justify-content: flex-end;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 #app-shell.is-landscape .hud-pill {
-  padding: 2.5px 6px;
-  font-size: 10px;
+  padding: 2px 5.5px;
+  font-size: 9.5px;
 }
 #app-shell.is-landscape .hud-action-btn {
-  height: 23px;
-  font-size: 9.8px;
-  padding: 0 5px;
-  flex: 0 1 auto;
+  height: 22px;
+  font-size: 9.2px;
+  padding: 0 4.5px;
+  flex: 0 0 auto;
 }
 #app-shell.is-landscape .hud-icon-btn {
-  width: 23px;
-  height: 23px;
-  font-size: 11px;
+  width: 22px;
+  height: 22px;
+  font-size: 10.5px;
+  flex: 0 0 auto;
 }
 #app-shell.is-landscape .event-banner {
   display: none;
 }
 #app-shell.is-landscape.dok-on #game-canvas {
-  height: calc(100% - 50px);
+  height: calc(100% - 44px);
 }
 #app-shell.is-landscape #dok-bahan {
-  height: 50px;
-  padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px));
-  gap: 5px;
+  height: 44px;
+  padding: 3px 6px;
+  gap: 4px;
 }
 body.force-landscape #app-shell.is-landscape #dok-bahan {
-  padding: 3px max(8px, env(safe-area-inset-bottom, 0px)) 3px max(8px, env(safe-area-inset-top, 0px));
+  padding: 3px 6px;
 }
 #app-shell.is-landscape #dok-bahan button {
-  min-height: 40px;
+  min-height: 36px;
   flex-direction: row;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 4px;
   padding: 2px 5px;
-  font-size: 10px;
+  font-size: 9.8px;
 }
 #app-shell.is-landscape #dok-bahan button.dok-menu-btn,
 #app-shell.is-landscape #dok-bahan button.dok-qty-btn {
   justify-content: center;
-  gap: 6px;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 2px 7px;
 }
 #app-shell.is-landscape #dok-bahan button.dok-qty-btn .dok-lbl {
   width: auto;
 }
 #app-shell.is-landscape #dok-bahan .dok-thumb-wrap {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
 }
 #app-shell.is-landscape #dok-bahan .dok-lbl {
   text-align: left;
-  font-size: 10.5px;
+  font-size: 10px;
 }
 #app-shell.is-landscape .overlay {
   padding: 8px;

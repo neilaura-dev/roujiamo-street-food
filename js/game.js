@@ -286,11 +286,16 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
 // Otomatis Horizontal (Native Hardware Landscape + Fallback 90deg Virtual Landscape untuk HP dengan Auto-Rotate OFF / iOS!)
 const dokEl = document.getElementById('dok-bahan');
 const quickMenuPopover = document.getElementById('quick-menu-popover');
+const qmpMixBar = document.getElementById('qmp-mix-bar');
 const qmpList = document.getElementById('qmp-list');
+const qmpMixFoot = document.getElementById('qmp-mix-foot');
+const btnQmpMatchOrder = document.getElementById('btn-qmp-match-order');
+const btnQmpStartMix = document.getElementById('btn-qmp-start-mix');
 const qmpQtyLbl = document.getElementById('qmp-qty-lbl');
 const btnQmpClose = document.getElementById('btn-qmp-close');
 const btnQmpEdit = document.getElementById('btn-qmp-edit');
 const btnRotateScreen = document.getElementById('btn-rotate-screen');
+let qmpSelectedMenuIds = [];
 
 async function tryEnterNativeLandscape() {
   if (userPrefersPortrait) return;
@@ -327,42 +332,69 @@ if (btnRotateScreen) {
 }
 
 function resizeCanvas() {
-  if (appShell) appShell.classList.toggle('dok-on', state.mode === 'playing'); /* dok bahan di bawah saat main */
-  if (state.mode !== 'playing') closeQuickMenuPopover();
+  const isPlaying = state.mode === 'playing';
+  if (appShell) appShell.classList.toggle('dok-on', isPlaying); /* dok bahan di bawah saat main */
+  if (!isPlaying) closeQuickMenuPopover();
 
-  const vvW = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-  const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-  const realW = Math.max(280, Math.floor(Math.min(window.innerWidth || vvW, vvW)));
-  const realH = Math.max(280, Math.floor(Math.min(window.innerHeight || vvH, vvH)));
+  // Measure EXACT true visible viewport (immune to Chrome Android URL bar & bottom nav bar clipping!)
+  const vv = window.visualViewport;
+  const vpLeft = vv ? Math.round(vv.offsetLeft || 0) : 0;
+  const vpTop = vv ? Math.round(vv.offsetTop || 0) : 0;
+  const realW = Math.max(280, Math.floor(Math.min(
+    document.documentElement.clientWidth || Infinity,
+    window.innerWidth || Infinity,
+    vv ? vv.width : Infinity
+  )));
+  const realH = Math.max(240, Math.floor(Math.min(
+    document.documentElement.clientHeight || Infinity,
+    window.innerHeight || Infinity,
+    vv ? vv.height : Infinity
+  )));
   const nativeLandscape = realW >= realH;
 
-  // Jika HP tegak (portrait) & pemain tidak memilih portrait -> otomatis putar 90deg Horizontal penuh!
-  // Begitu HP benar-benar miring secara hardware (nativeLandscape) -> otomatis matikan CSS rotate dan pakai layar lebar asli!
+  // Jika HP tegak (portrait) & pemain tidak memilih portrait -> otomatis putar 90deg Horizontal presisi di tengah visualViewport!
+  // Begitu HP miring secara hardware (nativeLandscape) -> matikan CSS rotate & pakai layar lebar asli!
   isForceLandscape = !nativeLandscape && !userPrefersPortrait;
   const effectiveLandscape = nativeLandscape || isForceLandscape;
 
   document.body.classList.toggle('force-landscape', isForceLandscape);
-  if (appShell) {
-    appShell.classList.toggle('is-landscape', effectiveLandscape);
-    if (isForceLandscape) {
-      appShell.style.width = `${realH}px`;
-      appShell.style.height = `${realW}px`;
-    } else {
+  let shellW, shellH;
+  if (isForceLandscape) {
+    shellW = realH;
+    shellH = realW;
+    if (appShell) {
+      appShell.classList.add('is-landscape');
+      appShell.style.left = `${vpLeft + realW / 2}px`;
+      appShell.style.top = `${vpTop + realH / 2}px`;
+      appShell.style.width = `${shellW}px`;
+      appShell.style.height = `${shellH}px`;
+    }
+  } else {
+    shellW = effectiveLandscape ? Math.min(980, realW) : Math.min(520, realW);
+    shellH = realH;
+    if (appShell) {
+      appShell.classList.toggle('is-landscape', effectiveLandscape);
+      appShell.style.left = '';
+      appShell.style.top = '';
       appShell.style.width = '';
-      appShell.style.height = `${realH}px`;
+      appShell.style.height = `${shellH}px`;
     }
   }
 
-  const safeBot = isForceLandscape ? 0 : (safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0);
+  // Exact canvas dimensions matching shellH - dokH with ZERO bottom clipping!
+  const dokH = isPlaying ? (effectiveLandscape ? 44 : 62) : 0;
+  const exactCanvasW = Math.max(280, Math.round(shellW));
+  const exactCanvasH = Math.max(180, Math.round(shellH - dokH));
+  canvas.style.width = `${exactCanvasW}px`;
+  canvas.style.height = `${exactCanvasH}px`;
+
+  const safeBot = (isForceLandscape || isPlaying) ? 0 : (safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0);
   renderer.setSafeBottom(safeBot);
-  // Use clientWidth/clientHeight so rotated canvas reads true pre-transform local dimensions (e.g. 844x340)!
-  const cw = canvas.clientWidth || (isForceLandscape ? realH : realW);
-  const ch = canvas.clientHeight || (isForceLandscape ? realW : realH);
   // Cap DPR to 1.5 on phones (cuts GPU pixel fill work by 44% -> keeps phone cool while razor-sharp!)
   const maxDpr = Math.min(realW, realH) <= 900 ? 1.5 : 2;
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-  viewW = Math.max(300, Math.round(cw));
-  viewH = Math.max(240, Math.round(ch));
+  viewW = exactCanvasW;
+  viewH = exactCanvasH;
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -371,7 +403,10 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 180));
-if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeCanvas);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', resizeCanvas);
+  window.visualViewport.addEventListener('scroll', resizeCanvas);
+}
 resizeCanvas();
 sprites.init();
 state.syncLiveWeather(true).then(() => {
@@ -387,7 +422,7 @@ function syncStartOverlay() {
   const evLine = ev ? `<br/><strong style="color:#fde047;">${ev.icon} ${ev.title}</strong>` : '';
   startRtInfo.innerHTML = `
     <strong>📅 ${state.rt.dayName} • ${state.rt.clockText} ${state.rt.tzLabel}</strong> • ${state.liveWeather.icon} ${state.liveWeather.label} ${state.liveWeather.tempC}°C${season}${evLine}<br/>
-    Hari baru mulai jam <strong>14.00</strong> (kompor mati), musim/bulan ikut dunia nyata, &amp; <strong>Jual Online</strong> bisa diatur ON/OFF!
+    Hari baru mulai jam <strong>18.00</strong> (bisa maju/mundur • kompor mati), musim/bulan ikut dunia nyata, &amp; <strong>Jual Online</strong> bisa diatur ON/OFF!
   `;
   // Protect player save: if save exists, ONLY show "Lanjut Jualan" so players never accidentally start over!
   if (state.hasSavedProgress) {
@@ -628,44 +663,151 @@ function actionAddEgg() {
   // Tanpa teks popup melayang saat memasukkan telur agar tidak menutupi area masak!
 }
 
-/* Dok Kontrol Cepat di Bawah Layar: [📋 Menu (Pop-Up Template)] + [1 Porsi / 2 Porsi / 3 Porsi] ┃ [Acar | Kecap | Sambal] */
+/* Dok Kontrol Cepat di Bawah Layar: [📋 Menu (Pop-Up Template & Multi-Pilih 2P/3P!)] + [1 Porsi / 2 Porsi / 3 Porsi] ┃ [Acar | Kecap | Sambal] */
 function closeQuickMenuPopover() {
   if (quickMenuPopover) quickMenuPopover.classList.add('hidden');
+  qmpSelectedMenuIds = [];
+}
+
+function getUnfulfilledOrderMenus() {
+  const front = state.getFrontCustomer();
+  if (!front || !Array.isArray(front.order?.items)) return [];
+  return front.order.items.filter((it) => !it.fulfilled);
 }
 
 function renderQuickMenuPopover() {
   if (!qmpList) return;
   const portions = Math.max(1, Math.min(3, state.selectedBatchSize || 1));
-  if (qmpQtyLbl) qmpQtyLbl.textContent = `${portions} Porsi`;
-  qmpList.innerHTML = '';
-  const activeMenus = state.getActiveMenus();
-  const front = state.getFrontCustomer();
-  const wantedMenuId = front?.order?.menuId || null;
+  if (qmpSelectedMenuIds.length > portions) {
+    qmpSelectedMenuIds = qmpSelectedMenuIds.slice(0, portions);
+  }
+  if (qmpQtyLbl) {
+    qmpQtyLbl.textContent = portions > 1
+      ? `${portions} Porsi • Pilih ${qmpSelectedMenuIds.length}/${portions}`
+      : '1 Porsi';
+  }
 
+  const activeMenus = state.getActiveMenus();
+  const unfulfilled = getUnfulfilledOrderMenus();
+  const orderedCountMap = {};
+  for (const it of unfulfilled) {
+    if (it.menuId) orderedCountMap[it.menuId] = (orderedCountMap[it.menuId] || 0) + 1;
+  }
+  const pickedCountMap = {};
+  for (const id of qmpSelectedMenuIds) {
+    pickedCountMap[id] = (pickedCountMap[id] || 0) + 1;
+  }
+
+  // Multi-select slot bar (shown whenever 2 Porsi or 3 Porsi is active — lets you mix 2-3 DIFFERENT menus!)
+  if (qmpMixBar) {
+    if (portions > 1) {
+      qmpMixBar.classList.remove('hidden');
+      qmpMixBar.innerHTML = '';
+      for (let i = 0; i < portions; i++) {
+        const mid = qmpSelectedMenuIds[i];
+        const mObj = mid ? state.getMenuItemById(mid) : null;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `qmp-slot-chip${mObj ? '' : ' empty'}`;
+        if (mObj) {
+          const shortNm = mObj.name.replace(/^Martabak\s+/i, '').slice(0, 11);
+          chip.textContent = `#${i + 1} ${shortNm} ✕`;
+          chip.addEventListener('click', (e) => {
+            e.stopPropagation();
+            qmpSelectedMenuIds.splice(i, 1);
+            sound.playBunPickup();
+            renderQuickMenuPopover();
+          });
+        } else {
+          chip.textContent = `#${i + 1} Pilih menu...`;
+          chip.disabled = true;
+        }
+        qmpMixBar.appendChild(chip);
+      }
+      if (qmpSelectedMenuIds.length > 0) {
+        const clr = document.createElement('button');
+        clr.type = 'button';
+        clr.className = 'qmp-mix-clear';
+        clr.textContent = '↺';
+        clr.title = 'Ulang pilihan';
+        clr.addEventListener('click', (e) => {
+          e.stopPropagation();
+          qmpSelectedMenuIds = [];
+          renderQuickMenuPopover();
+        });
+        qmpMixBar.appendChild(clr);
+      }
+    } else {
+      qmpMixBar.classList.add('hidden');
+    }
+  }
+
+  qmpList.innerHTML = '';
   activeMenus.forEach((m) => {
     const sz = state.getMenuItemSize(m);
-    const needBuns = Math.max(1, Math.round((sz.doughMult || 1) * portions));
-    const needEggs = Math.max(1, (m.eggs || 2) * portions);
-    const needBeef = Math.max(1, Math.round((sz.beefMult || 1) * portions));
+    const mult = portions === 1 ? 1 : 1; // Show per-portion specs clearly in multi-pick mode
+    const needBuns = Math.max(1, Math.round((sz.doughMult || 1) * mult));
+    const needEggs = Math.max(1, (m.eggs || 2) * mult);
+    const needBeef = Math.max(1, Math.round((sz.beefMult || 1) * mult));
     const okStock = (state.save.stock.buns || 0) >= needBuns
       && (state.save.stock.eggs || 0) >= needEggs
       && (state.save.stock.beef || 0) >= needBeef;
-    const isOrdered = wantedMenuId && m.id === wantedMenuId;
+    const ordCnt = orderedCountMap[m.id] || 0;
+    const pickCnt = pickedCountMap[m.id] || 0;
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `qmp-item-btn${isOrdered ? ' qmp-ordered' : ''}${!okStock ? ' qmp-low' : ''}`;
+    btn.className = `qmp-item-btn${ordCnt > 0 ? ' qmp-ordered' : ''}${pickCnt > 0 ? ' qmp-picked' : ''}${!okStock ? ' qmp-low' : ''}`;
     btn.dataset.menuId = m.id;
+    const ordTag = ordCnt > 1 ? `⭐×${ordCnt} ` : (ordCnt === 1 ? '⭐ ' : '');
+    const pickBadge = pickCnt > 0 ? `<span class="qmp-item-badge">✓×${pickCnt}</span>` : '';
     btn.innerHTML = `
-      <span class="qmp-item-name">${isOrdered ? '⭐ ' : ''}${m.name}</span>
-      <span class="qmp-item-meta">🥚${m.eggs * portions}T • ${sz.short}${portions > 1 ? ` ×${portions}` : ''} • ${fmtShort(m.priceIdr * portions)}</span>
+      <span class="qmp-item-name">${ordTag}${m.name}${pickBadge}</span>
+      <span class="qmp-item-meta">🥚${m.eggs}T • ${sz.short} • ${fmtShort(m.priceIdr)}</span>
     `;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      actionStartAutoPrepMenu(m.id);
+      if (portions === 1) {
+        actionStartAutoPrepMenu(m.id);
+      } else {
+        if (qmpSelectedMenuIds.length >= portions) {
+          sound.playError();
+          showToast(`Sudah memilih ${portions}/${portions} menu! Tekan 🍳 Mulai Racik atau hapus chip di atas.`, 2000);
+          return;
+        }
+        qmpSelectedMenuIds.push(m.id);
+        sound.playBunPickup();
+        renderQuickMenuPopover();
+      }
     });
     qmpList.appendChild(btn);
   });
+
+  // Footer with "⭐ Sesuai Pesanan" & "🍳 Mulai Racik" for 2P / 3P mixed selection
+  if (qmpMixFoot) {
+    if (portions > 1) {
+      qmpMixFoot.classList.remove('hidden');
+      if (btnQmpMatchOrder) {
+        const canMatch = unfulfilled.length >= 2;
+        btnQmpMatchOrder.classList.toggle('hidden', !canMatch);
+        if (canMatch) {
+          const takeN = Math.min(portions, unfulfilled.length);
+          btnQmpMatchOrder.textContent = `⭐ Pesanan (${takeN}P)`;
+        }
+      }
+      if (btnQmpStartMix) {
+        const cnt = qmpSelectedMenuIds.length;
+        const totEggs = qmpSelectedMenuIds.reduce((s, id) => s + (state.getMenuItemById(id)?.eggs || 2), 0);
+        const totPrice = qmpSelectedMenuIds.reduce((s, id) => s + (state.getMenuItemById(id)?.priceIdr || 25000), 0);
+        btnQmpStartMix.disabled = cnt === 0;
+        btnQmpStartMix.textContent = cnt === 0
+          ? `Pilih ${portions} Menu di Atas`
+          : `🍳 Racik ${cnt}P (🥚${totEggs}T • ${fmtShort(totPrice)})`;
+      }
+    } else {
+      qmpMixFoot.classList.add('hidden');
+    }
+  }
 }
 
 function toggleQuickMenuPopover() {
@@ -673,6 +815,7 @@ function toggleQuickMenuPopover() {
   sound.init(); requestScreenWakeLock();
   const willOpen = quickMenuPopover.classList.contains('hidden');
   if (willOpen) {
+    qmpSelectedMenuIds = [];
     renderQuickMenuPopover();
     quickMenuPopover.classList.remove('hidden');
     sound.playBunPickup();
@@ -681,10 +824,10 @@ function toggleQuickMenuPopover() {
   }
 }
 
-function actionStartAutoPrepMenu(menuId) {
+function actionStartAutoPrepMenu(menuOrIds) {
   if (state.mode !== 'playing') return;
   sound.init(); requestScreenWakeLock();
-  const res = state.startAutoPrepMenu(menuId, state.selectedBatchSize || 1);
+  const res = state.startAutoPrepMenu(menuOrIds, state.selectedBatchSize || 1);
   if (!res.ok) {
     sound.playError();
     showToast(res.reason, 2400);
@@ -695,6 +838,26 @@ function actionStartAutoPrepMenu(menuId) {
     showToast('🛢️ Minyak wajan menipis — jangan lupa tuang minyak!', 2200);
   }
   syncDokBahanState();
+}
+
+if (btnQmpMatchOrder) {
+  btnQmpMatchOrder.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const portions = Math.max(1, Math.min(3, state.selectedBatchSize || 1));
+    const unfulfilled = getUnfulfilledOrderMenus();
+    const picks = unfulfilled.slice(0, portions).map((it) => it.menuId).filter(Boolean);
+    if (!picks.length) return;
+    qmpSelectedMenuIds = picks;
+    sound.playBunPickup();
+    renderQuickMenuPopover();
+  });
+}
+if (btnQmpStartMix) {
+  btnQmpStartMix.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!qmpSelectedMenuIds.length) return;
+    actionStartAutoPrepMenu([...qmpSelectedMenuIds]);
+  });
 }
 
 function actionCycleQuickQty() {
@@ -3510,7 +3673,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=60').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=61').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

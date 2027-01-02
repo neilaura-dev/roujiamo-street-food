@@ -7,17 +7,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Martabak Telor Kaki Lima — Kuliner Indonesia Go Global</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=60" />
+  <link rel="manifest" href="./manifest.webmanifest?v=61" />
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=60" />
+  <link rel="stylesheet" href="./styles.css?v=61" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
   <div id="app-shell">
     <canvas id="game-canvas" aria-label="Martabak Telor Kaki Lima Indonesia"></canvas>
-    <!-- Mini Pop-Up Daftar Menu Template Martabak (muncul saat ketuk tombol 📋 Menu di dok bawah!) -->
+    <!-- Mini Pop-Up Daftar Menu Template Martabak (bisa pilih 1 menu atau campur 2-3 menu berbeda sesuai pesanan!) -->
     <div id="quick-menu-popover" class="quick-menu-popover hidden" role="dialog" aria-label="Pilih Menu Martabak">
       <div class="qmp-head">
         <span class="qmp-title">📋 Pilih Menu (<strong id="qmp-qty-lbl">1 Porsi</strong>)</span>
@@ -26,7 +26,12 @@
           <button id="btn-qmp-close" class="qmp-close-btn" type="button" aria-label="Tutup">✕</button>
         </div>
       </div>
+      <div id="qmp-mix-bar" class="qmp-mix-bar hidden"></div>
       <div id="qmp-list" class="qmp-list"></div>
+      <div id="qmp-mix-foot" class="qmp-mix-foot hidden">
+        <button id="btn-qmp-match-order" class="qmp-match-btn hidden" type="button">⭐ Sesuai Pesanan</button>
+        <button id="btn-qmp-start-mix" class="qmp-start-btn" type="button">🍳 Mulai Racik</button>
+      </div>
     </div>
     <div id="dok-bahan" aria-label="Kontrol cepat: Menu, Satuan Porsi & Pelengkap Dus"></div>
 
@@ -104,7 +109,7 @@
         <div class="prep-checklist">
           <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin-bottom:6px;">
             <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-              <span class="prep-section-title" style="margin:0;">⏰ <strong class="gold-text" id="prep-rt-clock">17.00 WIB</strong></span>
+              <span class="prep-section-title" style="margin:0;">⏰ <strong class="gold-text" id="prep-rt-clock">18.00 WIB</strong></span>
               <button id="btn-hour-minus" class="price-step-btn" style="padding:2px 6px;" title="Mundur 1 jam">-1j</button>
               <button id="btn-hour-plus" class="price-step-btn" style="padding:2px 6px;" title="Maju 1 jam">+1j</button>
               <span id="prep-rt-weather" style="font-size:11px;color:var(--muted);">☀️ 29°C</span>
@@ -335,7 +340,7 @@
         </div>
 
         <div class="eod-actions">
-          <button id="btn-next-day" class="btn-primary">🏠 Pulang ke Rumah (Hari Baru • 14.00)</button>
+          <button id="btn-next-day" class="btn-primary">🏠 Pulang ke Rumah (Hari Baru • 18.00)</button>
         </div>
       </div>
     </section>
@@ -407,7 +412,7 @@
             <li><strong>3. Sekali Tekan Anti-Rugi &amp; Panas Sisa Minyak:</strong> <strong>🥩Sapi, 🧅Bwg Grg, 🥬D.Bwg, 🌶️Rawit</strong> cukup tekan 1x (otomatis hitung stok sesuai jumlah telur/porsi). Walau api LPG dimatikan, <strong>minyak yang masih panas tetap menggoreng</strong>!</li>
             <li><strong>4. Masak Sekaligus 1P / 2P / 3P (Logis!):</strong> Sebelum banting kulit, pilih <strong>1P</strong> (1 bola kulit → 1 Dus), <strong>2P</strong> (2 bola kulit → potong 2 Dus), atau <strong>3P</strong> (3 bola kulit → potong 3 Dus). Telur minimal 1/porsi, sapi &amp; sayur otomatis terhitung 2×/3×, dan pesanan baru diserahkan setelah seluruh dus lengkap!</li>
             <li><strong>5. Asisten Dapur &amp; Jual Online (Staff + Motor):</strong> Ketuk <strong>📱 Online</strong> di atas untuk mengaktifkan orderan online saat lapak sepi! Jika punya <strong>Karyawan + Motor/Pick-Up</strong> (bensin, oli &amp; servis terawat), karyawan akan mengantar pesanan langsung ke rumah pembeli (<strong>0% komisi Ojol + dapat ongkir!</strong>). Jika belum ada karyawan/motor, orderan online otomatis lewat <strong>Ojol (-18%)</strong>!</li>
-            <li><strong>6. Hari Baru, Kompor &amp; Musim Nyata:</strong> Setiap ganti hari selalu mulai <strong>jam 14.00</strong> (bisa maju/mundur jam, menit selalu <code>:00</code>) dengan <strong>kompor masih mati</strong> — jangan lupa nyalakan api LPG dulu! Bulan, tahun &amp; musim (Hujan/Kemarau/Dingin) tetap mengikuti dunia nyata.</li>
+            <li><strong>6. Hari Baru, Kompor &amp; Musim Nyata:</strong> Setiap ganti hari standar mulai <strong>jam 18.00</strong> (bisa maju/mundur jam dengan <code>-1j</code>/<code>+1j</code>, menit selalu <code>:00</code>) dengan <strong>kompor masih mati</strong> — jangan lupa nyalakan api LPG dulu! Bulan, tahun &amp; musim (Hujan/Kemarau/Dingin) tetap mengikuti dunia nyata.</li>
           </ol>
           <div class="help-footer-actions">
             <button id="btn-help-cloud" class="btn-accent" type="button">☁️ Cloud Save</button>
@@ -419,6 +424,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=60"></script>
+  <script type="module" src="./js/game.js?v=61"></script>
 </body>
 </html>
