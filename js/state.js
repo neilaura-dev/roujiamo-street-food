@@ -11,6 +11,11 @@ import {
   MEAT_BY_ID,
   WAITING_CHAIRS,
   getMartabakEggTier,
+  MARTABAK_SIZES,
+  MARTABAK_SIZE_BY_ID,
+  DEFAULT_CUSTOM_MENU,
+  getBurnerPeakTemp,
+  getFlameTargetTemp,
   STOCK_ITEMS,
   UPGRADES,
   VEHICLES,
@@ -60,8 +65,8 @@ import {
 } from './world_economy.js';
 
 const SAVE_KEY = 'roujiamo_indo_save_v6';
-// Harga standar jual Martabak Telor Sapi untuk porsi dasar 2 telur (bisa dinaikkan/diturunkan pemain)
-const MENU_HARGA_STANDAR = 30000;
+// Harga standar jual Martabak Biasa 2 telur (Rp 25.000 — bisa diubah bebas di Tab Menu!)
+const MENU_HARGA_STANDAR = 25000;
 // Estimasi modal telur bebek per butir (tidak ada di stok pasar, dipakai untuk perhitungan HPP)
 const DUCK_EGG_COST_IDR = 4000;
 // Satu tabung LPG 3kg kira-kira cukup untuk 40 porsi (sesuai deskripsi stok)
@@ -115,11 +120,12 @@ export function createInitialSave() {
     ownedChairs: ['none'],
     // Ready-to-serve boxed Martabak Telor Sapi on warm glass display rack (up to 70 boxes!)
     displayRoujiamo: [], // Array of { variant: 'beef', price, extraCost, chickenEggs, duckEggs, eggTier, temp, quality, label, eggDesc }
-    // Player-customizable selling price for Martabak Telor Sapi (2 Telur Dasar)!
+    // Player-customizable selling price & Custom Martabak Menu catalog (pembeli memesan 100% sesuai menu gerobak kita!)
     prices: {
-      beef: 30000,
-      roujiamo: 30000
+      beef: 25000,
+      roujiamo: 25000
     },
+    customMenu: DEFAULT_CUSTOM_MENU.map((m) => ({ ...m })),
     countryFame: {}, // cc -> 0..100 ("Popularitas Martabak Telor Indonesia" per negara!)
     regularCustomers: {}, // name -> happy visit count (>=2 becomes ❤️ Langganan Tetap!)
     claimedMissions: [], // mission IDs claimed in current cycleDay
@@ -677,9 +683,34 @@ export class GameState {
       stock: mergedStock,
       displayRoujiamo: [],
       prices: {
-        beef: parsed.prices?.beef || 30000,
-        roujiamo: parsed.prices?.beef || parsed.prices?.roujiamo || 30000
+        beef: parsed.prices?.beef || 25000,
+        roujiamo: parsed.prices?.beef || parsed.prices?.roujiamo || 25000
       },
+      customMenu: (() => {
+        if (Array.isArray(parsed.customMenu) && parsed.customMenu.length > 0) {
+          const cleaned = parsed.customMenu
+            .filter((m) => m && typeof m === 'object')
+            .slice(0, 12)
+            .map((m, idx) => ({
+              id: String(m.id || `menu_custom_${idx + 1}`),
+              name: String(m.name || 'Martabak Sapi').trim().slice(0, 26) || 'Martabak Sapi',
+              eggs: Math.max(1, Math.min(12, Math.round(Number(m.eggs) || 2))),
+              sizeId: MARTABAK_SIZE_BY_ID[m.sizeId] ? m.sizeId : 'reguler',
+              priceIdr: Math.max(5000, Math.round(Number(m.priceIdr) || 25000)),
+              enabled: m.enabled !== false
+            }));
+          if (cleaned.length > 0) {
+            if (!cleaned.some((m) => m.enabled)) cleaned[0].enabled = true;
+            return cleaned;
+          }
+        }
+        const savedBase = Math.max(10000, Math.round(Number(parsed.prices?.beef) || 25000));
+        const ratioFrom25 = savedBase / 25000;
+        return DEFAULT_CUSTOM_MENU.map((m) => ({
+          ...m,
+          priceIdr: Math.max(5000, Math.round((m.priceIdr * ratioFrom25) / 500) * 500)
+        }));
+      })(),
       countryFame: parsed.countryFame && typeof parsed.countryFame === 'object' ? parsed.countryFame : {},
       regularCustomers: parsed.regularCustomers && typeof parsed.regularCustomers === 'object' ? parsed.regularCustomers : {},
       claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
@@ -1329,8 +1360,13 @@ export class GameState {
     // Smoothly rebase menu prices & display rack items to the new country's real cost-of-living index!
     const ratio = newEcon.costIndex / Math.max(0.5, oldEcon.costIndex || 1.0);
     if (Math.abs(ratio - 1.0) > 0.04 || oldEcon.currencyCode !== newEcon.currencyCode) {
-      this.save.prices.beef = snapToLocalPriceIdr((this.save.prices.beef || 30000) * ratio, this.save.geo);
+      this.save.prices.beef = snapToLocalPriceIdr((this.save.prices.beef || 25000) * ratio, this.save.geo);
       this.save.prices.roujiamo = this.save.prices.beef;
+      if (Array.isArray(this.save.customMenu)) {
+        for (const m of this.save.customMenu) {
+          m.priceIdr = snapToLocalPriceIdr((m.priceIdr || 25000) * ratio, this.save.geo);
+        }
+      }
       for (const d of (this.save.displayRoujiamo || [])) {
         d.variant = 'beef';
         d.extraCost = d.extraCost ? snapToLocalPriceIdr(d.extraCost * ratio, this.save.geo) : 0;
@@ -1985,47 +2021,194 @@ export class GameState {
 
   getPriceDemandFactor() {
     const ci = this.getCostIndex();
-    const fair = this.getFairRoujiamoPrice('beef');
-    const cur = this.save.prices.beef || fair;
-    const ratio = cur / Math.max(Math.round(12000 * ci), fair);
-    if (ratio <= 0.85) return 1.28;
-    if (ratio <= 1.05) return 1.06;
-    if (ratio <= 1.22) return 0.85;
-    if (ratio <= 1.45) return 0.58;
-    return 0.34;
+    const actives = this.getActiveMenus();
+    if (!actives.length) return 1.0;
+    let sumFactor = 0;
+    for (const m of actives) {
+      const fair = this.getMenuItemFairPrice(m);
+      const ratio = (m.priceIdr || fair) / Math.max(Math.round(8000 * ci), fair);
+      let f = 0.34;
+      if (ratio <= 0.85) f = 1.28;
+      else if (ratio <= 1.05) f = 1.06;
+      else if (ratio <= 1.22) f = 0.85;
+      else if (ratio <= 1.45) f = 0.58;
+      sumFactor += f;
+    }
+    const varietyBonus = 1 + Math.min(0.12, Math.max(0, actives.length - 1) * 0.03);
+    return Number(((sumFactor / actives.length) * varietyBonus).toFixed(3));
   }
 
   getBaseMenuPrice() {
-    return this.save.prices.beef || this.getScaledCost(MENU_HARGA_STANDAR, 'local');
+    const first = this.getActiveMenus()[0];
+    return first?.priceIdr || this.save.prices.beef || this.getScaledCost(MENU_HARGA_STANDAR, 'local');
   }
 
-  // Modal (HPP) per porsi: telur, daging, adonan, minyak, gas LPG, bumbu, dus. Semua sudah ikut skala harga negara.
-  getHppBreakdown(chickenEggs = 2, duckEggs = 0) {
+  // ==================== CUSTOM MARTABAK MENU ENGINE & PER-ITEM HPP CALCULATOR ====================
+  getCustomMenu() {
+    if (!Array.isArray(this.save.customMenu) || this.save.customMenu.length === 0) {
+      this.save.customMenu = DEFAULT_CUSTOM_MENU.map((m) => ({
+        ...m,
+        priceIdr: snapToLocalPriceIdr(m.priceIdr * this.getCostIndex(), this.save.geo)
+      }));
+    }
+    if (!this.save.customMenu.some((m) => m.enabled !== false)) {
+      this.save.customMenu[0].enabled = true;
+    }
+    return this.save.customMenu;
+  }
+
+  getActiveMenus() {
+    const all = this.getCustomMenu();
+    const act = all.filter((m) => m.enabled !== false);
+    return act.length ? act : [all[0]];
+  }
+
+  getMenuItemById(menuId) {
+    return this.getCustomMenu().find((m) => m.id === menuId) || null;
+  }
+
+  getMenuItemSize(menuItemOrSizeId) {
+    const id = typeof menuItemOrSizeId === 'string' ? menuItemOrSizeId : menuItemOrSizeId?.sizeId;
+    return MARTABAK_SIZE_BY_ID[id] || MARTABAK_SIZE_BY_ID.reguler;
+  }
+
+  // Rincian HPP (Modal) PER BARANG sesuai jumlah telur & ukuran menu — 100% transparan!
+  getMenuItemHpp(menuItemOrEggs = 2, sizeIdArg = 'reguler') {
+    const isObj = menuItemOrEggs && typeof menuItemOrEggs === 'object';
+    const eggs = Math.max(1, Math.min(12, Math.round(Number(isObj ? menuItemOrEggs.eggs : menuItemOrEggs) || 2)));
+    const sz = this.getMenuItemSize(isObj ? menuItemOrEggs.sizeId : sizeIdArg);
     const unit = (id) => {
       const it = STOCK_ITEMS.find((s) => s.id === id);
       return it && it.packQty ? it.packCost / it.packQty : 0;
     };
     const rows = [
-      { name: 'Telur', cost: chickenEggs * unit('eggs') + duckEggs * DUCK_EGG_COST_IDR },
-      { name: 'Daging sapi', cost: unit('beef') },
-      { name: 'Adonan kulit', cost: unit('buns') },
-      { name: 'Minyak goreng', cost: unit('oil') },
-      { name: 'Gas LPG', cost: unit('lpg') / LPG_PORSI_PER_TABUNG },
-      { name: 'Bumbu & topping', cost: unit('veggies') + unit('spices') },
-      { name: 'Dus & kertas minyak', cost: unit('wrappers') }
-    ].map((r) => ({ name: r.name, cost: this.getScaledCost(Math.round(r.cost), 'local') }));
-    return { rows, total: rows.reduce((s, r) => s + r.cost, 0) };
+      { id: 'buns', name: `Adonan kulit (${sz.doughMult}×)`, cost: sz.doughMult * unit('buns') },
+      { id: 'eggs', name: `Telur ayam (${eggs} butir)`, cost: eggs * unit('eggs') },
+      { id: 'beef', name: `Daging sapi (${sz.beefMult}×)`, cost: sz.beefMult * unit('beef') },
+      { id: 'oil', name: `Minyak goreng (${sz.oilMult}×)`, cost: sz.oilMult * unit('oil') },
+      { id: 'lpg', name: 'Gas LPG (est./porsi)', cost: (unit('lpg') / LPG_PORSI_PER_TABUNG) * (sz.gasMult || 1) },
+      { id: 'veggies', name: 'D.Bawang, Bwg Grg, Rawit & Acar', cost: sz.veggieMult * unit('veggies') },
+      { id: 'spices', name: 'Kecap Manis & Saus Sambal', cost: sz.spiceMult * unit('spices') },
+      { id: 'wrappers', name: 'Dus Batik & Kertas Minyak', cost: unit('wrappers') }
+    ].map((r) => ({ id: r.id, name: r.name, cost: this.getScaledCost(Math.round(r.cost), 'local') }));
+    const total = rows.reduce((s, r) => s + r.cost, 0);
+    return { rows, total, eggs, size: sz };
   }
 
-  // Perbandingan harga jual vs modal untuk tiap jumlah telur (2–5 telur)
+  // Harga jual wajar pasar untuk tiap menu berdasarkan HPP, ukuran, telur, lokasi, rating & resep!
+  getMenuItemFairPrice(menuItem) {
+    const eggs = Math.max(1, Math.min(12, Math.round(Number(menuItem?.eggs) || 2)));
+    const sz = this.getMenuItemSize(menuItem);
+    const propBonus = ((this.save.upgrades.pernak_pernik || 1) - 1) * 1200;
+    const ratingBonus = Math.max(0, ((this.save.rating || 4.7) - 4.5) * 3000);
+    const recipeBonus = (this.save.ownedRecipes || []).reduce((sum, id) => {
+      const r = SECRET_RECIPES.find((x) => x.id === id);
+      return sum + (r ? r.valueBonus : 0);
+    }, 0);
+    const packObj = PACKAGING_TIERS.find((p) => p.id === this.save.packagingId) || PACKAGING_TIERS[0];
+    const locObj = this.getActiveLocationObj();
+    const locBonusMap = {
+      gang: 0, teras_mini: 1000, kampus: 1500, alunalun: 2000,
+      foodcourt: 3500, ruko_sewa: 4000, ruko_milik: 5000
+    };
+    const locBonus = locBonusMap[locObj.id] || 0;
+    // Baseline: 2 telur Reguler ~Rp 25.000-27.000; tiap +/-1 telur +/-Rp 5.000; ukuran Kecil -3rb / Besar +5rb / Jumbo +12rb
+    const sizeDelta = sz.id === 'kecil' ? -3000 : sz.id === 'besar' ? 5000 : sz.id === 'jumbo' ? 12000 : 0;
+    const rawIdr = 25000 + (eggs - 2) * 5000 + sizeDelta + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus;
+    return snapToLocalPriceIdr(Math.max(12000, rawIdr) * this.getCostIndex(), this.save.geo);
+  }
+
+  addCustomMenuItem({ name, eggs, sizeId, priceIdr }) {
+    const list = this.getCustomMenu();
+    if (list.length >= 12) return { ok: false, reason: 'Maksimal 12 item menu di papan gerobak!' };
+    const cleanName = String(name || '').trim().slice(0, 26);
+    if (cleanName.length < 2) return { ok: false, reason: 'Nama menu minimal 2 huruf!' };
+    const cleanEggs = Math.max(1, Math.min(10, Math.round(Number(eggs) || 2)));
+    const cleanSize = MARTABAK_SIZE_BY_ID[sizeId] ? sizeId : 'reguler';
+    const ci = this.getCostIndex();
+    const rawPrice = Number(priceIdr);
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) return { ok: false, reason: 'Harga jual tidak valid!' };
+    const cleanPrice = Math.max(Math.round(8000 * ci), Math.min(Math.round(250000 * ci), Math.round(rawPrice)));
+    const item = {
+      id: `menu_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
+      name: cleanName,
+      eggs: cleanEggs,
+      sizeId: cleanSize,
+      priceIdr: cleanPrice,
+      enabled: true
+    };
+    list.push(item);
+    this._syncLegacyBasePrice();
+    this.persist();
+    return { ok: true, item };
+  }
+
+  updateCustomMenuItemPrice(menuId, deltaOrVal, isAbsolute = false) {
+    const item = this.getMenuItemById(menuId);
+    if (!item) return { ok: false, reason: 'Menu tidak ditemukan!' };
+    const ci = this.getCostIndex();
+    const val = Number(deltaOrVal);
+    if (!Number.isFinite(val)) return { ok: false, reason: 'Nominal tidak valid!' };
+    const next = isAbsolute ? val : (item.priceIdr || 25000) + val;
+    item.priceIdr = Math.max(Math.round(8000 * ci), Math.min(Math.round(250000 * ci), Math.round(next)));
+    this._syncLegacyBasePrice();
+    this.persist();
+    return { ok: true, priceIdr: item.priceIdr, item };
+  }
+
+  toggleCustomMenuItem(menuId) {
+    const list = this.getCustomMenu();
+    const item = list.find((m) => m.id === menuId);
+    if (!item) return { ok: false, reason: 'Menu tidak ditemukan!' };
+    const activeCount = list.filter((m) => m.enabled !== false).length;
+    if (item.enabled !== false && activeCount <= 1) {
+      return { ok: false, reason: 'Minimal harus ada 1 menu aktif yang dijual!' };
+    }
+    item.enabled = item.enabled === false;
+    this._syncLegacyBasePrice();
+    this.persist();
+    return { ok: true, enabled: item.enabled, item };
+  }
+
+  deleteCustomMenuItem(menuId) {
+    const list = this.getCustomMenu();
+    if (list.length <= 1) return { ok: false, reason: 'Minimal harus ada 1 menu di gerobak!' };
+    const idx = list.findIndex((m) => m.id === menuId);
+    if (idx < 0) return { ok: false, reason: 'Menu tidak ditemukan!' };
+    const removed = list.splice(idx, 1)[0];
+    if (!list.some((m) => m.enabled !== false)) list[0].enabled = true;
+    this._syncLegacyBasePrice();
+    this.persist();
+    return { ok: true, removed };
+  }
+
+  _syncLegacyBasePrice() {
+    const first = this.getActiveMenus()[0];
+    if (first && first.priceIdr > 0) {
+      this.save.prices.beef = first.priceIdr;
+      this.save.prices.roujiamo = first.priceIdr;
+    }
+  }
+
+  // Modal (HPP) per porsi: telur, daging, adonan, minyak, gas LPG, bumbu, dus. Semua sudah ikut skala harga negara.
+  getHppBreakdown(chickenEggs = 2, duckEggs = 0, sizeId = 'reguler') {
+    const h = this.getMenuItemHpp({ eggs: chickenEggs, sizeId });
+    return { rows: h.rows, total: h.total };
+  }
+
+  // Perbandingan harga jual vs modal untuk seluruh menu aktif di gerobak!
   getMenuComparison() {
-    const base = this.getBaseMenuPrice('beef');
-    return [2, 3, 4, 5].map((n) => {
-      const jual = base + this.getMartabakExtraCost({ chickenEggs: n, duckEggs: 0 });
-      const hpp = this.getHppBreakdown(n, 0);
+    return this.getCustomMenu().map((m) => {
+      const hpp = this.getMenuItemHpp(m);
+      const jual = m.priceIdr || 25000;
       const laba = jual - hpp.total;
       return {
-        telur: n,
+        id: m.id,
+        name: m.name,
+        telur: m.eggs,
+        sizeId: m.sizeId,
+        sizeName: hpp.size.short,
+        enabled: m.enabled !== false,
         jual,
         modal: hpp.total,
         laba,
@@ -2664,29 +2847,43 @@ export class GameState {
   }
 
   _generateSingleOrderItem(isRegular = false, forceDifferentFrom = null) {
-    // NO REQUEST BUMBU! Pelanggan hanya memesan varian jumlah telur (Reguler 2T / Spesial 3T / Istimewa 4T / Jumbo 5T).
-    // Isian & pelengkap sepenuhnya pakai racikan original gerobak kita!
-    const roll = Math.random();
-    let eggCount = 2;
-    if (roll < 0.48) eggCount = 2;       // Reguler (2 Telur)
-    else if (roll < 0.80) eggCount = 3;  // Spesial (3 Telur)
-    else if (roll < 0.94) eggCount = 4;  // Istimewa (4 Telur)
-    else eggCount = isRegular ? 5 : 4;   // Super Jumbo (5 Telur)
-
-    if (forceDifferentFrom) {
-      const options = [2, 3, 4].filter((x) => x !== forceDifferentFrom.eggCount);
-      eggCount = options[Math.floor(Math.random() * options.length)] || 3;
+    // PEMBELI PESAN 100% SESUAI DAFTAR MENU AKTIF KITA (BUKAN REQUEST ACAK)!
+    const actives = this.getActiveMenus();
+    let pool = actives;
+    if (forceDifferentFrom && actives.length > 1) {
+      const diff = actives.filter((m) => m.id !== forceDifferentFrom.menuId);
+      if (diff.length) pool = diff;
     }
-
-    const tierName = this._getOrderTierName(eggCount);
+    // Weight selection naturally by price fairness & slight regular-customer affinity for richer menus
+    const weights = pool.map((m) => {
+      const fair = Math.max(1000, this.getMenuItemFairPrice(m));
+      const ratio = (m.priceIdr || fair) / fair;
+      let w = ratio <= 0.9 ? 1.5 : ratio <= 1.1 ? 1.15 : ratio <= 1.3 ? 0.65 : 0.30;
+      if (isRegular && m.eggs >= 3) w *= 1.25;
+      return Math.max(0.15, w);
+    });
+    const totalW = weights.reduce((s, x) => s + x, 0);
+    let r = Math.random() * totalW;
+    let picked = pool[0];
+    for (let i = 0; i < pool.length; i++) {
+      r -= weights[i];
+      if (r <= 0) { picked = pool[i]; break; }
+    }
+    const sz = this.getMenuItemSize(picked);
+    const eggCount = picked.eggs || 2;
     return {
+      menuId: picked.id,
+      menuName: picked.name,
+      menuPriceIdr: picked.priceIdr,
+      sizeId: sz.id,
+      sizeName: sz.short,
       eggKind: 'chicken',
       eggCount,
-      tierName,
-      eggLabel: `🥚${eggCount}T ${tierName}`,
-      cupText: `${tierName} (🥚${eggCount} Telur)`,
-      boxText: 'Racikan Original Gerobak',
-      shortText: `${tierName} (🥚${eggCount}T)`,
+      tierName: picked.name,
+      eggLabel: `${picked.name} (${eggCount}T)`,
+      cupText: `${picked.name} (🥚${eggCount}T • ${sz.short})`,
+      boxText: `${this.fmt(picked.priceIdr)} • Racikan Original`,
+      shortText: `${picked.name} (${eggCount}T)`,
       fulfilled: false
     };
   }
@@ -2695,15 +2892,7 @@ export class GameState {
     const qty = Math.max(1, Math.min(3, qtyWanted || 1));
     const items = [];
     const first = this._generateSingleOrderItem(isRegular, null);
-    const isSameSpec = qty === 1 || Math.random() < 0.58;
-    // Keep 3-box same-tier orders cleanly manageable (2T Reguler or 3T Spesial!)
-    if (qty >= 3 && isSameSpec && first.eggCount > 3) {
-      first.eggCount = 2;
-      first.tierName = 'Reguler';
-      first.eggLabel = '🥚2T Reguler';
-      first.cupText = 'Reguler (🥚2 Telur)';
-      first.shortText = 'Reguler (🥚2T)';
-    }
+    const isSameSpec = qty === 1 || Math.random() < 0.62;
     items.push(first);
     for (let i = 1; i < qty; i++) {
       if (isSameSpec) {
@@ -2723,9 +2912,14 @@ export class GameState {
     if (!customer || !customer.order || !Array.isArray(customer.order.items)) return;
     const nextItem = customer.order.items.find((it) => !it.fulfilled) || customer.order.items[0];
     if (!nextItem) return;
+    customer.order.menuId = nextItem.menuId;
+    customer.order.menuName = nextItem.menuName || nextItem.tierName;
+    customer.order.menuPriceIdr = nextItem.menuPriceIdr;
+    customer.order.sizeId = nextItem.sizeId || 'reguler';
+    customer.order.sizeName = nextItem.sizeName || 'Reg';
     customer.order.eggKind = 'chicken';
     customer.order.eggCount = nextItem.eggCount;
-    customer.order.tierName = nextItem.tierName || this._getOrderTierName(nextItem.eggCount);
+    customer.order.tierName = nextItem.tierName || nextItem.menuName || this._getOrderTierName(nextItem.eggCount);
     customer.order.eggLabel = nextItem.eggLabel;
     customer.order.cupText = nextItem.cupText;
     customer.order.boxText = nextItem.boxText || 'Racikan Original Gerobak';
@@ -2933,7 +3127,7 @@ export class GameState {
   }
 
   setFlameLevel(lvl) {
-    const clamped = Math.max(0, Math.min(3, lvl));
+    const clamped = Math.max(0, Math.min(6, Math.round(Number(lvl) || 0)));
     if (clamped > 0 && this.save.lpgPercent <= 0) {
       this.griddle.flameLevel = 0;
       return false;
@@ -2942,11 +3136,19 @@ export class GameState {
     return true;
   }
 
+  getBurnerPeakTemp() {
+    return getBurnerPeakTemp(this.save.upgrades.burner || 1);
+  }
+
+  getCurrentFlameTargetTemp() {
+    return getFlameTargetTemp(this.griddle.flameLevel, this.save.upgrades.burner || 1);
+  }
+
   swapLpgTank() {
     if (this.save.stock.lpg <= 0) return false;
     this.save.stock.lpg--;
     this.save.lpgPercent = 100;
-    if (this.griddle.flameLevel === 0) this.griddle.flameLevel = 2;
+    if (this.griddle.flameLevel === 0) this.griddle.flameLevel = 3;
     this.persist();
     return true;
   }
@@ -3249,23 +3451,27 @@ export class GameState {
     }
 
     if (this.griddle.flameLevel > 0 && this.save.lpgPercent > 0) {
-      const efficiency = Math.max(0.36, 1 - (lpgLvl - 1) * 0.068 - (burnerLvl - 1) * 0.015);
-      this.save.lpgPercent = Math.max(0, this.save.lpgPercent - flame.gasPerSec * efficiency * dt);
+      // Logika realistis: Kompor upgrade tinggi (hingga 300°C) mendorong tekanan BTU lebih besar di Api 4-6;
+      // upgrade Tabung & Regulator Gas mengimbangi dengan efisiensi regulator yang jauh lebih hemat!
+      const regEfficiency = Math.max(0.36, 1 - (lpgLvl - 1) * 0.068);
+      const burnerGasDemand = 1 + (burnerLvl - 1) * (this.griddle.flameLevel >= 4 ? 0.045 : 0.015);
+      this.save.lpgPercent = Math.max(0, this.save.lpgPercent - flame.gasPerSec * burnerGasDemand * regEfficiency * dt);
       if (this.save.lpgPercent <= 0) {
         this.griddle.flameLevel = 0;
         callbacks.onToast?.('⚠️ LPG habis! Ketuk tabung hijau');
       }
     }
 
-    const activeFlame = FLAME_LEVELS[this.griddle.flameLevel];
-    const effectiveTarget = activeFlame.targetTemp - (rainBlowIn ? 22 : 0);
+    const activeFlame = FLAME_LEVELS[this.griddle.flameLevel] || FLAME_LEVELS[0];
+    const baseTargetTemp = getFlameTargetTemp(this.griddle.flameLevel, burnerLvl);
+    const effectiveTarget = activeFlame.level > 0 ? Math.max(32, baseTargetTemp - (rainBlowIn ? 24 : 0)) : 32;
     const coolInsulation = Math.max(0.38, 1 - (burnerLvl - 1) * 0.065);
 
     if (this.griddle.temp < effectiveTarget) {
-      this.griddle.temp = Math.min(effectiveTarget, this.griddle.temp + activeFlame.heatRate * (1 + (burnerLvl - 1) * 0.08) * dt);
+      this.griddle.temp = Math.min(effectiveTarget, this.griddle.temp + activeFlame.heatRate * (1 + (burnerLvl - 1) * 0.09) * dt);
     } else {
       // Residual wok oil heat cools gradually so turning off a hot burner still crisps the Martabak naturally!
-      const coolSpeed = (this.griddle.flameLevel === 0 ? 2.6 : 1.8) * coolInsulation + (rainBlowIn ? 4.5 : 0);
+      const coolSpeed = (this.griddle.flameLevel === 0 ? 2.6 : 1.9) * coolInsulation + (rainBlowIn ? 4.5 : 0);
       this.griddle.temp = Math.max(effectiveTarget, this.griddle.temp - coolSpeed * dt);
     }
 
@@ -3290,17 +3496,16 @@ export class GameState {
     if (this.oilWarnCooldown > 0) this.oilWarnCooldown = Math.max(0, this.oilWarnCooldown - dt);
 
     if (this.griddle.temp >= 100 && curOil > 0) {
-      const heatRatio = Math.max(0, Math.min(1.25, (this.griddle.temp - 95) / 100));
-      // 1) Continuous thermal evaporation even when wok is EMPTY!
-      // Kecil (118°C) ~0.12%/s | Sedang (158°C) ~0.30%/s | Besar (196°C) ~0.53%/s
-      const evapPerSec = 0.08 + Math.pow(heatRatio, 1.55) * 0.44;
+      // Scales continuously up to 300°C (Api 6 Lv.10): hotter oil evaporates faster!
+      const heatRatio = Math.max(0, Math.min(2.05, (this.griddle.temp - 95) / 100));
+      const evapPerSec = 0.06 + Math.pow(heatRatio, 1.45) * 0.38;
       // 2) Active crispy dough absorption while frying (scales cleanly with 1P/2P/3P!)
       let absorbPerSec = 0;
       if (isActivelyFrying) {
         const bN = Math.max(1, activeWok.batchPortions || 1);
-        absorbPerSec = (0.38 + (bN - 1) * 0.28) * (0.65 + 0.55 * heatRatio);
+        absorbPerSec = (0.36 + (bN - 1) * 0.26) * (0.65 + 0.45 * heatRatio);
       } else if (wokStage === 'filled') {
-        absorbPerSec = 0.15;
+        absorbPerSec = 0.14;
       }
       const nextOil = Math.max(0, curOil - (evapPerSec + absorbPerSec) * dt);
       this.save.wokOilPct = Number(nextOil.toFixed(2));
@@ -3356,13 +3561,15 @@ export class GameState {
       if ((slot.stage === 'frying1' || slot.stage === 'frying2') && this.griddle.temp >= 92) {
         const tier = getMartabakEggTier(slot.chickenEggs, slot.duckEggs);
         const burnLimit = this.getWokBurnLimit(slot);
-        // 95°C -> ~1.4%/s | 118°C (Kecil) -> ~3.0%/s | 158°C (Sedang) -> ~7.2%/s | 196°C (Besar) -> ~12.1%/s
-        const tempNorm = Math.max(0, Math.min(1.18, (this.griddle.temp - 86) / 106));
-        const oilRate = 0.8 + Math.pow(tempNorm, 1.35) * 10.8;
+        // Continuous heat-driven fry speed up to 300°C (Api 6 Lv.10): super crisp at high heat, higher scorch risk past 95%!
+        const tempNorm = Math.max(0, Math.min(2.05, (this.griddle.temp - 86) / 106));
+        const oilRate = 0.8 + Math.pow(tempNorm, 1.24) * 9.8;
         const batchN = Math.max(1, slot.batchPortions || 1);
-        const batchCookMult = batchN === 1 ? 1.0 : batchN === 2 ? 0.86 : 0.76; // Bigger 2P/3P dough+filling cooks slightly slower!
+        const batchCookMult = batchN === 1 ? 1.0 : batchN === 2 ? 0.86 : 0.76;
         const dryScorchMult = (this.save.wokOilPct ?? 82) < 10 ? 1.85 : 1.0;
-        const rate = oilRate * tier.cookRateMult * batchCookMult * dryScorchMult;
+        const curCookVal = slot.stage === 'frying1' ? slot.side1Cook : slot.side2Cook;
+        const highHeatChar = this.griddle.temp >= 235 && curCookVal >= 95 ? 1.38 : 1.0;
+        const rate = oilRate * tier.cookRateMult * batchCookMult * dryScorchMult * highHeatChar;
         if (slot.stage === 'frying1') {
           const prev = slot.side1Cook;
           slot.side1Cook = Math.min(burnLimit + 5, slot.side1Cook + rate * dt);
@@ -3793,7 +4000,11 @@ export class GameState {
       const tier = getMartabakEggTier(box.chickenEggs || 0, box.duckEggs || 0);
       if (!bestTier || tier.total > bestTier.total) bestTier = tier;
       const match = this.evaluateOrderMatch(itemOrder, box);
-      const portionPrice = this.getMartabakTotalPrice(box);
+      // Charge exact menu price ordered by the customer! (Falls back to getMartabakTotalPrice for legacy orders)
+      const menuPrice = itemOrder?.menuPriceIdr > 0
+        ? (match.exactMatch ? itemOrder.menuPriceIdr : Math.round(itemOrder.menuPriceIdr * Math.max(0.7, 1 - match.penalty * 0.4)))
+        : this.getMartabakTotalPrice(box);
+      const portionPrice = menuPrice;
 
       customer.qtyReceived++;
       customer.pendingTotal += portionPrice;
@@ -3840,7 +4051,9 @@ export class GameState {
     const cb = this.cutBoard;
     const tier = getMartabakEggTier(cb.chickenEggs || 0, cb.duckEggs || 0);
     const match = this.evaluateOrderMatch(customer.order, cb);
-    const portionPrice = this.getMartabakTotalPrice(cb);
+    const portionPrice = customer.order?.menuPriceIdr > 0
+      ? (match.exactMatch ? customer.order.menuPriceIdr : Math.round(customer.order.menuPriceIdr * Math.max(0.7, 1 - match.penalty * 0.4)))
+      : this.getMartabakTotalPrice(cb);
     const isPipingHot = (cb.serveTemp || 90) >= 68;
     const isWellChopped = (cb.quality || 85) >= 68;
 

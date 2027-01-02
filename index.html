@@ -11,13 +11,23 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=57" />
+  <link rel="stylesheet" href="./styles.css?v=58" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
   <div id="app-shell">
     <canvas id="game-canvas" aria-label="Martabak Telor Kaki Lima Indonesia"></canvas>
     <div id="dok-bahan" aria-label="Bahan cepat: tekan untuk taruh ke mangkuk"></div>
+
+    <!-- Optional Landscape Suggestion Overlay on Upright Phones (user can tap Tetap Main Portrait anytime!) -->
+    <div id="rotate-overlay" class="rotate-overlay hidden">
+      <div class="rotate-card">
+        <div class="rotate-phone-icon">📱</div>
+        <h2>Miringkan HP (Horizontal)</h2>
+        <p>Tampilan gerobak Martabak memanjang paling lega &amp; realistis saat dimainkan <strong>Horizontal (Landscape)</strong>!</p>
+        <button id="btn-stay-portrait" class="btn-rotate-ghost" type="button">Tetap Main Portrait ▸</button>
+      </div>
+    </div>
 
     <!-- Responsive 2-Row Mobile HUD Bar (100% visible on 320px-560px phone screens, zero clipping!) -->
     <header id="hud-bar" class="hidden">
@@ -407,6 +417,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=57"></script>
+  <script type="module" src="./js/game.js?v=58"></script>
 </body>
 </html>

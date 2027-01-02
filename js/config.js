@@ -175,11 +175,11 @@ export const DAILY_MISSIONS = [
 export const UPGRADES = [
   {
     id: 'burner',
-    name: 'Wajan Besi Datar & Kompor Pro',
+    name: 'Wajan Besi Datar & Kompor Mawar Pro',
     icon: '🔥',
     maxLevel: 10,
     costs: [220000, 480000, 950000, 1850000, 3400000, 6200000, 11000000, 19500000, 34000000],
-    desc: 'Wajan besi datar cepat panas merata, panas sisa minyak lebih awet & toleransi anti-gosong makin lebar (Lv 1–10)'
+    desc: 'Naikkan suhu puncak kompor bertahap hingga 300°C (Lv 10 Api 6!), panas lebih cepat & panas sisa minyak makin awet (Lv 1–10)'
   },
   {
     id: 'lpg_tank',
@@ -377,9 +377,43 @@ export const OJOL_PLATFORMS = [
   { id: 'shopeefood', brand: 'ShopeeFood', jacket: '#ee4d2d', jacketAccent: '#1f1917', helmet: '#e54222', helmetStripe: '#ffe4c4', bagColor: 'red', badgeBg: '#dc3d1e', badgeText: '#ffffff' }
 ];
 
-export const FLAME_LEVELS = [
-  { level: 0, label: 'MATI', short: 'Mati', targetTemp: 32, heatRate: 0, gasPerSec: 0, color: '#6b7280' },
-  { level: 1, label: 'KECIL', short: 'Kecil', targetTemp: 118, heatRate: 12, gasPerSec: 0.04, color: '#38bdf8' },
-  { level: 2, label: 'SEDANG', short: 'Sedang', targetTemp: 158, heatRate: 24, gasPerSec: 0.09, color: '#fb923c' },
-  { level: 3, label: 'BESAR', short: 'Besar', targetTemp: 196, heatRate: 38, gasPerSec: 0.15, color: '#ef4444' }
+// Ukuran Martabak Custom Menu — berdampak nyata pada pemakaian bahan, HPP & ukuran visual!
+export const MARTABAK_SIZES = [
+  { id: 'kecil', name: 'Kecil', short: 'Kecil', doughMult: 1, beefMult: 0.8, veggieMult: 0.8, spiceMult: 0.8, oilMult: 0.8, gasMult: 0.85, sizeScale: 0.88, cookRateMult: 1.08, desc: 'Porsi hemat ringan (1 kulit, 0.8x isian)' },
+  { id: 'reguler', name: 'Reguler', short: 'Reg', doughMult: 1, beefMult: 1.0, veggieMult: 1.0, spiceMult: 1.0, oilMult: 1.0, gasMult: 1.0, sizeScale: 1.0, cookRateMult: 1.0, desc: 'Ukuran standar kaki lima (1 kulit, 1x isian)' },
+  { id: 'besar', name: 'Besar', short: 'Besar', doughMult: 1, beefMult: 1.4, veggieMult: 1.3, spiceMult: 1.2, oilMult: 1.3, gasMult: 1.2, sizeScale: 1.12, cookRateMult: 0.90, desc: 'Isian daging & sayur lebih melimpah (1.4x daging)' },
+  { id: 'jumbo', name: 'Jumbo', short: 'Jumbo', doughMult: 2, beefMult: 1.8, veggieMult: 1.6, spiceMult: 1.5, oilMult: 1.6, gasMult: 1.45, sizeScale: 1.24, cookRateMult: 0.80, desc: 'Porsi jumbo super tebal (2 kulit, 1.8x daging)' }
 ];
+
+export const MARTABAK_SIZE_BY_ID = Object.fromEntries(MARTABAK_SIZES.map((s) => [s.id, s]));
+
+// Daftar Menu Bawaan Awal Gerobak Martabak (Pemain bebas ubah harga, nonaktifkan, hapus & tambah menu baru sendiri!)
+export const DEFAULT_CUSTOM_MENU = [
+  { id: 'menu_biasa', name: 'Martabak Biasa', eggs: 2, sizeId: 'reguler', priceIdr: 25000, enabled: true },
+  { id: 'menu_spesial', name: 'Martabak Spesial', eggs: 3, sizeId: 'reguler', priceIdr: 32000, enabled: true },
+  { id: 'menu_istimewa', name: 'Martabak Istimewa', eggs: 4, sizeId: 'besar', priceIdr: 42000, enabled: true }
+];
+
+// Kompor Gas Mawar 7 Tingkat: Mati (0) + Level Api 1–6!
+// Upgrade Kompor Lv.1 (maks 201°C) -> Lv.10 (maks TEPAT 300°C pada Api 6!)
+export function getBurnerPeakTemp(burnerLevel = 1) {
+  const lvl = Math.max(1, Math.min(10, Math.round(burnerLevel || 1)));
+  return 201 + (lvl - 1) * 11; // Lv.1 = 201°C ... Lv.10 = 300°C!
+}
+
+export const FLAME_LEVELS = [
+  { level: 0, label: 'MATI', short: 'Mati', frac: 0, targetTemp: 32, heatRate: 0, gasPerSec: 0, color: '#52525b' },
+  { level: 1, label: 'API 1', short: '1', frac: 0.34, targetTemp: 100, heatRate: 9, gasPerSec: 0.025, color: '#38bdf8' },
+  { level: 2, label: 'API 2', short: '2', frac: 0.48, targetTemp: 128, heatRate: 15, gasPerSec: 0.048, color: '#22d3ee' },
+  { level: 3, label: 'API 3', short: '3', frac: 0.62, targetTemp: 155, heatRate: 22, gasPerSec: 0.078, color: '#facc15' },
+  { level: 4, label: 'API 4', short: '4', frac: 0.76, targetTemp: 182, heatRate: 31, gasPerSec: 0.118, color: '#fb923c' },
+  { level: 5, label: 'API 5', short: '5', frac: 0.88, targetTemp: 205, heatRate: 41, gasPerSec: 0.168, color: '#f97316' },
+  { level: 6, label: 'API 6', short: '6', frac: 1.00, targetTemp: 230, heatRate: 54, gasPerSec: 0.235, color: '#ef4444' }
+];
+
+export function getFlameTargetTemp(flameLevel = 0, burnerLevel = 1) {
+  const fl = FLAME_LEVELS[Math.max(0, Math.min(6, Math.round(flameLevel || 0)))] || FLAME_LEVELS[0];
+  if (fl.level <= 0) return 32;
+  const peak = getBurnerPeakTemp(burnerLevel);
+  return Math.round(32 + (peak - 32) * fl.frac);
+}

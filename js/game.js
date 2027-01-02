@@ -17,6 +17,8 @@ import {
   PHONES,
   HOUSEHOLD_ITEMS,
   WAITING_CHAIRS,
+  MARTABAK_SIZES,
+  getBurnerPeakTemp,
   FLAME_LEVELS,
   MEAL_OPTIONS,
   MEDICINE_OPTIONS,
@@ -279,8 +281,28 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
   new ResizeObserver(() => syncHudClearance()).observe(hudBar);
 }
 
+const rotateOverlay = document.getElementById('rotate-overlay');
+const btnStayPortrait = document.getElementById('btn-stay-portrait');
+let userChosePortrait = false;
+if (btnStayPortrait) {
+  btnStayPortrait.addEventListener('click', () => {
+    userChosePortrait = true;
+    if (rotateOverlay) rotateOverlay.classList.add('hidden');
+  });
+}
+
+function syncRotateHint() {
+  if (!rotateOverlay) return;
+  const vw = window.innerWidth || 400;
+  const vh = window.innerHeight || 700;
+  const isUprightPhone = vw < vh && vw <= 620;
+  const shouldShow = isUprightPhone && !userChosePortrait && state.mode === 'playing';
+  rotateOverlay.classList.toggle('hidden', !shouldShow);
+}
+
 function resizeCanvas() {
   if (appShell) appShell.classList.toggle('dok-on', state.mode === 'playing'); /* dok bahan di bawah saat main */
+  syncRotateHint();
   // Lock #app-shell height strictly to real visible viewport (works cleanly on 360px-tall mobile landscape screens!)
   if (appShell) {
     const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -557,13 +579,7 @@ function actionAddEgg() {
   sound.playEggCrack();
   hands.trigger('addTopping', { tx: btn.x + btn.w / 2, ty: btn.y, dx: L.cupZone.cx, dy: L.cupZone.cy, tool: 'tongs' });
   particles.spawnSplash(L.cupZone.cx, L.cupZone.cy, '#fde047', false, 9);
-  const activeB = state.wokSlots[0]?.stage === 'skin'
-    ? (state.wokSlots[0].batchPortions || 1)
-    : (state.doughWork.stage !== 'empty' ? (state.doughWork.batchPortions || 1) : (state.selectedBatchSize || 1));
-  const tLbl = activeB > 1
-    ? ` • ${activeB}P (~${Math.floor(res.totalEggs / activeB)}T/dus)`
-    : (res.tier ? ` • ${res.tier.tier}!` : '');
-  particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, `🥚 +Telur Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
+  // Tanpa teks popup melayang saat memasukkan telur agar tidak menutupi area masak!
 }
 
 /* Dok bahan cepat di bawah layar: tombol bergambar foto bahan asli + status aktif ✓ & sorotan packing! */
@@ -645,7 +661,7 @@ function actionTapTrayBasin(item) {
   else sound.playVeggieGrab();
   hands.trigger('addTopping', { tx: item.cx, ty: item.cy, dx: dest.cx, dy: dest.cy, tool, color: item.color });
   particles.spawnChopBurst(dest.cx, dest.cy, [item.color, item.accent || '#fde047'], 8);
-  particles.spawnPopup(dest.cx, dest.cy - 10, res.label, '#86efac', 11);
+  // Status bahan tampil lewat badge gelas & tanda ✓ hijau di dok bawah (tanpa popup teks menutupi area masak!)
 }
 
 function actionTapCupStation() {
@@ -1381,57 +1397,180 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     });
   } else if (tabName === 'menu') {
     const stepSpec = state.getMenuStep();
-    const fairB = state.getFairRoujiamoPrice('beef');
-    const curB = state.getBaseMenuPrice('beef');
-    const demB = Math.round(state.getPriceDemandFactor('beef') * 100);
-    const bCard = document.createElement('div');
-    bCard.className = 'shop-item';
-    bCard.innerHTML = `
-      <div class="shop-item-info">
-        <div class="shop-item-title">🥩 Martabak Telor Sapi (Dasar 2 Telur): <strong class="gold-text">${fmt(curB)}</strong></div>
-        <div class="shop-item-desc">Wajar di ${state.save.geo.city}: ~${fmt(fairB)} • Minat: <strong>${demB}%</strong></div>
-      </div>
-      <div class="price-ctrl">
-        <button class="price-step-btn btn-minus">-${stepSpec.label}</button>
-        <button class="price-step-btn btn-plus">+${stepSpec.label}</button>
-      </div>
-    `;
-    bCard.querySelector('.btn-minus').addEventListener('click', () => { state.setMenuPrice('beef', -stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
-    bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
-    container.appendChild(bCard);
+    const menus = state.getCustomMenu();
+    const activeCount = state.getActiveMenus().length;
+    const demPct = Math.round(state.getPriceDemandFactor() * 100);
 
-    // Perbandingan harga jual vs modal (bahan, minyak, gas) per jumlah telur dalam tabel 4 kolom rapi!
-    const cmp = state.getMenuComparison();
-    const cmpCard = document.createElement('div');
-    cmpCard.className = 'shop-item';
-    cmpCard.innerHTML = `
+    // Header Ringkas Daftar Menu Gerobak
+    const hdrCard = document.createElement('div');
+    hdrCard.className = 'shop-item';
+    hdrCard.style.borderColor = 'rgba(251, 191, 36, 0.52)';
+    hdrCard.innerHTML = `
       <div class="shop-item-info" style="width:100%;">
-        <div class="shop-item-title">📊 Jual vs Modal per Porsi (HPP Real)</div>
-        <table class="hpp-table">
-          <thead><tr><th>Porsi</th><th>Jual</th><th>Modal</th><th>Laba</th></tr></thead>
-          <tbody>
-            ${cmp.map((c) => {
-              const cls = c.margin >= 45 ? 'margin-good' : c.margin >= 25 ? 'margin-mid' : 'margin-low';
-              return `<tr><td>🥚 ${c.telur}T</td><td><strong>${fmt(c.jual)}</strong></td><td>${fmt(c.modal)}</td><td><span class="margin-pill ${cls}">${fmt(c.laba)} (${c.margin}%)</span></td></tr>`;
-            }).join('')}
-          </tbody>
-        </table>
-        <div class="shop-item-desc" style="margin-top:5px;">Rincian modal 2T: ${cmp[0].rincian.map((r) => `${r.name} ${fmt(r.cost)}`).join(' • ')}</div>
+        <div class="shop-item-title">📋 Daftar Menu Martabak Kita <span class="gold-text">(${activeCount}/${menus.length} Aktif)</span></div>
+        <div class="shop-item-desc">Pembeli &amp; Ojol memesan <strong>100% sesuai menu di bawah</strong>. Minat harga pasar di ${state.save.geo.city}: <strong class="${demPct >= 100 ? 'green-text' : demPct >= 80 ? 'gold-text' : 'red-text'}">${demPct}%</strong></div>
       </div>
     `;
-    container.appendChild(cmpCard);
+    container.appendChild(hdrCard);
 
-    // Transparent Unlimited Chicken Egg Pricing & Batch-Splitting Info Card!
+    // Daftar Semua Menu Martabak (Edit harga, Aktif/Nonaktif, Hapus, Rincian HPP Per Barang & Margin Live!)
+    menus.forEach((m) => {
+      const hpp = state.getMenuItemHpp(m);
+      const fair = state.getMenuItemFairPrice(m);
+      const jual = m.priceIdr || 25000;
+      const laba = jual - hpp.total;
+      const margin = jual > 0 ? Math.round((laba / jual) * 100) : 0;
+      const mCls = margin >= 45 ? 'margin-good' : margin >= 25 ? 'margin-mid' : 'margin-low';
+      const isOn = m.enabled !== false;
+
+      const card = document.createElement('div');
+      card.className = 'shop-item menu-builder-card';
+      if (!isOn) card.style.opacity = '0.62';
+      card.innerHTML = `
+        <div class="shop-item-info" style="width:100%;">
+          <div class="menu-row-top">
+            <div class="shop-item-title">
+              🥞 ${m.name} <span class="menu-spec-tag">🥚${m.eggs}T • ${hpp.size.name}</span>
+            </div>
+            <div class="menu-row-actions">
+              <button type="button" class="price-step-btn btn-toggle-menu">${isOn ? 'Aktif ✓' : 'Off'}</button>
+              ${menus.length > 1 ? '<button type="button" class="price-step-btn btn-del-menu" title="Hapus menu" style="border-color:rgba(248,113,113,0.55);color:#fca5a5;">🗑️</button>' : ''}
+            </div>
+          </div>
+          <div class="menu-price-bar">
+            <div>
+              <div style="font-size:12px;">Jual: <strong class="gold-text">${fmt(jual)}</strong> <span style="font-size:10px;color:var(--muted);">(Wajar ~${fmt(fair)})</span></div>
+              <div style="font-size:10.5px;margin-top:2px;">Modal HPP: <strong>${fmt(hpp.total)}</strong> • Laba: <span class="margin-pill ${mCls}">${laba >= 0 ? '+' : ''}${fmt(laba)} (${margin}%)</span></div>
+            </div>
+            <div class="price-ctrl">
+              <button type="button" class="price-step-btn btn-minus">-${stepSpec.label}</button>
+              <button type="button" class="price-step-btn btn-plus">+${stepSpec.label}</button>
+            </div>
+          </div>
+          <details class="hpp-details">
+            <summary>📋 Rincian HPP per barang (${fmt(hpp.total)})</summary>
+            <table class="hpp-table">
+              <tbody>
+                ${hpp.rows.map((r) => `<tr><td>${r.name}</td><td style="text-align:right;"><strong>${fmt(r.cost)}</strong></td></tr>`).join('')}
+                <tr class="hpp-total-row"><td><strong>Total Modal (HPP)</strong></td><td style="text-align:right;"><strong class="gold-text">${fmt(hpp.total)}</strong></td></tr>
+              </tbody>
+            </table>
+          </details>
+        </div>
+      `;
+      card.querySelector('.btn-minus').addEventListener('click', () => {
+        state.updateCustomMenuItemPrice(m.id, -stepSpec.stepIdr);
+        sound.playBunPickup();
+        onRefresh();
+      });
+      card.querySelector('.btn-plus').addEventListener('click', () => {
+        state.updateCustomMenuItemPrice(m.id, stepSpec.stepIdr);
+        sound.playBunPickup();
+        onRefresh();
+      });
+      card.querySelector('.btn-toggle-menu').addEventListener('click', () => {
+        const r = state.toggleCustomMenuItem(m.id);
+        if (r.ok) { sound.playBunPickup(); onRefresh(); }
+        else { sound.playError(); showToast(r.reason); }
+      });
+      const delBtn = card.querySelector('.btn-del-menu');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          const r = state.deleteCustomMenuItem(m.id);
+          if (r.ok) { sound.playError(); showToast(`🗑️ Menu "${m.name}" dihapus`); onRefresh(); }
+          else { sound.playError(); showToast(r.reason); }
+        });
+      }
+      container.appendChild(card);
+    });
+
+    // FORM TAMBAH MENU MARTABAK BARU (Pilih Nama, Jumlah Telur, Ukuran & Harga Jual + Live HPP Preview!)
+    const addCard = document.createElement('div');
+    addCard.className = 'shop-item menu-add-card';
+    const defEggs = 5;
+    const defSize = 'jumbo';
+    const defFair = state.getMenuItemFairPrice({ eggs: defEggs, sizeId: defSize });
+    addCard.innerHTML = `
+      <div class="shop-item-info" style="width:100%;">
+        <div class="shop-item-title">➕ Tambah Menu Martabak Baru</div>
+        <div class="menu-form-grid">
+          <input type="text" class="menu-input" id="nm-menu-name" maxlength="26" placeholder="Nama (mis. Martabak Sultan)" value="Martabak Jumbo" />
+          <div class="menu-form-row">
+            <label>Telur:
+              <select class="menu-select" id="nm-menu-eggs">
+                ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<option value="${n}" ${n === defEggs ? 'selected' : ''}>🥚 ${n} Telur</option>`).join('')}
+              </select>
+            </label>
+            <label>Ukuran:
+              <select class="menu-select" id="nm-menu-size">
+                ${MARTABAK_SIZES.map((s) => `<option value="${s.id}" ${s.id === defSize ? 'selected' : ''}>${s.name}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="menu-form-row">
+            <label style="flex:1;">Harga Jual (${econ.currencyCode}):
+              <input type="number" class="menu-input" id="nm-menu-price" min="1000" step="500" value="${defFair}" />
+            </label>
+            <button type="button" class="shop-buy-btn" id="btn-create-custom-menu" style="align-self:flex-end;height:32px;">+ Simpan Menu</button>
+          </div>
+          <div id="nm-hpp-preview" class="menu-hpp-preview"></div>
+        </div>
+      </div>
+    `;
+    const nameIn = addCard.querySelector('#nm-menu-name');
+    const eggsSel = addCard.querySelector('#nm-menu-eggs');
+    const sizeSel = addCard.querySelector('#nm-menu-size');
+    const priceIn = addCard.querySelector('#nm-menu-price');
+    const prevEl = addCard.querySelector('#nm-hpp-preview');
+
+    const updatePreview = (autoPrice = false) => {
+      const eg = Number(eggsSel.value) || 2;
+      const szId = sizeSel.value || 'reguler';
+      const fairP = state.getMenuItemFairPrice({ eggs: eg, sizeId: szId });
+      if (autoPrice) priceIn.value = fairP;
+      const jual = Number(priceIn.value) || 0;
+      const hpp = state.getMenuItemHpp({ eggs: eg, sizeId: szId });
+      const laba = jual - hpp.total;
+      const margin = jual > 0 ? Math.round((laba / jual) * 100) : 0;
+      const mCls = margin >= 45 ? 'margin-good' : margin >= 25 ? 'margin-mid' : 'margin-low';
+      prevEl.innerHTML = `
+        <div><strong>HPP (${hpp.size.name}, ${eg}T): ${fmt(hpp.total)}</strong> • Saran wajar: ${fmt(fairP)} • Est. Laba: <span class="margin-pill ${mCls}">${laba >= 0 ? '+' : ''}${fmt(laba)} (${margin}%)</span></div>
+        <div style="font-size:10px;color:var(--muted);margin-top:2px;">${hpp.rows.map((r) => `${r.name.split(' ')[0]} ${fmt(r.cost)}`).join(' • ')}</div>
+      `;
+    };
+    eggsSel.addEventListener('change', () => updatePreview(true));
+    sizeSel.addEventListener('change', () => updatePreview(true));
+    priceIn.addEventListener('input', () => updatePreview(false));
+    updatePreview(false);
+
+    addCard.querySelector('#btn-create-custom-menu').addEventListener('click', () => {
+      const r = state.addCustomMenuItem({
+        name: nameIn.value,
+        eggs: Number(eggsSel.value),
+        sizeId: sizeSel.value,
+        priceIdr: Number(priceIn.value)
+      });
+      if (r.ok) {
+        sound.playUpgrade();
+        showToast(`✅ Menu "${r.item.name}" (${fmt(r.item.priceIdr)}) ditambahkan!`);
+        onRefresh();
+      } else {
+        sound.playError();
+        showToast(r.reason);
+      }
+    });
+    container.appendChild(addCard);
+
+    // Tips Menu Custom & Masak 1P / 2P / 3P
     const eggInfoCard = document.createElement('div');
     eggInfoCard.className = 'shop-item';
-    const addChick = state.getScaledCost(5000, 'local');
     eggInfoCard.innerHTML = `
       <div class="shop-item-info">
-        <div class="shop-item-title">🥚 Telur Ayam Bebas &amp; Masak 1P / 2P / 3P Sekaligus!</div>
+        <div class="shop-item-title">💡 Tips Menu Custom &amp; Masak 1P / 2P / 3P Sekaligus!</div>
         <div class="shop-item-desc">
-          • <strong>1 Telur:</strong> -${fmt(addChick)} • <strong>2 Telur:</strong> ${fmt(curB)} • <strong>3+ Telur:</strong> +${fmt(addChick)}/butir<br/>
-          • <strong>Pilih 1P / 2P / 3P di Talenan Kulit:</strong> <strong>1P</strong> = 1 bola kulit → 1 Dus; <strong>2P</strong> = 2 bola kulit → potong 2 Dus; <strong>3P</strong> = 3 bola kulit → potong 3 Dus!<br/>
-          • <em>Sapi &amp; sayur cukup tekan 1x — pemakaian stok otomatis ikut jumlah porsi/telur!</em>
+          • <strong>Pelanggan Pesan Sesuai Menu:</strong> Atur harga jual di atas &amp; pantau <strong>HPP per barang</strong> supaya margin selalu untung.<br/>
+          • <strong>Pilih 1P / 2P / 3P di Talenan Kulit:</strong> <strong>1P</strong> = 1 kulit → 1 Dus; <strong>2P</strong> = 2 kulit → potong 2 Dus; <strong>3P</strong> = 3 kulit → potong 3 Dus!<br/>
+          • <em>Sapi &amp; sayur cukup tekan 1x — pemakaian stok otomatis ikut ukuran menu &amp; jumlah porsi!</em>
         </div>
       </div>
     `;
@@ -1913,12 +2052,16 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       const lvl = state.save.upgrades[upg.id] || 1;
       const isMax = lvl >= upg.maxLevel;
       const cost = isMax ? 0 : state.getScaledCost(upg.costs[lvl - 1], 'property');
+      const burnerNote = upg.id === 'burner'
+        ? `<div class="shop-item-desc" style="color:#fde68a;margin-top:2px;">🔥 Suhu Puncak Api 6: <strong>${getBurnerPeakTemp(lvl)}°C</strong>${isMax ? ' (MAX 300°C!)' : ` → Lv.${lvl + 1}: <strong>${getBurnerPeakTemp(lvl + 1)}°C</strong> (Maks Lv.10: 300°C)`}</div>`
+        : '';
       const card = document.createElement('div');
       card.className = 'shop-item';
       card.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">${upg.icon} ${upg.name} <span class="gold-text">Lv.${lvl}/${upg.maxLevel}</span></div>
           <div class="shop-item-desc">${upg.desc}</div>
+          ${burnerNote}
         </div>
         <button class="shop-buy-btn ${isMax ? 'owned' : ''}" ${isMax || totalWallet < cost ? 'disabled' : ''}>${isMax ? 'MAX ✓' : fmt(cost)}</button>
       `;

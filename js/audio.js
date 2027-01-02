@@ -505,12 +505,12 @@ class SoundEngine {
     if (!this.ctx || !this.sizzleGain || !this.rainGain || !this.flameGain) return;
     const now = this.ctx.currentTime;
 
-    const heatFactor = Math.max(0, (plateTemp - 55) / 75);
+    const heatFactor = Math.max(0, Math.min(2.1, (plateTemp - 55) / 95));
     const oilRichness = 0.35 + Math.max(0, Math.min(1, wokOilPct / 100)) * 0.65;
-    const sizzleVol = isPlaying && hasMeatOnPlate ? heatFactor * oilRichness * 0.072 : (isPlaying ? heatFactor * oilRichness * 0.018 : 0);
+    const sizzleVol = isPlaying && hasMeatOnPlate ? heatFactor * oilRichness * 0.068 : (isPlaying ? heatFactor * oilRichness * 0.016 : 0);
     this.sizzleGain.gain.setTargetAtTime(sizzleVol, now, 0.2);
 
-    const flameVol = isPlaying && flameLevel > 0 ? 0.018 + flameLevel * 0.020 : 0;
+    const flameVol = isPlaying && flameLevel > 0 ? 0.014 + Math.min(6, flameLevel) * 0.011 : 0;
     this.flameGain.gain.setTargetAtTime(flameVol, now, 0.15);
 
     // Rain sounds clearer when sliding glass is open, cozy muffled when closed!
@@ -598,7 +598,7 @@ class SoundEngine {
       src.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(420 + newLevel * 180, now + 0.02);
+      bp.frequency.setValueAtTime(400 + Math.min(6, newLevel) * 115, now + 0.02);
       bp.frequency.exponentialRampToValueAtTime(180, now + 0.24);
       bp.Q.value = 1.2;
       const g = this.ctx.createGain();

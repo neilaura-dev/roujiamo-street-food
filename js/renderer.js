@@ -73,205 +73,232 @@ export class GameRenderer {
     if (this.layout && this._layoutKey === key) return this.layout;
     this._layoutKey = key;
     const isLand = w >= h * 1.15;
-    const pad = Math.max(4, Math.round(w * 0.014));
+    const pad = Math.max(3, Math.round(w * (isLand ? 0.008 : 0.012)));
     const sideRailW = isLand
-      ? Math.max(30, Math.min(42, Math.round(w * 0.048)))
-      : Math.max(26, Math.min(34, Math.round(w * 0.080)));
+      ? Math.max(30, Math.min(38, Math.round(w * 0.044)))
+      : Math.max(26, Math.min(34, Math.round(w * 0.078)));
     const streetTop = 0;
-    const safeTop = Math.max(24, Math.min(isLand ? 54 : 138, Math.round(this.safeTop || (isLand ? 32 : 66))));
+    const safeTop = Math.max(22, Math.min(isLand ? 34 : 120, Math.round(this.safeTop || (isLand ? 28 : 62))));
     const eaveY = isLand
-      ? Math.min(Math.round(h * 0.18), Math.max(Math.round(h * 0.11), safeTop + 6))
-      : Math.max(Math.round(h * 0.115), safeTop + 16);
+      ? Math.min(Math.round(h * 0.14), Math.max(26, safeTop + 2))
+      : Math.max(Math.round(h * 0.105), safeTop + 14);
     const streetH = isLand
-      ? Math.min(Math.round(h * 0.30), Math.max(Math.round(h * 0.25), eaveY + 42))
-      : Math.max(Math.round(h * 0.305), eaveY + 104);
+      ? Math.min(Math.round(h * 0.30), Math.max(eaveY + 56, Math.round(h * 0.27)))
+      : Math.max(Math.round(h * 0.275), eaveY + 92);
 
-    // ==================== 2 PURPOSEFUL FRONT CONDIMENT ROWS ====================
-    // Row 0: 4 Isian Kocokan Gelas (🥩Sapi | 🧅B.Grg | 🥬D.Bwg | 🌶️Rawit)
-    // Row 1: 3 Pelengkap Packing Dus (🥒Acar | 🍯Kecap | 🌶️Sambal) + "PACKING DUS" badge!
     const counterTop = streetH;
-    // Baki bahan dipindah ke dok bawah (tombol + stok), jadi rak atas cukup sebagai strip tipis untuk QRIS
-    const trayZoneH = isLand ? Math.max(44, Math.min(54, Math.round(h * 0.13))) : 50;
-
+    // Ultra-compact illuminated Glass Etalase Strip — ZERO wasted vertical space!
+    const trayZoneH = isLand ? Math.max(24, Math.min(32, Math.round(h * 0.075))) : 36;
     const workTop = counterTop + trayZoneH;
-    const workH = isLand ? Math.max(120, h - workTop) : Math.max(180, h - workTop);
+    const workH = Math.max(120, h - workTop);
 
-    // Tidak ada baki bahan di rak atas lagi: trays & tag PACKING DUS dinonaktifkan, area masak ambil ruang itu.
     const trays = [];
     const packRowTag = null;
 
     const qrisStand = {
       x: pad,
-      y: counterTop + 6,
+      y: counterTop + 3,
       w: Math.max(20, sideRailW - 2),
-      h: Math.max(40, trayZoneH - 10),
+      h: Math.max(20, trayZoneH - 5),
       cx: pad + Math.max(20, sideRailW - 2) / 2,
-      cy: counterTop + 6 + Math.max(40, trayZoneH - 10) / 2
+      cy: counterTop + 3 + Math.max(20, trayZoneH - 5) / 2
     };
 
-    const lightSwitch = { x: 5, y: eaveY + 6, w: 28, h: 36 };
+    const lightSwitch = { x: 5, y: eaveY + 4, w: isLand ? 24 : 28, h: isLand ? 30 : 34 };
+    const glassBtn = { x: w - 80, y: streetH - 21, w: 75, h: 18 };
+    const tissueBox = {
+      x: w - pad - (isLand ? 54 : 60),
+      y: counterTop + 3,
+      w: isLand ? 50 : 56,
+      h: Math.max(20, trayZoneH - 5)
+    };
+    const bagZone = { x: w * 0.10, y: eaveY + 6, w: w * 0.50, h: streetH - eaveY - 8, cx: w * 0.34, cy: streetH * 0.78 };
 
-    const plateTopPad = 16;
-    const bottomPad = isLand ? Math.max(4, (this.safeBottom || 0) + 2) : Math.max(38, (this.safeBottom || 0) + 32);
+    const plateTopPad = 14;
+    const bottomPad = Math.max(3, (this.safeBottom || 0) + 2);
     const stoveGap = 4;
-    const stoveBayH = isLand
-      ? Math.max(30, Math.min(40, Math.round(workH * 0.20)))
-      : Math.max(46, Math.min(58, Math.round(workH * 0.165)));
-
     const plateX = pad + sideRailW + 4;
     const plateY = workTop + plateTopPad;
     const plateW = w - plateX - pad;
-    const availPlateH = workH - plateTopPad - stoveBayH - stoveGap - bottomPad;
-    const plateH = isLand ? Math.max(92, availPlateH) : Math.max(138, availPlateH);
+
+    let plateH, stoveBayY, stoveBayH;
+    let displayRack, zincDeck, doughZone, batchBtns, wokZone, leftZone, cupZone, addChickenEggBtn, cutZone, splitBtn, boxZone, trashBtn;
+    let lpgTank, oilTank, burnerFlameZone, flameBtns;
+
+    if (isLand) {
+      // ==================== PANORAMIC HORIZONTAL (LANDSCAPE) GEROBAK MARTABAK ====================
+      // ZERO dead space! 3-column authentic street-cart layout from left to right:
+      // COL 1 (30%): Talenan Seng (Banting Kulit) + Gelas Kocok & +🥚 Telur
+      // COL 2 (28%): Talenan Kayu Jati Potong Kape + Dus Batik & Buang
+      // COL 3 (42%): Giant Wajan Besi Datar + Kompor Gas Mawar Asli + LPG/Minyak + Tombol Api [Mati|1..6] right under Kompor!
+      plateH = Math.max(115, workH - plateTopPad - bottomPad);
+      stoveBayH = Math.max(46, Math.min(76, Math.round(plateH * 0.38)));
+      stoveBayY = plateY + plateH - stoveBayH - 4;
+
+      const innerX = plateX + 4;
+      const innerY = plateY + 4;
+      const innerW = plateW - 8;
+      const innerH = plateH - 8;
+      const gap = 4;
+
+      const dispH = Math.max(18, Math.min(22, Math.round(innerH * 0.11)));
+      displayRack = { x: innerX, y: innerY, w: innerW, h: dispH, cx: innerX + innerW / 2, cy: innerY + dispH / 2 };
+
+      const bodyY = displayRack.y + dispH + gap;
+      const bodyH = Math.max(85, innerH - dispH - gap);
+
+      const col1W = Math.round((innerW - gap * 2) * 0.30);
+      const col2W = Math.round((innerW - gap * 2) * 0.28);
+      const col3W = innerW - gap * 2 - col1W - col2W;
+      const col1X = innerX;
+      const col2X = col1X + col1W + gap;
+      const col3X = col2X + col2W + gap;
+
+      // COL 1: Top = Talenan Seng (54%), Bottom = Gelas Kocok (left 62%) + Telur Btn (right 38%)
+      const doughH = Math.round((bodyH - gap) * 0.54);
+      const cupRowY = bodyY + doughH + gap;
+      const cupRowH = bodyH - doughH - gap;
+      zincDeck = { x: col1X, y: bodyY, w: col1W, h: doughH };
+      doughZone = { x: col1X, y: bodyY, w: col1W, h: doughH, cx: col1X + col1W / 2, cy: bodyY + doughH / 2 };
+      const batchGap = 3;
+      const batchBtnW = (col1W - 4 - batchGap * 2) / 3;
+      batchBtns = [1, 2, 3].map((n, idx) => ({
+        n, x: col1X + 2 + idx * (batchBtnW + batchGap), y: bodyY + 2, w: batchBtnW, h: 15
+      }));
+
+      leftZone = { x: col1X, y: cupRowY, w: col1W, h: cupRowH };
+      const cupW = Math.round((col1W - 3) * 0.60);
+      const eggBtnW = col1W - 3 - cupW;
+      cupZone = { x: col1X, y: cupRowY, w: cupW, h: cupRowH, cx: col1X + cupW / 2, cy: cupRowY + cupRowH / 2 };
+      addChickenEggBtn = { x: col1X + cupW + 3, y: cupRowY, w: eggBtnW, h: cupRowH };
+
+      // COL 2: Top = Talenan Kayu Jati Potong Kape (58%), Bottom = Dus Batik (left 68%) + Buang (right 32%)
+      const cutH = Math.round((bodyH - gap) * 0.58);
+      const boxRowY = bodyY + cutH + gap;
+      const boxRowH = bodyH - cutH - gap;
+      cutZone = { x: col2X, y: bodyY, w: col2W, h: cutH, cx: col2X + col2W / 2, cy: bodyY + cutH / 2 };
+      splitBtn = { x: col2X + 2, y: bodyY + 2, w: col2W - 4, h: 15 };
+      const boxW = Math.round((col2W - 3) * 0.68);
+      const trashW = col2W - 3 - boxW;
+      boxZone = { x: col2X, y: boxRowY, w: boxW, h: boxRowH, cx: col2X + boxW / 2, cy: boxRowY + boxRowH / 2 };
+      trashBtn = { x: col2X + boxW + 3, y: boxRowY, w: trashW, h: boxRowH };
+
+      // COL 3: Top = Giant Cast-Iron Wok (55%), Middle = Kompor Gas Mawar + LPG + Minyak (27%), Bottom = Api [Mati|1..6] (18%)!
+      const flameBtnH = Math.max(20, Math.min(24, Math.round(bodyH * 0.145)));
+      const midStoveH = Math.max(34, Math.min(54, Math.round(bodyH * 0.25)));
+      const wokH = Math.max(54, bodyH - midStoveH - flameBtnH - gap * 2);
+      wokZone = {
+        slotIndex: 0, x: col3X, y: bodyY, w: col3W, h: wokH,
+        cx: col3X + col3W / 2, cy: bodyY + wokH / 2
+      };
+
+      const midStoveY = bodyY + wokH + gap;
+      const burnW = Math.round((col3W - gap * 2) * 0.42);
+      const lpgW = Math.round((col3W - gap * 2 - burnW) * 0.50);
+      const oilW = col3W - gap * 2 - burnW - lpgW;
+      burnerFlameZone = { x: col3X, y: midStoveY, w: burnW, h: midStoveH };
+      lpgTank = { x: col3X + burnW + gap, y: midStoveY, w: lpgW, h: midStoveH, cx: col3X + burnW + gap + lpgW / 2, cy: midStoveY + midStoveH / 2 };
+      oilTank = { x: lpgTank.x + lpgW + gap, y: midStoveY, w: oilW, h: midStoveH, cx: lpgTank.x + lpgW + gap + oilW / 2, cy: midStoveY + midStoveH / 2 };
+
+      const flameRowY = midStoveY + midStoveH + gap;
+      const fGap = 2;
+      const flameBtnW = (col3W - fGap * (FLAME_LEVELS.length - 1)) / FLAME_LEVELS.length;
+      flameBtns = FLAME_LEVELS.map((fl, idx) => ({
+        ...fl, x: col3X + idx * (flameBtnW + fGap), y: flameRowY, w: flameBtnW, h: flameBtnH
+      }));
+    } else {
+      // ==================== COMPACT PORTRAIT GEROBAK LAYOUT (ZERO WASTED GAPS!) ====================
+      stoveBayH = Math.max(66, Math.min(78, Math.round(workH * 0.21)));
+      plateH = Math.max(150, workH - plateTopPad - stoveBayH - stoveGap - bottomPad);
+
+      const innerX = plateX + 4;
+      const innerY = plateY + 4;
+      const innerW = plateW - 8;
+      const innerH = plateH - 8;
+      const gap = 4;
+
+      const dispH = Math.max(21, Math.min(27, Math.round(innerH * 0.11)));
+      displayRack = { x: innerX, y: innerY, w: innerW, h: dispH, cx: innerX + innerW / 2, cy: innerY + dispH / 2 };
+
+      const bodyY = displayRack.y + dispH + gap;
+      const bodyH = Math.max(108, innerH - dispH - gap);
+      const upperH = Math.round((bodyH - gap) * 0.54);
+      const lowerH = bodyH - gap - upperH;
+      const lowerY = bodyY + upperH + gap;
+
+      // Upper Hero Row: Left = Talenan Seng (43%) | Right = GIANT Wok (57%, NO flame buttons stealing wok space!)
+      const doughW = Math.round((innerW - gap) * 0.43);
+      const wokW = innerW - gap - doughW;
+      zincDeck = { x: innerX, y: bodyY, w: doughW, h: upperH };
+      doughZone = { x: innerX, y: bodyY, w: doughW, h: upperH, cx: innerX + doughW / 2, cy: bodyY + upperH / 2 };
+      const batchGap = 3;
+      const batchBtnW = (doughW - 4 - batchGap * 2) / 3;
+      batchBtns = [1, 2, 3].map((n, idx) => ({
+        n, x: innerX + 2 + idx * (batchBtnW + batchGap), y: bodyY + 2, w: batchBtnW, h: 16
+      }));
+      wokZone = {
+        slotIndex: 0, x: innerX + doughW + gap, y: bodyY, w: wokW, h: upperH,
+        cx: innerX + doughW + gap + wokW / 2, cy: bodyY + upperH / 2
+      };
+
+      // Lower Work Row: Gelas Kocok + Telur (37%) | Talenan Kayu Potong Kape (41%) | Dus + Buang (22%)
+      const leftW = Math.round((innerW - gap * 2) * 0.37);
+      const midW = Math.round((innerW - gap * 2) * 0.41);
+      const rightW = innerW - gap * 2 - leftW - midW;
+
+      leftZone = { x: innerX, y: lowerY, w: leftW, h: lowerH };
+      const eggBtnH = Math.max(16, Math.min(24, Math.round(lowerH * 0.26)));
+      const cupH = Math.max(20, lowerH - eggBtnH - 3);
+      cupZone = { x: innerX, y: lowerY, w: leftW, h: cupH, cx: innerX + leftW / 2, cy: lowerY + cupH / 2 };
+      addChickenEggBtn = { x: innerX, y: cupZone.y + cupZone.h + 3, w: leftW, h: Math.max(16, lowerH - cupH - 3) };
+
+      const cutX = innerX + leftW + gap;
+      cutZone = { x: cutX, y: lowerY, w: midW, h: lowerH, cx: cutX + midW / 2, cy: lowerY + lowerH / 2 };
+      splitBtn = { x: cutX + 2, y: lowerY + 2, w: midW - 4, h: 16 };
+
+      const rightX = cutX + midW + gap;
+      const trashH = Math.max(16, Math.min(23, Math.round(lowerH * 0.25)));
+      const boxH = Math.max(20, lowerH - trashH - 3);
+      boxZone = { x: rightX, y: lowerY, w: rightW, h: boxH, cx: rightX + rightW / 2, cy: lowerY + boxH / 2 };
+      trashBtn = { x: rightX, y: boxZone.y + boxZone.h + 3, w: rightW, h: Math.max(16, lowerH - boxH - 3) };
+
+      // Bottom Stove Bay (2 neat rows):
+      // Row 1: [LPG 27%] [Minyak 27%] [Kompor Gas Mawar Asli 46%]
+      // Row 2: [Mati] [1] [2] [3] [4] [5] [6] right underneath Kompor Gas Mawar!
+      stoveBayY = plateY + plateH + stoveGap;
+      const flameBtnH = 23;
+      const topBayH = Math.max(36, stoveBayH - flameBtnH - 4);
+      const totalBayW = w - pad * 2 - 2;
+      const lpgW = Math.round(totalBayW * 0.275);
+      const oilW = Math.round(totalBayW * 0.275);
+      lpgTank = { x: pad + 1, y: stoveBayY, w: lpgW, h: topBayH, cx: pad + 1 + lpgW / 2, cy: stoveBayY + topBayH / 2 };
+      oilTank = { x: lpgTank.x + lpgW + 4, y: stoveBayY, w: oilW, h: topBayH, cx: lpgTank.x + lpgW + 4 + oilW / 2, cy: stoveBayY + topBayH / 2 };
+      const flameBarX = oilTank.x + oilW + 4;
+      const flameBarW = Math.max(96, w - pad - flameBarX - 1);
+      burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: topBayH };
+
+      const flameRowY = stoveBayY + topBayH + 4;
+      const fGap = 3;
+      const flameBtnW = (totalBayW - fGap * (FLAME_LEVELS.length - 1)) / FLAME_LEVELS.length;
+      flameBtns = FLAME_LEVELS.map((fl, idx) => ({
+        ...fl, x: pad + 1 + idx * (flameBtnW + fGap), y: flameRowY, w: flameBtnW, h: flameBtnH
+      }));
+    }
+
     const plate = { x: plateX, y: plateY, w: plateW, h: plateH };
-
     const oilBottles = {
-      x: pad,
-      y: plateY + 2,
-      w: sideRailW,
-      h: Math.round(plateH * 0.34),
-      cx: pad + sideRailW / 2,
-      cy: plateY + 2 + Math.round(plateH * 0.17)
+      x: pad, y: plateY + 2, w: sideRailW, h: Math.round(plateH * 0.34),
+      cx: pad + sideRailW / 2, cy: plateY + 2 + Math.round(plateH * 0.17)
     };
-    const walletBtn = {
-      x: pad,
-      y: oilBottles.y + oilBottles.h + 4,
-      w: sideRailW,
-      h: Math.round(plateH * 0.30)
-    };
-    const cleanBtn = {
-      x: pad,
-      y: walletBtn.y + walletBtn.h + 4,
-      w: sideRailW,
-      h: Math.max(24, plateY + plateH - (walletBtn.y + walletBtn.h + 4) - 1)
-    };
+    const walletBtn = { x: pad, y: oilBottles.y + oilBottles.h + 4, w: sideRailW, h: Math.round(plateH * 0.30) };
+    const cleanBtn = { x: pad, y: walletBtn.y + walletBtn.h + 4, w: sideRailW, h: Math.max(22, plateY + plateH - (walletBtn.y + walletBtn.h + 4) - 1) };
 
-    // ==================== CLEAN PORTRAIT-FIRST GEROBAK MARTABAK WORKBENCH ====================
-    // Top Strip: Live Made-to-Order Ticket Bar (cup + packing box checklist!)
-    // Upper Hero Row (54% height): [LEFT 44%: TALENAN SENG Banting Kulit] | [RIGHT 56%: 1 WAJAN DATAR BESI RAKSASA!]
-    // Lower Work Row (46% height): [LEFT 38%: Gelas Kocok + +🥚Telur Ayam] | [MID 40%: Talenan Potong Kape & Packing] | [RIGHT 22%: Dus Batik & Buang]
-    const innerX = plateX + 4;
-    const innerY = plateY + 4;
-    const innerW = plateW - 8;
-    const innerH = plateH - 8;
-    const gap = 4;
-
-    const dispH = Math.max(isLand ? 18 : 24, Math.min(32, Math.round(innerH * 0.14)));
-    const displayRack = {
-      x: innerX,
-      y: innerY,
-      w: innerW,
-      h: dispH,
-      cx: innerX + innerW / 2,
-      cy: innerY + dispH / 2
-    };
     const displayBeefRack = displayRack;
     const displayChickenRack = displayRack;
     const displayLambRack = displayRack;
     const displayRacks = { beef: displayRack, chicken: displayRack, lamb: displayRack };
-
-    const bodyY = displayRack.y + dispH + gap;
-    const bodyH = Math.max(isLand ? 60 : 96, innerH - dispH - gap);
-    const upperH = Math.round((bodyH - gap) * 0.52);
-    const lowerH = bodyH - gap - upperH;
-    const lowerY = bodyY + upperH + gap;
-
-    // Upper Hero Row: Left = Talenan Seng (Banting Kulit) | Right = 1 Giant Black Cast-Iron Wok!
-    const doughW = Math.round((innerW - gap) * 0.43);
-    const wokW = innerW - gap - doughW;
-    const zincDeck = { x: innerX, y: bodyY, w: doughW, h: upperH };
-    const doughZone = {
-      x: innerX,
-      y: bodyY,
-      w: doughW,
-      h: upperH,
-      cx: innerX + doughW / 2,
-      cy: bodyY + upperH / 2
-    };
-    // Clear up-front 1P / 2P / 3P dough batch selector pills right at the top of Talenan Seng!
-    const batchGap = 3;
-    const batchBtnW = (doughW - 4 - batchGap * 2) / 3;
-    const batchBtns = [1, 2, 3].map((n, idx) => ({
-      n,
-      x: innerX + 2 + idx * (batchBtnW + batchGap),
-      y: bodyY + 2,
-      w: batchBtnW,
-      h: 16
-    }));
-    // Baris tombol api (Mati/Kecil/Sedang/Besar) dipasang tepat di bawah wajan, supaya dekat dengan area masak
-    const flameRowH = Math.max(18, Math.min(24, Math.round(upperH * 0.2)));
-    const wokH = upperH - flameRowH - 3;
-    const wokZone = {
-      slotIndex: 0,
-      x: innerX + doughW + gap,
-      y: bodyY,
-      w: wokW,
-      h: wokH,
-      cx: innerX + doughW + gap + wokW / 2,
-      cy: bodyY + wokH / 2
-    };
-
-    // Lower Work Row: Left = Stainless Mixing Cup + Unlimited +🥚Telur Ayam | Mid = Talenan Kape & Packing | Right = Dus + Buang
-    const leftW = Math.round((innerW - gap * 2) * 0.37);
-    const midW = Math.round((innerW - gap * 2) * 0.40);
-    const rightW = innerW - gap * 2 - leftW - midW;
-
-    const leftZone = { x: innerX, y: lowerY, w: leftW, h: lowerH };
-    const eggBtnH = Math.max(14, Math.min(25, Math.round(lowerH * 0.28)));
-    const cupH = Math.max(18, lowerH - eggBtnH - 3);
-    const cupZone = {
-      x: innerX,
-      y: lowerY,
-      w: leftW,
-      h: cupH,
-      cx: innerX + leftW / 2,
-      cy: lowerY + cupH / 2
-    };
-    const addChickenEggBtn = {
-      x: innerX,
-      y: cupZone.y + cupZone.h + 3,
-      w: leftW,
-      h: Math.max(14, lowerH - cupH - 3)
-    };
-    const addDuckEggBtn = null; // Belum menjual telur bebek!
-
-    const cutX = innerX + leftW + gap;
-    const cutZone = {
-      x: cutX,
-      y: lowerY,
-      w: midW,
-      h: lowerH,
-      cx: cutX + midW / 2,
-      cy: lowerY + lowerH / 2
-    };
-    // Crisp clickable Split Portion badge at the top of cutZone (cycles 1 -> 2 -> 3 Dus for giant 4+ egg Martabaks!)
-    const splitBtn = {
-      x: cutX + 2,
-      y: lowerY + 2,
-      w: midW - 4,
-      h: 16
-    };
-
-    const rightX = cutX + midW + gap;
-    const trashH = Math.max(14, Math.min(24, Math.round(lowerH * 0.27)));
-    const boxH = Math.max(18, lowerH - trashH - 3);
-    const boxZone = {
-      x: rightX,
-      y: lowerY,
-      w: rightW,
-      h: boxH,
-      cx: rightX + rightW / 2,
-      cy: lowerY + boxH / 2
-    };
-    const trashBtn = {
-      x: rightX,
-      y: boxZone.y + boxZone.h + 3,
-      w: rightW,
-      h: Math.max(14, lowerH - boxH - 3)
-    };
-
+    const addDuckEggBtn = null;
     const addCheeseBtn = null;
-
     const wokSlots = [wokZone];
     const meatZones = { beef: wokZone, chicken: wokZone, lamb: wokZone };
     const meatZone = wokZone;
@@ -285,54 +312,10 @@ export class GameRenderer {
       { ...EXTRA_ADDINS[0], ...addChickenEggBtn, cx: addChickenEggBtn.x + addChickenEggBtn.w / 2, cy: addChickenEggBtn.y + addChickenEggBtn.h / 2 }
     ];
 
-    // Bottom Stove Bay: [🟢 LPG Bar 27%] | [🛢️ Minyak Goreng Bar 27%] | [🔥 Api Mati/Kecil/Sedang/Besar 46%]!
-    const stoveBayY = plateY + plateH + stoveGap;
-    const totalBayW = w - pad * 2 - 2;
-    const lpgW = Math.round(totalBayW * 0.275);
-    const oilW = Math.round(totalBayW * 0.275);
-    const lpgTank = {
-      x: pad + 1,
-      y: stoveBayY,
-      w: lpgW,
-      h: stoveBayH,
-      cx: pad + 1 + lpgW / 2,
-      cy: stoveBayY + stoveBayH / 2
-    };
-    const oilTank = {
-      x: lpgTank.x + lpgTank.w + 4,
-      y: stoveBayY,
-      w: oilW,
-      h: stoveBayH,
-      cx: lpgTank.x + lpgTank.w + 4 + oilW / 2,
-      cy: stoveBayY + stoveBayH / 2
-    };
-
-    const flameBarX = oilTank.x + oilTank.w + 5;
-    const flameBarW = Math.max(100, w - pad - flameBarX - 1);
-    const flameBtnW = (wokW - 6) / 4;
-    const flameBtnH = flameRowH;
-    const flameBtns = FLAME_LEVELS.map((fl, idx) => ({
-      ...fl,
-      x: wokZone.x + idx * (flameBtnW + 2),
-      y: wokZone.y + wokZone.h + 3,
-      w: flameBtnW,
-      h: flameBtnH
-    }));
-
-    const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: stoveBayH };
-    const glassBtn = { x: w - 82, y: streetH - 22, w: 76, h: 19 };
-    // Rest tissue/serbet (or upgraded glass kerupuk jar + teak tissue box) neatly on right side of the front teak counter strip!
-    const tissueBox = {
-      x: w - pad - 66,
-      y: counterTop + 5,
-      w: 62,
-      h: Math.max(30, trayZoneH - 9)
-    };
-    const bagZone = { x: w * 0.10, y: eaveY + 8, w: w * 0.50, h: streetH - eaveY - 10, cx: w * 0.34, cy: streetH * 0.78 };
     const tempPillW = 54;
     const tempPillX = plateX + plateW - tempPillW - 2;
     const storeToggleW = Math.min(Math.max(96, tempPillX - plateX - 6), 192);
-    const storeToggleBtn = { x: plateX + 2, y: plateY - 15.5, w: storeToggleW, h: 14.5 };
+    const storeToggleBtn = { x: plateX + 2, y: plateY - 14.5, w: storeToggleW, h: 13.5 };
 
     this.layout = {
       w, h, isLand, pad, sideRailW, streetTop, streetH, eaveY, safeTop, counterTop, trayZoneH, workTop, workH,
@@ -372,9 +355,11 @@ export class GameRenderer {
     if (!isIndoor) particles.drawRoofEaveDripsAndSplashes(ctx);
 
     this._drawStainlessCounterAndQris(ctx, L, state);
-    this._drawStoveBayAndLpg(ctx, L, state);
+    this._drawWorkbenchBackdrop(ctx, L);
     this._drawSideCartProps(ctx, L, state);
     this._drawHotAluminumTable(ctx, L, state, hands);
+    this._drawStoveBayAndLpg(ctx, L, state);
+    this._drawFlameButtons(ctx, L, state);
 
     particles.drawSteam(ctx);
     particles.drawBits(ctx);
@@ -921,8 +906,8 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
     }
 
-    // ALWAYS-VISIBLE Iconic Gerobak Martabak Neon Fascia Banner (Shows "HAPPY NEW YEAR 2027" Dec 29 – Jan 7!)
-    {
+    // ALWAYS-VISIBLE Iconic Gerobak Martabak Neon Fascia Banner (in Portrait or tall awning; skipped in slim Landscape eave so order bubble never overlaps it!)
+    if (!L.isLand || eaveY >= 46) {
       const sw = Math.min(234, w * 0.62), sh = 15.5;
       const sx = (w - sw) / 2, sy = Math.max((L.safeTop || 60) + 1, eaveY - sh - 2);
       ctx.save();
@@ -1411,18 +1396,20 @@ export class GameRenderer {
       this._drawFitText(ctx, `${customer.isQRIS ? ewalletLbl : 'Tunai'} • ${qtyTxt}`, bx + bw - 7, by + 5.0, 76, 7.6, 5.8, 800);
     }
 
-    // NO REQUEST INGREDIENTS: Show clean Tier / Egg-Count order ONLY (Reguler 2T / Spesial 3T / Istimewa 4T / Jumbo 5T)!
+    // NO REQUEST INGREDIENTS: Show exact Menu Name, Egg Count, Size & Menu Price ordered!
     const items = customer.order?.items || [];
     const activeItem = items.find((it) => !it.fulfilled) || customer.order;
-    let mainOrderTxt = activeItem?.cupText || 'Reguler (🥚2 Telur)';
-    let subOrderTxt = '✨ Racikan Original Gerobak';
+    const activePriceTxt = activeItem?.menuPriceIdr && state?.fmt ? state.fmt(activeItem.menuPriceIdr) : '';
+    let mainOrderTxt = activeItem?.cupText || 'Martabak Biasa (🥚2T)';
+    let subOrderTxt = activePriceTxt ? `${activePriceTxt} • Racikan Original` : '✨ Racikan Original Gerobak';
     if (customer.qtyWanted > 1 && customer.order?.isSameSpec) {
       const eachEggs = activeItem?.eggCount || 2;
-      mainOrderTxt = `${customer.qtyWanted}× ${activeItem?.tierName || 'Reguler'} (🥚${eachEggs}T)`;
-      subOrderTxt = `💡 Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs} Telur)`;
+      const totPrice = activeItem?.menuPriceIdr && state?.fmt ? state.fmt(activeItem.menuPriceIdr * customer.qtyWanted) : '';
+      mainOrderTxt = `${customer.qtyWanted}× ${activeItem?.menuName || activeItem?.tierName || 'Martabak'} (🥚${eachEggs}T)`;
+      subOrderTxt = totPrice ? `${totPrice} • Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs}T)` : `💡 Bisa ${customer.qtyWanted}P (${customer.qtyWanted * eachEggs} Telur)`;
     } else if (customer.qtyWanted > 1) {
-      mainOrderTxt = items.map((it) => `${it.fulfilled ? '✓' : ''}${it.tierName || 'Reg'} ${it.eggCount}T`).join(' + ');
-      subOrderTxt = '✨ Racikan Original (Campur Ukuran)';
+      mainOrderTxt = items.map((it) => `${it.fulfilled ? '✓' : ''}${(it.menuName || it.tierName || 'Reg').replace(/^Martabak\s+/i, '')} ${it.eggCount}T`).join(' + ');
+      subOrderTxt = '✨ Pesanan Sesuai Menu Gerobak';
     }
     ctx.fillStyle = '#0f172a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     this._drawFitText(ctx, mainOrderTxt, bx + bw / 2, by + 24.5, bw - 10, 8.8, 6.0, 900);
@@ -1736,118 +1723,195 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  // Tombol api di bawah wajan: digambar setelah area masak supaya tidak tertutup plate
+  // Tombol api Mati + Level 1–6 tepat di bawah gambar Kompor Gas Mawar!
   _drawFlameButtons(ctx, L, state) {
     const { flameBtns } = L;
     ctx.save();
     for (const btn of flameBtns) {
       const active = state.griddle.flameLevel === btn.level;
-      ctx.fillStyle = active ? btn.color : 'rgba(34, 30, 32, 0.92)';
-      ctx.strokeStyle = active ? '#fff3cc' : 'rgba(200, 190, 180, 0.28)';
+      ctx.fillStyle = active ? btn.color : 'rgba(28, 17, 12, 0.95)';
+      ctx.strokeStyle = active ? '#fef08a' : 'rgba(251, 191, 36, 0.34)';
       ctx.lineWidth = active ? 1.8 : 1;
       ctx.beginPath(); ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = active ? '#ffffff' : '#d6ccc2';
+      ctx.fillStyle = active ? '#ffffff' : '#e7d7c5';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, btn.short, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5, btn.w - 4, 9, 6.6, 800);
+      const lbl = btn.level === 0 ? 'Mati' : `🔥${btn.short}`;
+      this._drawFitText(ctx, lbl, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5, btn.w - 4, 8.8, 6.2, 900);
     }
     ctx.restore();
   }
 
-  _drawStoveBayAndLpg(ctx, L, state) {
-    const { w, workTop, workH, lpgTank, oilTank, burnerFlameZone, flameBtns } = L;
+  _drawWorkbenchBackdrop(ctx, L) {
+    const { w, workTop, workH } = L;
     ctx.save();
     const bgGrad = ctx.createLinearGradient(0, workTop, 0, workTop + workH);
-    bgGrad.addColorStop(0, '#261e1c'); bgGrad.addColorStop(0.65, '#161110'); bgGrad.addColorStop(1, '#0b0807');
+    bgGrad.addColorStop(0, '#23150e'); bgGrad.addColorStop(0.65, '#150d09'); bgGrad.addColorStop(1, '#0b0705');
     ctx.fillStyle = bgGrad; ctx.fillRect(0, workTop, w, workH);
+    ctx.restore();
+  }
 
-    // Photorealistic Cast-Iron Kompor Gas Mawar Burner Bay (full stoveBayH height!)
+  // ==================== REALISTIS ANIMASI API ASLI KELUAR MELINGKAR DARI RING KOMPOR GAS MAWAR! ====================
+  _drawKomporMawarBurner(ctx, rect, state) {
+    const fl = state.griddle.flameLevel || 0;
+    const hasGas = (state.save.lpgPercent || 0) > 0;
+    const lit = fl > 0 && hasGas;
+    const cx = rect.x + rect.w * 0.5;
+    const cy = rect.y + rect.h * 0.52;
+    const bSize = Math.min(rect.w * 0.86, rect.h * 1.06);
+    const br = bSize * 0.44;
+
     ctx.save();
-    ctx.beginPath(); ctx.roundRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h, 8); ctx.clip();
+    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 8); ctx.clip();
     ctx.fillStyle = '#090706';
-    ctx.fillRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h);
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+    // 1. Cast-iron Kompor Gas Mawar burner grate sprite!
     const burnerSpr = sprites.get('stoveBurnerGrate');
     if (burnerSpr && burnerSpr.width && burnerSpr.height) {
-      const bSize = Math.min(burnerFlameZone.w * 0.52, burnerFlameZone.h * 1.12);
-      ctx.globalAlpha = 0.86;
-      this._drawFit(ctx, burnerSpr, burnerFlameZone.x + burnerFlameZone.w * 0.30, burnerFlameZone.y + burnerFlameZone.h * 0.54, bSize, bSize);
-      this._drawFit(ctx, burnerSpr, burnerFlameZone.x + burnerFlameZone.w * 0.70, burnerFlameZone.y + burnerFlameZone.h * 0.54, bSize, bSize);
-      ctx.globalAlpha = 1;
-    }
-
-    const pipeY = burnerFlameZone.y + burnerFlameZone.h - 10;
-    const fl = state.griddle.flameLevel;
-    if (fl > 0 && state.save.lpgPercent > 0) {
-      const flameCount = 12, step = (burnerFlameZone.w - 20) / (flameCount - 1), maxH = fl === 1 ? 11 : fl === 2 ? 19 : 28;
-      const glow = ctx.createRadialGradient(burnerFlameZone.x + burnerFlameZone.w / 2, pipeY, 4, burnerFlameZone.x + burnerFlameZone.w / 2, pipeY - 6, burnerFlameZone.w * 0.62);
-      glow.addColorStop(0, fl === 3 ? 'rgba(255, 120, 35, 0.58)' : 'rgba(56, 189, 248, 0.48)'); glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = glow; ctx.fillRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h);
-      for (let i = 0; i < flameCount; i++) {
-        const fx = burnerFlameZone.x + 10 + i * step;
-        const fh = Math.max(5, maxH + Math.sin(this.time * (18 + i * 2) + i) * (2.0 + fl * 1.0));
-        if (fl >= 2) {
-          ctx.fillStyle = fl === 3 ? 'rgba(255, 132, 32, 0.88)' : 'rgba(255, 170, 50, 0.58)';
-          ctx.beginPath(); ctx.moveTo(fx - 5, pipeY); ctx.quadraticCurveTo(fx, pipeY - fh * 1.15, fx + 5, pipeY); ctx.closePath(); ctx.fill();
-        }
-        ctx.fillStyle = 'rgba(56, 195, 255, 0.95)';
-        ctx.beginPath(); ctx.moveTo(fx - 3.4, pipeY); ctx.quadraticCurveTo(fx, pipeY - fh * 0.88, fx + 3.4, pipeY); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(224, 247, 255, 0.98)'; ctx.beginPath(); ctx.arc(fx, pipeY - 2.4, 1.6, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (state.save.lpgPercent <= 0) {
-      ctx.fillStyle = '#fca5a5'; ctx.font = '800 10px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('⚠️ LPG HABIS', burnerFlameZone.x + burnerFlameZone.w / 2, burnerFlameZone.y + burnerFlameZone.h / 2);
+      this._drawFit(ctx, burnerSpr, cx, cy, bSize, bSize);
     } else {
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)'; ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('Kompor Mawar • MATI', burnerFlameZone.x + burnerFlameZone.w / 2, burnerFlameZone.y + burnerFlameZone.h * 0.52);
+      ctx.strokeStyle = '#3f3f46'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(cx, cy, br, 0, Math.PI * 2); ctx.stroke();
     }
-    ctx.restore();
-    ctx.strokeStyle = fl === 3 ? '#f97316' : fl > 0 ? '#38bdf8' : 'rgba(217, 169, 98, 0.35)';
-    ctx.lineWidth = fl > 0 ? 1.6 : 1.2;
-    ctx.beginPath(); ctx.roundRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h, 8); ctx.stroke();
 
+    if (lit) {
+      // 2. Radiant circular stove heat halo matching Flame Level 1..6!
+      const halo = ctx.createRadialGradient(cx, cy, br * 0.10, cx, cy, br * (0.85 + fl * 0.12));
+      if (fl >= 5) {
+        halo.addColorStop(0, 'rgba(224, 242, 254, 0.46)');
+        halo.addColorStop(0.45, 'rgba(56, 189, 248, 0.42)');
+        halo.addColorStop(0.75, 'rgba(249, 115, 22, 0.34)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else if (fl >= 3) {
+        halo.addColorStop(0, 'rgba(186, 230, 253, 0.38)');
+        halo.addColorStop(0.58, 'rgba(56, 189, 248, 0.30)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else {
+        halo.addColorStop(0, 'rgba(125, 211, 252, 0.30)');
+        halo.addColorStop(0.65, 'rgba(14, 165, 233, 0.16)');
+        halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      }
+      ctx.fillStyle = halo;
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+      // 3. Authentic Radial Gas Jets shooting directly out of the 3 concentric cast-iron burner rings!
+      const drawFlameRing = (ports, radiusFrac, jetLenBase, orangeTips) => {
+        const ringR = br * radiusFrac;
+        for (let i = 0; i < ports; i++) {
+          const ang = (i / ports) * Math.PI * 2 + Math.sin(this.time * 16 + i * 1.9) * 0.04;
+          const flicker = 0.78 + 0.34 * Math.sin(this.time * (22 + (i % 5) * 3.5) + i * 2.1);
+          const len = jetLenBase * flicker;
+          const x0 = cx + Math.cos(ang) * ringR;
+          const y0 = cy + Math.sin(ang) * ringR;
+          const x1 = cx + Math.cos(ang) * (ringR + len);
+          const y1 = cy + Math.sin(ang) * (ringR + len);
+          const perpX = -Math.sin(ang) * (1.5 + fl * 0.22);
+          const perpY = Math.cos(ang) * (1.5 + fl * 0.22);
+
+          // Dancing orange-gold flame tip at high pressure (Flame 4-6)!
+          if (orangeTips) {
+            const ox = cx + Math.cos(ang) * (ringR + len * 1.32);
+            const oy = cy + Math.sin(ang) * (ringR + len * 1.32);
+            ctx.fillStyle = fl >= 6 ? 'rgba(251, 146, 60, 0.88)' : 'rgba(253, 186, 116, 0.65)';
+            ctx.beginPath();
+            ctx.moveTo(x0 + perpX * 0.9, y0 + perpY * 0.9);
+            ctx.lineTo(ox, oy);
+            ctx.lineTo(x0 - perpX * 0.9, y0 - perpY * 0.9);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Electric-blue gas jet tongue!
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.94)';
+          ctx.beginPath();
+          ctx.moveTo(x0 + perpX, y0 + perpY);
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(x0 - perpX, y0 - perpY);
+          ctx.closePath();
+          ctx.fill();
+
+          // White-cyan hot ignition port core
+          ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
+          ctx.beginPath();
+          ctx.arc(x0 + Math.cos(ang) * 1.2, y0 + Math.sin(ang) * 1.2, 1.15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      };
+
+      // Ring 1 (Inner Ring: active Lv 1..6)
+      drawFlameRing(10, 0.22, br * (0.14 + fl * 0.03), false);
+      // Ring 2 (Middle Ring: active Lv 2..6)
+      if (fl >= 2) drawFlameRing(16, 0.48, br * (0.15 + (fl - 1) * 0.042), fl >= 5);
+      // Ring 3 (Outer Semawar Crown: active Lv 4..6!)
+      if (fl >= 4) drawFlameRing(22, 0.74, br * (0.18 + (fl - 3) * 0.065), fl >= 5);
+    }
+
+    // Crisp micro-label in bottom corner of Kompor Mawar
+    const tagTxt = !hasGas ? '⚠️ LPG HABIS' : lit ? `API ${fl} • ${Math.round(state.griddle.temp)}°C` : 'Kompor MATI';
+    ctx.fillStyle = !hasGas ? 'rgba(153, 27, 27, 0.92)' : 'rgba(12, 8, 6, 0.78)';
+    ctx.beginPath(); ctx.roundRect(rect.x + 3, rect.y + rect.h - 13, Math.min(rect.w - 6, 86), 11, 3.5); ctx.fill();
+    ctx.fillStyle = !hasGas ? '#fecaca' : fl >= 5 ? '#fdba74' : lit ? '#7dd3fc' : '#cbd5e1';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    this._drawFitText(ctx, tagTxt, rect.x + 6, rect.y + rect.h - 7.3, Math.min(rect.w - 12, 80), 7.4, 5.6, 900);
+
+    ctx.restore();
+    ctx.strokeStyle = fl >= 5 ? '#f97316' : lit ? '#38bdf8' : 'rgba(217, 169, 98, 0.36)';
+    ctx.lineWidth = lit ? 1.6 : 1.2;
+    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 8); ctx.stroke();
+  }
+
+  _drawStoveBayAndLpg(ctx, L, state) {
+    const { lpgTank, oilTank, burnerFlameZone } = L;
+    ctx.save();
+
+    // 1. Authentic Circular Kompor Gas Mawar Burner with live 3-ring flame animation!
+    this._drawKomporMawarBurner(ctx, burnerFlameZone, state);
+
+    // 2. LPG Tank Gauge Card (real lpgMelon / lpgBright sprite)
     const pct = Math.round(state.save.lpgPercent), isUpgraded = (state.save.upgrades.lpg_tank || 1) >= 3, isLow = pct <= 20;
-    ctx.fillStyle = 'rgba(16, 20, 18, 0.92)';
+    ctx.fillStyle = 'rgba(18, 16, 14, 0.94)';
     ctx.strokeStyle = isLow ? '#ff5252' : (isUpgraded ? '#f472b6' : '#4ade80');
     ctx.lineWidth = isLow ? 2 : 1.3;
-    ctx.beginPath(); ctx.roundRect(lpgTank.x, lpgTank.y, lpgTank.w, lpgTank.h, 9); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(lpgTank.x, lpgTank.y, lpgTank.w, lpgTank.h, 8); ctx.fill(); ctx.stroke();
 
-    const lpgImgW = Math.min(30, Math.round(lpgTank.w * 0.30));
+    const lpgImgW = Math.min(26, Math.round(lpgTank.w * 0.30));
     const lpgImg = sprites.get(isUpgraded ? 'lpgBright' : 'lpgMelon');
     if (lpgImg) this._drawFit(ctx, lpgImg, lpgTank.x + 2 + lpgImgW / 2, lpgTank.y + lpgTank.h / 2, lpgImgW, lpgTank.h - 4);
 
-    const tx = lpgTank.x + lpgImgW + 4, tw = Math.max(24, lpgTank.w - lpgImgW - 8);
+    const tx = lpgTank.x + lpgImgW + 3, tw = Math.max(20, lpgTank.w - lpgImgW - 6);
     ctx.fillStyle = isLow ? '#ff8a80' : '#dcfce7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `LPG ${pct}%`, tx, lpgTank.y + lpgTank.h * 0.24, tw, 8.8, 6.5, 800);
-    const barY = Math.round(lpgTank.y + lpgTank.h * 0.46);
-    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(tx, barY, tw, 5.5, 3); ctx.fill();
+    this._drawFitText(ctx, `LPG ${pct}%`, tx, lpgTank.y + lpgTank.h * 0.24, tw, 8.4, 5.8, 800);
+    const barY = Math.round(lpgTank.y + lpgTank.h * 0.48);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(tx, barY, tw, 5, 2.5); ctx.fill();
     ctx.fillStyle = pct > 35 ? '#4ade80' : pct > 15 ? '#facc15' : '#ef4444';
-    ctx.beginPath(); ctx.roundRect(tx, barY, Math.max(2, tw * (pct / 100)), 5.5, 3); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(tx, barY, Math.max(2, tw * (pct / 100)), 5, 2.5); ctx.fill();
     ctx.fillStyle = isLow ? '#fde047' : '#a7f3d0';
-    this._drawFitText(ctx, pct <= 25 && state.save.stock.lpg > 0 ? 'Ganti!' : `Stok: ${state.save.stock.lpg}`, tx, lpgTank.y + lpgTank.h * 0.78, tw, 8.2, 6.4, 700);
+    this._drawFitText(ctx, pct <= 25 && state.save.stock.lpg > 0 ? 'Ganti!' : `Stok:${state.save.stock.lpg}`, tx, lpgTank.y + lpgTank.h * 0.78, tw, 7.8, 5.6, 700);
 
-    // DEDICATED MINYAK GORENG BAR CARD (right beside LPG Tank — tap anytime to pour fresh oil into wok!)
+    // 3. Dedicated Minyak Goreng Gauge Card (real bottles sprite — tap to pour fresh oil!)
     if (oilTank) {
       const oPct = Math.max(0, Math.min(100, Math.round(state.save.wokOilPct ?? 82)));
       const oStock = state.save.stock.oil ?? 0;
       const oLow = oPct <= 22 || oStock <= 4;
-      ctx.fillStyle = 'rgba(22, 18, 12, 0.94)';
+      ctx.fillStyle = 'rgba(24, 16, 10, 0.95)';
       ctx.strokeStyle = oLow ? '#ef4444' : '#f59e0b';
       ctx.lineWidth = oLow ? 2 : 1.3;
-      ctx.beginPath(); ctx.roundRect(oilTank.x, oilTank.y, oilTank.w, oilTank.h, 9); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(oilTank.x, oilTank.y, oilTank.w, oilTank.h, 8); ctx.fill(); ctx.stroke();
 
-      const botW = Math.min(26, Math.round(oilTank.w * 0.27));
+      const botW = Math.min(22, Math.round(oilTank.w * 0.27));
       const botSpr = sprites.get((state.save.upgrades.pernak_pernik || 1) >= 2 ? 'bottlesPro' : 'bottles');
-      if (botSpr) this._drawFit(ctx, botSpr, oilTank.x + 2 + botW / 2, oilTank.y + oilTank.h / 2, botW, oilTank.h - 6);
+      if (botSpr) this._drawFit(ctx, botSpr, oilTank.x + 2 + botW / 2, oilTank.y + oilTank.h / 2, botW, oilTank.h - 5);
 
-      const ox = oilTank.x + botW + 4, ow = Math.max(24, oilTank.w - botW - 8);
+      const ox = oilTank.x + botW + 3, ow = Math.max(20, oilTank.w - botW - 6);
       ctx.fillStyle = oLow ? '#fca5a5' : '#fef3c7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      this._drawFitText(ctx, `Minyak ${oPct}%`, ox, oilTank.y + oilTank.h * 0.24, ow, 8.6, 6.0, 800);
-      const oBarY = Math.round(oilTank.y + oilTank.h * 0.46);
-      ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(ox, oBarY, ow, 5.5, 3); ctx.fill();
+      this._drawFitText(ctx, `Minyak ${oPct}%`, ox, oilTank.y + oilTank.h * 0.24, ow, 8.2, 5.6, 800);
+      const oBarY = Math.round(oilTank.y + oilTank.h * 0.48);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.roundRect(ox, oBarY, ow, 5, 2.5); ctx.fill();
       ctx.fillStyle = oPct > 40 ? '#fbbf24' : oPct > 20 ? '#fb923c' : '#ef4444';
-      ctx.beginPath(); ctx.roundRect(ox, oBarY, Math.max(2, ow * (oPct / 100)), 5.5, 3); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(ox, oBarY, Math.max(2, ow * (oPct / 100)), 5, 2.5); ctx.fill();
       ctx.fillStyle = oLow ? '#fde047' : '#fde68a';
-      const subLbl = oStock <= 0 ? 'Beli 🏪!' : oPct <= 30 ? 'Tuang 🛢️!' : `Stok: ${oStock}`;
-      this._drawFitText(ctx, subLbl, ox, oilTank.y + oilTank.h * 0.78, ow, 8.0, 6.0, 700);
+      const subLbl = oStock <= 0 ? 'Beli!' : oPct <= 30 ? 'Tuang!' : `Stok:${oStock}`;
+      this._drawFitText(ctx, subLbl, ox, oilTank.y + oilTank.h * 0.78, ow, 7.6, 5.6, 700);
     }
     ctx.restore();
   }
@@ -2000,7 +2064,6 @@ export class GameRenderer {
     this._drawCutBoardStation(ctx, L.cutZone, state, hands);
     this._drawMartabakBoxStack(ctx, L.boxZone, state);
     this._drawPlateBtn(ctx, L.trashBtn, '🗑️ Buang', false, true);
-    this._drawFlameButtons(ctx, L, state);
     ctx.restore();
   }
 
@@ -2062,7 +2125,7 @@ export class GameRenderer {
       const stoveOff = (state.griddle?.flameLevel || 0) === 0 && (state.griddle?.temp || 32) < 85;
       const onlineOn = !!state.save.onlineSellingEnabled;
       const quietMsg = stoveOff
-        ? '🔥 Kompor masih MATI — ketuk api Kecil/Sedang/Besar di bawah untuk panaskan wajan!'
+        ? '🔥 Kompor masih MATI — tekan Api 1–6 di bawah kompor untuk panaskan wajan!'
         : !onlineOn
           ? '🌙 Lapak sedang sepi... ketuk 📱 OFF di atas untuk aktifkan Jual Online!'
           : '📱 Jual Online AKTIF • Menunggu pembeli mampir atau pesanan Online masuk...';
@@ -2107,14 +2170,15 @@ export class GameRenderer {
       });
     }
 
-    const hdrW = Math.min(Math.round(rack.w * 0.34), 98);
+    const hdrW = L.isLand ? Math.min(136, Math.round(rack.w * 0.20)) : Math.min(Math.round(rack.w * 0.34), 98);
     ctx.fillStyle = isPackingPhase ? '#86efac' : (nextPrep?.isNextCustomer ? '#7dd3fc' : '#fde047');
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const nameMax = L.isLand ? 14 : 8;
     const hdrTxt = isPackingPhase
       ? `📦 Tambah Ori:`
       : nextPrep && wokBusy && nextPrep.isNextCustomer
-        ? `➡️ ${nextPrep.customer.style.name.slice(0, 7)}:`
-        : `📋 ${front.style.name.slice(0, 7)} (${stagedCount}/${front.qtyWanted})`;
+        ? `➡️ ${nextPrep.customer.style.name.slice(0, nameMax)}:`
+        : `📋 ${front.style.name.slice(0, nameMax)} (${stagedCount}/${front.qtyWanted})`;
     this._drawFitText(ctx, hdrTxt, rack.x + 5, rack.cy + 0.5, hdrW - 6, 7.6, 5.4, 900);
 
     const areaX = rack.x + hdrW + 2;
@@ -2402,10 +2466,10 @@ export class GameRenderer {
       }
       ctx.restore();
 
-      const flName = (FLAME_LEVELS[state.griddle.flameLevel] || FLAME_LEVELS[0]).short;
+      const flObj = FLAME_LEVELS[state.griddle.flameLevel] || FLAME_LEVELS[0];
       const heatTxt = state.griddle.flameLevel === 0 && temp >= 92
         ? `♨️Sisa ${Math.round(temp)}°`
-        : temp < 92 ? '❄️Dingin' : `🔥${flName} ${Math.round(temp)}°`;
+        : temp < 92 ? '❄️Dingin' : `🔥A${flObj.level} ${Math.round(temp)}°`;
       let txt, bg, fg;
       if (slot.stage === 'frying1') {
         if (isBurnDanger) { txt = `⚠️ BALIK! ${Math.round(cook)}% (${tier.badge}${batchTag})`; bg = '#b91c1c'; fg = '#fef08a'; }
