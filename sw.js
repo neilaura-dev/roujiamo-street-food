@@ -1,4 +1,4 @@
-const CACHE_NAME = 'martabak-telor-sim-v59';
+const CACHE_NAME = 'martabak-telor-sim-v60';
 const STATIC_IMAGES = [
   './icon.svg',
   './img/icon-192.png',
@@ -80,6 +80,7 @@ self.addEventListener('fetch', (event) => {
     || url.pathname.endsWith('.html')
     || url.pathname.endsWith('.css')
     || url.pathname.endsWith('.js')
+    || url.pathname.endsWith('.webmanifest')
     || url.pathname.endsWith('/');
 
   // NETWORK-FIRST for HTML/CSS/JS so updates ALWAYS appear immediately on mobile without stale cache!

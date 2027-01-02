@@ -56,6 +56,17 @@ html, body {
   box-shadow: 0 0 80px rgba(0, 0, 0, 0.85);
 }
 
+/* Automatic 90deg Virtual Landscape on Portrait Phones (works even if Auto-Rotate is OFF or on iOS Safari!) */
+body.force-landscape #app-shell {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  max-width: none;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
 #game-canvas {
   display: block;
   width: 100%;
@@ -642,7 +653,7 @@ button {
 .modal-sheet {
   width: 100%;
   max-width: 460px;
-  max-height: 88dvh;
+  max-height: 92%;
   display: flex;
   flex-direction: column;
   border-radius: 20px;
@@ -1330,6 +1341,11 @@ button {
     max-height: min(220px, calc(100% - 92px));
   }
 }
+#app-shell.is-landscape .quick-menu-popover {
+  bottom: 54px;
+  width: min(380px, calc(100% - 16px));
+  max-height: min(220px, calc(100% - 92px));
+}
 .qmp-head {
   display: flex;
   align-items: center;
@@ -1540,87 +1556,121 @@ button {
   line-height: 1.35;
 }
 
-/* PANORAMIC HORIZONTAL (LANDSCAPE) PRIMARY GEROBAK MODE! */
-@media (min-aspect-ratio: 11/10) {
-  #app-shell {
-    max-width: min(980px, 100vw);
-  }
-  #hud-bar {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    top: max(2px, env(safe-area-inset-top));
-    left: 6px;
-    right: 6px;
-  }
-  .hud-row {
-    width: auto;
-  }
-  .hud-row-top {
-    gap: 4px;
-    flex-shrink: 0;
-  }
-  .hud-row-actions {
-    gap: 3px;
-    flex: 1;
-    max-width: 440px;
-    justify-content: flex-end;
-  }
-  .hud-pill {
-    padding: 2.5px 6px;
-    font-size: 10px;
-  }
-  .hud-action-btn {
-    height: 23px;
-    font-size: 9.8px;
-    padding: 0 5px;
-    flex: 0 1 auto;
-  }
-  .hud-icon-btn {
-    width: 23px;
-    height: 23px;
-    font-size: 11px;
-  }
-  .event-banner {
-    display: none;
-  }
-  #app-shell.dok-on #game-canvas {
-    height: calc(100% - 50px);
-  }
-  #dok-bahan {
-    height: 50px;
-    padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px));
-    gap: 5px;
-  }
-  #dok-bahan button {
-    min-height: 40px;
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 5px;
-    padding: 2px 5px;
-    font-size: 10px;
-  }
-  #dok-bahan button.dok-menu-btn,
-  #dok-bahan button.dok-qty-btn {
-    justify-content: center;
-    gap: 6px;
-    padding: 2px 8px;
-  }
-  #dok-bahan button.dok-qty-btn .dok-lbl {
-    width: auto;
-  }
-  #dok-bahan .dok-thumb-wrap {
-    width: 34px;
-    height: 34px;
-    flex-shrink: 0;
-  }
-  #dok-bahan .dok-lbl {
-    text-align: left;
-    font-size: 10.5px;
-  }
-  .modal-sheet {
-    max-width: 640px;
-    max-height: 94dvh;
-  }
+/* PANORAMIC HORIZONTAL (LANDSCAPE) PRIMARY GEROBAK MODE — works BOTH natively & via 90deg CSS Virtual Landscape! */
+#app-shell.is-landscape {
+  max-width: min(980px, 100vw);
+}
+body.force-landscape #app-shell.is-landscape {
+  max-width: none;
+}
+#app-shell.is-landscape #hud-bar {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  top: max(2px, env(safe-area-inset-top));
+  left: 6px;
+  right: 6px;
+}
+body.force-landscape #app-shell.is-landscape #hud-bar {
+  top: 3px;
+  left: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-bottom));
+}
+#app-shell.is-landscape .hud-row {
+  width: auto;
+}
+#app-shell.is-landscape .hud-row-top {
+  gap: 4px;
+  flex-shrink: 0;
+}
+#app-shell.is-landscape .hud-row-actions {
+  gap: 3px;
+  flex: 1;
+  max-width: 460px;
+  justify-content: flex-end;
+}
+#app-shell.is-landscape .hud-pill {
+  padding: 2.5px 6px;
+  font-size: 10px;
+}
+#app-shell.is-landscape .hud-action-btn {
+  height: 23px;
+  font-size: 9.8px;
+  padding: 0 5px;
+  flex: 0 1 auto;
+}
+#app-shell.is-landscape .hud-icon-btn {
+  width: 23px;
+  height: 23px;
+  font-size: 11px;
+}
+#app-shell.is-landscape .event-banner {
+  display: none;
+}
+#app-shell.is-landscape.dok-on #game-canvas {
+  height: calc(100% - 50px);
+}
+#app-shell.is-landscape #dok-bahan {
+  height: 50px;
+  padding: 3px 6px calc(3px + env(safe-area-inset-bottom, 0px));
+  gap: 5px;
+}
+body.force-landscape #app-shell.is-landscape #dok-bahan {
+  padding: 3px max(8px, env(safe-area-inset-bottom, 0px)) 3px max(8px, env(safe-area-inset-top, 0px));
+}
+#app-shell.is-landscape #dok-bahan button {
+  min-height: 40px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 2px 5px;
+  font-size: 10px;
+}
+#app-shell.is-landscape #dok-bahan button.dok-menu-btn,
+#app-shell.is-landscape #dok-bahan button.dok-qty-btn {
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 8px;
+}
+#app-shell.is-landscape #dok-bahan button.dok-qty-btn .dok-lbl {
+  width: auto;
+}
+#app-shell.is-landscape #dok-bahan .dok-thumb-wrap {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+#app-shell.is-landscape #dok-bahan .dok-lbl {
+  text-align: left;
+  font-size: 10.5px;
+}
+#app-shell.is-landscape .overlay {
+  padding: 8px;
+}
+#app-shell.is-landscape .title-card {
+  max-width: 540px;
+  padding: 12px 16px 12px;
+  max-height: 94%;
+  overflow-y: auto;
+}
+#app-shell.is-landscape .game-title {
+  font-size: 21px;
+  margin-bottom: 4px;
+}
+#app-shell.is-landscape .game-title span {
+  font-size: 12.5px;
+}
+#app-shell.is-landscape .game-subtitle {
+  font-size: 11px;
+  margin-bottom: 8px;
+}
+#app-shell.is-landscape .modal-sheet {
+  max-width: 640px;
+  max-height: 94%;
+}
+#app-shell.is-landscape .tab-btn,
+#app-shell.is-landscape .prep-tab-btn,
+#app-shell.is-landscape .emp-tab-btn {
+  font-size: 10.5px;
 }

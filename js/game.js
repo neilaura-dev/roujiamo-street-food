@@ -266,11 +266,13 @@ let currentEmpireTab = 'branches';
 
 const pointer = { down: false, startX: 0, startY: 0, startZone: null, swipeConsumed: false };
 
+let isForceLandscape = false;
+let userPrefersPortrait = false;
+
 function syncHudClearance() {
   if (!hudBar || hudBar.classList.contains('hidden')) return;
-  const shellRect = canvas.parentElement.getBoundingClientRect();
-  const hudRect = hudBar.getBoundingClientRect();
-  const clearPx = Math.max(24, Math.round(hudRect.bottom - shellRect.top + 3));
+  // Use pre-transform local DOM offsets so clearance stays exact even in 90deg CSS Virtual Landscape!
+  const clearPx = Math.max(24, Math.round((hudBar.offsetTop || 3) + (hudBar.offsetHeight || 24) + 3));
   if (Math.abs((renderer.safeTop || 36) - clearPx) > 1) {
     renderer.setSafeTop(clearPx);
     renderer.computeLayout(viewW, viewH);
@@ -281,7 +283,7 @@ if (typeof ResizeObserver !== 'undefined' && hudBar) {
   new ResizeObserver(() => syncHudClearance()).observe(hudBar);
 }
 
-// Tombol Putar Layar Horizontal / Fullscreen di HUD (bebas rotasi, tanpa layar blokir portrait!)
+// Otomatis Horizontal (Native Hardware Landscape + Fallback 90deg Virtual Landscape untuk HP dengan Auto-Rotate OFF / iOS!)
 const dokEl = document.getElementById('dok-bahan');
 const quickMenuPopover = document.getElementById('quick-menu-popover');
 const qmpList = document.getElementById('qmp-list');
@@ -289,44 +291,78 @@ const qmpQtyLbl = document.getElementById('qmp-qty-lbl');
 const btnQmpClose = document.getElementById('btn-qmp-close');
 const btnQmpEdit = document.getElementById('btn-qmp-edit');
 const btnRotateScreen = document.getElementById('btn-rotate-screen');
+
+async function tryEnterNativeLandscape() {
+  if (userPrefersPortrait) return;
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    }
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      await screen.orientation.lock('landscape');
+    }
+  } catch { /* fallback seamlessly to 90deg CSS Virtual Landscape! */ }
+  setTimeout(resizeCanvas, 160);
+}
+
 if (btnRotateScreen) {
   btnRotateScreen.addEventListener('click', async () => {
     sound.init();
-    try {
-      const isLandNow = (window.innerWidth || 0) > (window.innerHeight || 0);
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      }
-      if (screen.orientation && typeof screen.orientation.lock === 'function') {
-        await screen.orientation.lock(isLandNow ? 'portrait' : 'landscape');
-        showToast(isLandNow ? '📱 Layar diputar ke Portrait' : '📱 Layar diputar ke Horizontal!');
-      } else {
-        showToast('🔄 Aktifkan Rotasi Otomatis di HP lalu miringkan layar!', 2600);
-      }
-    } catch {
-      showToast('🔄 Aktifkan Rotasi Otomatis di HP lalu miringkan layar!', 2600);
+    const currentlyLandscape = isForceLandscape || ((window.innerWidth || 0) >= (window.innerHeight || 0));
+    if (currentlyLandscape) {
+      userPrefersPortrait = true;
+      try {
+        if (screen.orientation && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
+        if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+      } catch { /* ignore */ }
+      resizeCanvas();
+      showToast('📱 Mode Portrait', 1800);
+    } else {
+      userPrefersPortrait = false;
+      resizeCanvas();
+      await tryEnterNativeLandscape();
+      showToast('📱 Mode Horizontal!', 1800);
     }
-    setTimeout(resizeCanvas, 200);
   });
 }
 
 function resizeCanvas() {
   if (appShell) appShell.classList.toggle('dok-on', state.mode === 'playing'); /* dok bahan di bawah saat main */
   if (state.mode !== 'playing') closeQuickMenuPopover();
-  // Lock #app-shell height strictly to real visible viewport (works cleanly on 360px-tall mobile landscape screens!)
+
+  const vvW = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+  const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const realW = Math.max(280, Math.floor(Math.min(window.innerWidth || vvW, vvW)));
+  const realH = Math.max(280, Math.floor(Math.min(window.innerHeight || vvH, vvH)));
+  const nativeLandscape = realW >= realH;
+
+  // Jika HP tegak (portrait) & pemain tidak memilih portrait -> otomatis putar 90deg Horizontal penuh!
+  // Begitu HP benar-benar miring secara hardware (nativeLandscape) -> otomatis matikan CSS rotate dan pakai layar lebar asli!
+  isForceLandscape = !nativeLandscape && !userPrefersPortrait;
+  const effectiveLandscape = nativeLandscape || isForceLandscape;
+
+  document.body.classList.toggle('force-landscape', isForceLandscape);
   if (appShell) {
-    const vvH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    const realH = Math.max(280, Math.floor(Math.min(window.innerHeight || vvH, vvH)));
-    appShell.style.height = `${realH}px`;
+    appShell.classList.toggle('is-landscape', effectiveLandscape);
+    if (isForceLandscape) {
+      appShell.style.width = `${realH}px`;
+      appShell.style.height = `${realW}px`;
+    } else {
+      appShell.style.width = '';
+      appShell.style.height = `${realH}px`;
+    }
   }
-  const safeBot = safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0;
+
+  const safeBot = isForceLandscape ? 0 : (safeBottomProbe ? Math.round(safeBottomProbe.getBoundingClientRect().height || 0) : 0);
   renderer.setSafeBottom(safeBot);
-  const rect = canvas.getBoundingClientRect();
+  // Use clientWidth/clientHeight so rotated canvas reads true pre-transform local dimensions (e.g. 844x340)!
+  const cw = canvas.clientWidth || (isForceLandscape ? realH : realW);
+  const ch = canvas.clientHeight || (isForceLandscape ? realW : realH);
   // Cap DPR to 1.5 on phones (cuts GPU pixel fill work by 44% -> keeps phone cool while razor-sharp!)
-  const maxDpr = (window.innerWidth || 400) <= 900 ? 1.5 : 2;
+  const maxDpr = Math.min(realW, realH) <= 900 ? 1.5 : 2;
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-  viewW = Math.max(300, Math.round(rect.width));
-  viewH = Math.max(280, Math.round(rect.height));
+  viewW = Math.max(300, Math.round(cw));
+  viewH = Math.max(240, Math.round(ch));
   canvas.width = Math.round(viewW * dpr);
   canvas.height = Math.round(viewH * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -737,8 +773,9 @@ function dokTap(id, btn) {
   closeQuickMenuPopover();
   const item = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS].find((x) => x.id === id);
   if (!item) return;
-  const r = btn.getBoundingClientRect(), c = canvas.getBoundingClientRect();
-  actionTapTrayBasin({ ...item, cx: r.left + r.width / 2 - c.left, cy: r.top + r.height / 2 - c.top });
+  const r = btn.getBoundingClientRect();
+  const pt = getCanvasPos({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+  actionTapTrayBasin({ ...item, cx: pt.x, cy: pt.y });
   syncDokBahanState();
 }
 function syncDokBahanState() {
@@ -1042,7 +1079,17 @@ function actionDiscardBun() {
 }
 
 // ==================== POINTER INPUT ====================
-function getCanvasPos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function getCanvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  if (isForceLandscape) {
+    // Inverse 90deg clockwise rotation: local +X runs downward (+clientY), local +Y runs leftward (-clientX)
+    return {
+      x: (e.clientY - r.top) * (viewW / Math.max(1, r.height)),
+      y: (r.right - e.clientX) * (viewH / Math.max(1, r.width))
+    };
+  }
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
 
 canvas.addEventListener('pointerdown', (e) => {
   if (state.mode !== 'playing') return;
@@ -1198,7 +1245,7 @@ function resumeFromLastSession() {
   if (res.ok && res.mode === 'playing') {
     prepModal.classList.add('hidden');
     hudBar.classList.remove('hidden');
-    syncHudClearance();
+    resizeCanvas();
     updateHud();
     showToast('▶ Melanjutkan permainan tepat dari posisi terakhir!', 2200);
   } else {
@@ -1278,20 +1325,20 @@ btnPrepRestockAll.addEventListener('click', () => {
 });
 
 btnOpenCart.addEventListener('click', () => {
-  sound.init(); requestScreenWakeLock();
+  sound.init(); requestScreenWakeLock(); tryEnterNativeLandscape();
   prepModal.classList.add('hidden');
   hudBar.classList.remove('hidden');
   state.openCartShift();
   sound.setBgmMode(state.rt?.events?.isNewYearEvent ? 'newyear' : 'cozy');
-  syncHudClearance();
+  resizeCanvas();
   updateHud();
   const moodTxt = state.getShiftMoodLabel ? state.getShiftMoodLabel() : '';
   showToast(`🔥 Lapak buka (${state.rt.clockText})! Kompor masih MATI — nyalakan api LPG dulu! • ${moodTxt}`, 3200);
 });
 
-btnStartPlay.addEventListener('click', () => openHomeHub(true));
+btnStartPlay.addEventListener('click', () => { tryEnterNativeLandscape(); openHomeHub(true); });
 btnContinuePlay.addEventListener('click', () => {
-  sound.init(); requestScreenWakeLock();
+  sound.init(); requestScreenWakeLock(); tryEnterNativeLandscape();
   if (state.save.sessionSnapshot) resumeFromLastSession();
   else openHomeHub(false);
 });
@@ -3463,7 +3510,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=59').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=60').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });
