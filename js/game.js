@@ -3712,7 +3712,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=62').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=63').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

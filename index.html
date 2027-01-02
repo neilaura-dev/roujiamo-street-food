@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Martabak Telor Kaki Lima — Kuliner Indonesia Go Global</title>
-  <link rel="manifest" href="./manifest.webmanifest?v=62" />
+  <link rel="manifest" href="./manifest.webmanifest?v=63" />
   <link rel="icon" type="image/png" sizes="192x192" href="./img/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./img/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=62" />
+  <link rel="stylesheet" href="./styles.css?v=63" />
 </head>
 <body>
   <div id="safe-bottom-probe" aria-hidden="true"></div>
@@ -73,31 +73,35 @@
 
     <div id="event-toast" class="event-toast hidden"></div>
 
-    <!-- Start Overlay (Save-protected: existing players continue seamlessly!) -->
+    <!-- Start Overlay (Save-protected: existing players continue seamlessly! Zero-scroll 2-col in Landscape!) -->
     <section id="start-overlay" class="overlay">
       <div class="title-card">
-        <div class="lantern-row" aria-hidden="true">
-          <span class="mini-lantern">🇮🇩</span>
-          <span class="signboard-cn">MARTABAK TELOR SAPI GO GLOBAL</span>
-          <span class="mini-lantern">🥚</span>
+        <div class="title-col-left">
+          <div class="lantern-row" aria-hidden="true">
+            <span class="mini-lantern">🇮🇩</span>
+            <span class="signboard-cn">MARTABAK TELOR SAPI GO GLOBAL</span>
+            <span class="mini-lantern">🥚</span>
+          </div>
+          <img class="title-logo-img" src="./img/icon-512.png" alt="Logo Martabak Telor Sapi Kaki Lima" />
+          <h1 class="game-title">MARTABAK TELOR SAPI<br/><span>Gerobak Kaki Lima Indonesia</span></h1>
         </div>
-        <img src="./img/icon-512.png" alt="Logo Martabak Telor Sapi Kaki Lima" style="width:94px;height:94px;object-fit:cover;border-radius:22px;border:2.5px solid #fbbf24;margin:0 auto 8px;display:block;box-shadow:0 10px 24px rgba(0,0,0,0.65),0 0 18px rgba(251,191,36,0.32);" />
-        <h1 class="game-title">MARTABAK TELOR SAPI<br/><span>Gerobak Kaki Lima Indonesia</span></h1>
-        <p class="game-subtitle" id="start-rt-info">
-          <strong>Simulasi Martabak Telor Sapi Realistis:</strong> Belanja Pasar di Rumah, masak dadakan 1P/2P/3P, goreng wajan besi datar (panas sisa minyak!), asisten dapur anti-gosong, kursi payung tunggu &amp; <strong>Auto-Save Cloud Firestore</strong>!
-        </p>
+        <div class="title-col-right">
+          <p class="game-subtitle" id="start-rt-info">
+            <strong>Simulasi Martabak Telor Sapi Realistis:</strong> Belanja Pasar di Rumah, masak dadakan 1P/2P/3P, goreng wajan besi datar (panas sisa minyak!), asisten dapur anti-gosong, kursi payung tunggu &amp; <strong>Auto-Save Cloud Firestore</strong>!
+          </p>
 
-        <div class="title-actions">
-          <button id="btn-continue-play" class="btn-primary hidden">▶ Lanjut Permainan • <span id="continue-money">Rp 0</span></button>
-          <button id="btn-start-play" class="btn-primary">🏠 Masuk ke Rumah &amp; Persiapan</button>
-          <button id="btn-start-cloud" class="btn-secondary" type="button">☁️ Pulihkan Save Cloud (Firestore)</button>
+          <div class="title-actions">
+            <button id="btn-continue-play" class="btn-primary hidden">▶ Lanjut Permainan • <span id="continue-money">Rp 0</span></button>
+            <button id="btn-start-play" class="btn-primary">🏠 Masuk ke Rumah &amp; Persiapan</button>
+            <button id="btn-start-cloud" class="btn-secondary" type="button">☁️ Pulihkan Save Cloud (Firestore)</button>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- HOME / MENU HUB (Stays at Home after closing cart — Full Market Shopping ONLY unlocked at Home!) -->
+    <!-- HOME / MENU HUB (Zero-scroll 2-column Horizontal Dashboard — tombol Buka Lapak selalu terlihat tanpa scroll!) -->
     <section id="prep-modal" class="overlay hidden">
-      <div class="modal-sheet">
+      <div class="modal-sheet prep-sheet">
         <div class="modal-header">
           <div>
             <h2 id="prep-date-title">🏠 Di Rumah • Menu &amp; Pasar</h2>
@@ -106,48 +110,54 @@
           <button id="btn-prep-cloud" class="prep-badge" type="button" title="Cloud Save Firestore">☁️ Cloud</button>
         </div>
 
-        <div class="prep-checklist">
-          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin-bottom:6px;">
-            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
-              <span class="prep-section-title" style="margin:0;">⏰ <strong class="gold-text" id="prep-rt-clock">18.00 WIB</strong></span>
-              <button id="btn-hour-minus" class="price-step-btn" style="padding:2px 6px;" title="Mundur 1 jam">-1j</button>
-              <button id="btn-hour-plus" class="price-step-btn" style="padding:2px 6px;" title="Maju 1 jam">+1j</button>
-              <span id="prep-rt-weather" style="font-size:11px;color:var(--muted);">☀️ 29°C</span>
+        <div class="prep-body-grid">
+          <div class="prep-left-pane">
+            <div class="prep-checklist">
+              <div class="prep-top-controls">
+                <div class="prep-clock-group">
+                  <span class="prep-section-title" style="margin:0;">⏰ <strong class="gold-text" id="prep-rt-clock">18.00 WIB</strong></span>
+                  <button id="btn-hour-minus" class="price-step-btn" style="padding:2px 6px;" title="Mundur 1 jam">-1j</button>
+                  <button id="btn-hour-plus" class="price-step-btn" style="padding:2px 6px;" title="Maju 1 jam">+1j</button>
+                  <span id="prep-rt-weather" style="font-size:10.5px;color:var(--muted);">☀️ 29°C</span>
+                </div>
+                <div class="prep-nav-group">
+                  <button id="btn-prep-wallet" class="price-step-btn">💙 Dompet</button>
+                  <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
+                  <button id="btn-prep-empire" class="price-step-btn">🏢 Bisnis</button>
+                </div>
+              </div>
+              <div class="prep-home-note">
+                🏠 <strong id="prep-home-name" style="color:var(--gold-soft);">Kos Petakan</strong> • Belanja Pasar lengkap di sini (saat jualan hanya darurat Telur/Minyak/LPG).
+              </div>
+              <div id="prep-event-strip" class="prep-event-strip hidden"></div>
+              <div class="prep-btn-grid">
+                <button id="prep-veggies" class="prep-task-btn">⚪ Rendam Kulit</button>
+                <button id="prep-broth" class="prep-task-btn">🔪 Rajang D.Bwg</button>
+                <button id="prep-chili" class="prep-task-btn">🧅 Bwg Goreng</button>
+              </div>
+              <span id="prep-status-badge" class="hidden">0/3</span>
             </div>
-            <div style="display:flex; gap:4px; flex-wrap:wrap;">
-              <button id="btn-prep-wallet" class="price-step-btn">💙 Dompet</button>
-              <button id="btn-prep-worldmap" class="price-step-btn">🗺️ <span id="prep-city-label">Jakarta</span></button>
-              <button id="btn-prep-empire" class="price-step-btn">🏢 Bisnis</button>
+
+            <div class="modal-footer prep-footer">
+              <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja Pasar</button>
+              <button id="btn-open-cart" class="btn-primary">🔥 Buka Lapak (<span id="btn-open-hour-txt">18.00</span>)</button>
             </div>
           </div>
-          <div style="font-size:10.5px; color:var(--muted); margin-bottom:5px;">
-            🏠 Kamu sedang di <strong id="prep-home-name" style="color:var(--gold-soft);">Kos Petakan</strong>. <strong>Belanja Pasar lengkap hanya di sini!</strong> (Saat jualan hanya bisa beli darurat 🥚 Telur, 🛢️ Minyak &amp; 🟢 Gas LPG di warung).
+
+          <div class="prep-right-pane">
+            <div class="shop-tabs">
+              <button class="prep-tab-btn active" data-tab="restock">🛒 Pasar</button>
+              <button class="prep-tab-btn" data-tab="lapak">📍 Lapak</button>
+              <button class="prep-tab-btn" data-tab="promo">📣 Promo</button>
+              <button class="prep-tab-btn" data-tab="menu">🏷️ Menu</button>
+              <button class="prep-tab-btn" data-tab="staff">👷 Staff</button>
+              <button class="prep-tab-btn" data-tab="motor">🏍️ Motor</button>
+              <button class="prep-tab-btn" data-tab="aset">☂️ Aset</button>
+              <button class="prep-tab-btn" data-tab="upgrades">🔧 Lv10</button>
+            </div>
+
+            <div id="prep-shop-content" class="shop-content"></div>
           </div>
-          <div id="prep-event-strip" class="prep-event-strip hidden"></div>
-          <div class="prep-btn-grid">
-            <button id="prep-veggies" class="prep-task-btn">⚪ Rendam Kulit</button>
-            <button id="prep-broth" class="prep-task-btn">🔪 Rajang D.Bawang</button>
-            <button id="prep-chili" class="prep-task-btn">🧅 Siapkan Bwg Grg</button>
-          </div>
-          <span id="prep-status-badge" class="hidden">0/3</span>
-        </div>
-
-        <div class="shop-tabs">
-          <button class="prep-tab-btn active" data-tab="restock">🛒 Pasar</button>
-          <button class="prep-tab-btn" data-tab="lapak">📍 Lapak</button>
-          <button class="prep-tab-btn" data-tab="promo">📣 Promo</button>
-          <button class="prep-tab-btn" data-tab="menu">🏷️ Menu</button>
-          <button class="prep-tab-btn" data-tab="staff">👷 Staff</button>
-          <button class="prep-tab-btn" data-tab="motor">🏍️ Motor</button>
-          <button class="prep-tab-btn" data-tab="aset">☂️ Aset</button>
-          <button class="prep-tab-btn" data-tab="upgrades">🔧 Lv10</button>
-        </div>
-
-        <div id="prep-shop-content" class="shop-content"></div>
-
-        <div class="modal-footer">
-          <button id="btn-prep-restock-all" class="btn-accent">⚡ Belanja Pasar</button>
-          <button id="btn-open-cart" class="btn-primary">🔥 Buka Lapak (<span id="btn-open-hour-txt">17.00</span>)</button>
         </div>
       </div>
     </section>
@@ -424,6 +434,6 @@
     </section>
   </div>
 
-  <script type="module" src="./js/game.js?v=62"></script>
+  <script type="module" src="./js/game.js?v=63"></script>
 </body>
 </html>
