@@ -124,10 +124,17 @@ export class ParticleSystem {
 
   spawnPopup(x, y, text, color = '#ffe082', size = 15) {
     if (this.popups.length >= 22) this.popups.shift();
+    // Stagger Y cleanly when rapid taps spawn multiple popups near the same station so text never overlaps!
+    let sy = y;
+    for (let guard = 0; guard < 5; guard++) {
+      const clash = this.popups.some((p) => p.life < 0.55 && Math.abs(p.x - x) < 72 && Math.abs(p.y - sy) < 16);
+      if (!clash) break;
+      sy -= 16;
+    }
     this.popups.push({
       x,
-      y,
-      vy: -42,
+      y: sy,
+      vy: -40,
       text,
       color,
       size,

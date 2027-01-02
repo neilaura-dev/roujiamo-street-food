@@ -566,18 +566,25 @@ function actionAddEgg() {
   particles.spawnPopup(L.cupZone.cx, L.cupZone.cy - 12, `🥚 +Telur Ayam (${res.totalEggs}T${tLbl})`, '#fef08a', 11);
 }
 
-/* Dok bahan di bawah layar: tombol bahan yang sama dengan baki atas, dijangkau ibu jari */
+/* Dok bahan cepat di bawah layar: tombol bergambar foto bahan asli + status aktif ✓ & sorotan packing! */
 const dokEl = document.getElementById('dok-bahan');
 function isiDokBahan() {
   if (!dokEl || dokEl.childElementCount) return;
   const semua = [...CUP_INGREDIENTS, ...BOX_CONDIMENTS];
   semua.forEach((it, i) => {
-    if (i === CUP_INGREDIENTS.length) { const sp = document.createElement('span'); sp.className = 'sep'; dokEl.appendChild(sp); }
+    if (i === CUP_INGREDIENTS.length) {
+      const sp = document.createElement('span');
+      sp.className = 'sep';
+      sp.setAttribute('aria-hidden', 'true');
+      dokEl.appendChild(sp);
+    }
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.dok = it.id;
-    b.innerHTML = `${it.short}<small></small>`;
     b.dataset.stockKey = it.stockKey;
+    if (it.kind === 'box_side') b.classList.add('dok-pack-item');
+    const cleanLabel = it.short.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/gu, '') || it.short;
+    b.innerHTML = `<span class="dok-thumb-wrap"><img class="dok-thumb" src="./img/sprites/${it.basinSprite}.png" alt="" loading="lazy" /><small class="dok-stk"></small><span class="dok-chk" aria-hidden="true">✓</span></span><span class="dok-lbl">${cleanLabel}</span>`;
     b.setAttribute('aria-label', it.name);
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); dokTap(it.id, b); });
     dokEl.appendChild(b);
@@ -590,22 +597,37 @@ function dokTap(id, btn) {
   if (!item) return;
   const r = btn.getBoundingClientRect(), c = canvas.getBoundingClientRect();
   actionTapTrayBasin({ ...item, cx: r.left + r.width / 2 - c.left, cy: r.top + r.height / 2 - c.top });
+  syncDokBahanState();
+}
+function syncDokBahanState() {
+  if (!dokEl || !state.save || !state.save.stock) return;
+  const cup = state.mixingCup || {};
+  const cb = state.cutBoard || {};
+  const isPackingNow = cb.stage === 'sliced' || cb.stage === 'boxed';
+  for (const b of dokEl.querySelectorAll('button[data-dok]')) {
+    const id = b.dataset.dok;
+    const small = b.querySelector('.dok-stk');
+    const n = Math.max(0, Math.floor(state.save.stock[b.dataset.stockKey] || 0));
+    const txt = String(n);
+    if (small && small.textContent !== txt) small.textContent = txt;
+    b.classList.toggle('habis', n <= 0);
+    const inUse = (id === 'daging_sapi' && cup.meatType === 'beef')
+      || (id === 'bawang_goreng' && !!cup.hasFriedOnion)
+      || (id === 'daun_bawang' && !!cup.hasScallion)
+      || (id === 'cabai_rawit' && !!cup.hasChili)
+      || (id === 'acar_timun' && !!cb.hasAcar)
+      || (id === 'kecap_manis' && !!cb.hasKecap)
+      || (id === 'sambal_cabai' && !!cb.hasSambal);
+    b.classList.toggle('in-use', inUse);
+    b.classList.toggle('pack-pulse', isPackingNow && b.classList.contains('dok-pack-item') && !inUse && n > 0);
+  }
 }
 let dokTerakhirAktif = null;
 setInterval(() => {
   const aktif = state.mode === 'playing';
   if (aktif !== dokTerakhirAktif) { dokTerakhirAktif = aktif; resizeCanvas(); }
-  // Stok tiap bahan tampil kecil di tombol dok (menggantikan baki atas)
-  if (dokEl && state.save && state.save.stock) {
-    for (const b of dokEl.querySelectorAll('button[data-stock-key]')) {
-      const small = b.querySelector('small');
-      const n = Math.max(0, Math.floor(state.save.stock[b.dataset.stockKey] || 0));
-      const txt = String(n);
-      if (small && small.textContent !== txt) small.textContent = txt;
-      b.classList.toggle('habis', n <= 0);
-    }
-  }
-}, 300);
+  syncDokBahanState();
+}, 250);
 isiDokBahan();
 
 function actionTapTrayBasin(item) {
@@ -1378,15 +1400,23 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     bCard.querySelector('.btn-plus').addEventListener('click', () => { state.setMenuPrice('beef', stepSpec.stepIdr); sound.playBunPickup(); onRefresh(); });
     container.appendChild(bCard);
 
-    // Perbandingan harga jual vs modal (bahan, minyak, gas) per jumlah telur
+    // Perbandingan harga jual vs modal (bahan, minyak, gas) per jumlah telur dalam tabel 4 kolom rapi!
     const cmp = state.getMenuComparison();
     const cmpCard = document.createElement('div');
     cmpCard.className = 'shop-item';
     cmpCard.innerHTML = `
-      <div class="shop-item-info">
-        <div class="shop-item-title">📊 Jual vs Modal per porsi</div>
-        <div class="shop-item-desc">${cmp.map((c) => `${c.telur} telur: jual <strong>${fmt(c.jual)}</strong> • modal ${fmt(c.modal)} • laba ${fmt(c.laba)} (${c.margin}%)`).join('<br>')}</div>
-        <div class="shop-item-desc">Rincian modal 2 telur: ${cmp[0].rincian.map((r) => `${r.name} ${fmt(r.cost)}`).join(' • ')}</div>
+      <div class="shop-item-info" style="width:100%;">
+        <div class="shop-item-title">📊 Jual vs Modal per Porsi (HPP Real)</div>
+        <table class="hpp-table">
+          <thead><tr><th>Porsi</th><th>Jual</th><th>Modal</th><th>Laba</th></tr></thead>
+          <tbody>
+            ${cmp.map((c) => {
+              const cls = c.margin >= 45 ? 'margin-good' : c.margin >= 25 ? 'margin-mid' : 'margin-low';
+              return `<tr><td>🥚 ${c.telur}T</td><td><strong>${fmt(c.jual)}</strong></td><td>${fmt(c.modal)}</td><td><span class="margin-pill ${cls}">${fmt(c.laba)} (${c.margin}%)</span></td></tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+        <div class="shop-item-desc" style="margin-top:5px;">Rincian modal 2T: ${cmp[0].rincian.map((r) => `${r.name} ${fmt(r.cost)}`).join(' • ')}</div>
       </div>
     `;
     container.appendChild(cmpCard);

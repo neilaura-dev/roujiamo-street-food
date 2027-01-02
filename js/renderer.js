@@ -319,7 +319,7 @@ export class GameRenderer {
       h: flameBtnH
     }));
 
-    const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: Math.max(14, stoveBayH - flameBtnH - 2) };
+    const burnerFlameZone = { x: flameBarX, y: stoveBayY, w: flameBarW, h: stoveBayH };
     const glassBtn = { x: w - 82, y: streetH - 22, w: 76, h: 19 };
     // Rest tissue/serbet (or upgraded glass kerupuk jar + teak tissue box) neatly on right side of the front teak counter strip!
     const tissueBox = {
@@ -834,29 +834,37 @@ export class GameRenderer {
       ctx.beginPath(); ctx.roundRect(bx - 1, by + 9, 12, 20 * Math.max(0.45, bagStockRatio), 4); ctx.fill();
     }
 
-    // Authentic Indonesian Gerobak Martabak Blue & Gold Striped Tarpaulin Awning!
-    const roofGrad = ctx.createLinearGradient(0, 0, 0, eaveY);
-    roofGrad.addColorStop(0, '#0a1628');
-    roofGrad.addColorStop(0.55, '#132a4f');
-    roofGrad.addColorStop(0.86, isRain ? '#1e3a5f' : '#1d4ed8');
-    roofGrad.addColorStop(1, isRain ? '#335275' : '#2563eb');
-    ctx.fillStyle = roofGrad;
-    ctx.fillRect(0, 0, w, eaveY);
-
-    const stripes = 14, swStep = w / stripes;
-    for (let i = 0; i < stripes; i++) {
-      const topX = w * 0.5 + (i * swStep - w * 0.5) * 0.84;
-      const botX = i * swStep;
-      ctx.fillStyle = i % 2 === 0
-        ? (isRain ? 'rgba(250, 204, 21, 0.16)' : 'rgba(251, 191, 36, 0.24)')
-        : 'rgba(6, 12, 24, 0.30)';
-      ctx.beginPath(); ctx.moveTo(topX, 0); ctx.lineTo(topX + swStep * 0.84, 0); ctx.lineTo(botX + swStep, eaveY - 4); ctx.lineTo(botX, eaveY - 4); ctx.closePath(); ctx.fill();
+    // Authentic Photorealistic Indonesian Gerobak Martabak Woven Crimson & Cream Striped Awning!
+    const awningImg = sprites.get('gerobakAwningRoof');
+    if (awningImg && awningImg.width && awningImg.height) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, w, eaveY + 1); ctx.clip();
+      const tileW = Math.max(140, Math.round(eaveY * 1.45));
+      for (let ax = 0; ax < w; ax += tileW) {
+        ctx.drawImage(awningImg, ax, 0, tileW + 1, eaveY + 1);
+      }
+      // Subtle top HUD legibility dark scrim & rain-wet sheen
+      const topScrim = ctx.createLinearGradient(0, 0, 0, eaveY);
+      topScrim.addColorStop(0, 'rgba(18, 10, 6, 0.72)');
+      topScrim.addColorStop(0.55, isRain ? 'rgba(16, 24, 38, 0.34)' : 'rgba(22, 12, 6, 0.16)');
+      topScrim.addColorStop(1, 'rgba(12, 6, 4, 0.28)');
+      ctx.fillStyle = topScrim;
+      ctx.fillRect(0, 0, w, eaveY);
+      ctx.restore();
+    } else {
+      const roofGrad = ctx.createLinearGradient(0, 0, 0, eaveY);
+      roofGrad.addColorStop(0, '#3a0d0c');
+      roofGrad.addColorStop(0.65, '#7f1d1d');
+      roofGrad.addColorStop(1, '#991b1b');
+      ctx.fillStyle = roofGrad;
+      ctx.fillRect(0, 0, w, eaveY);
     }
 
-    // Golden-yellow scalloped fascia beam characteristic of Indonesian Gerobak Martabak!
-    const trimGrad = ctx.createLinearGradient(0, eaveY - 5, 0, eaveY + 1);
-    trimGrad.addColorStop(0, '#f59e0b');
-    trimGrad.addColorStop(1, '#b45309');
+    // Warm varnished brass-trimmed wooden eave fascia beam!
+    const trimGrad = ctx.createLinearGradient(0, eaveY - 5, 0, eaveY + 2);
+    trimGrad.addColorStop(0, '#fde047');
+    trimGrad.addColorStop(0.45, '#d97706');
+    trimGrad.addColorStop(1, '#78350f');
     ctx.fillStyle = trimGrad;
     ctx.fillRect(0, eaveY - 4.5, w, 5.5);
 
@@ -1468,26 +1476,101 @@ export class GameRenderer {
     const { w, counterTop, trayZoneH, trays, qrisStand } = L;
 
     ctx.save();
-    // Brand-New Warm Teak Wood & Brass Gerobak Martabak Ingredient Shelf!
-    const shelfGrad = ctx.createLinearGradient(0, counterTop, 0, counterTop + trayZoneH);
-    shelfGrad.addColorStop(0, '#4c2c16');
-    shelfGrad.addColorStop(0.18, '#361f10');
-    shelfGrad.addColorStop(0.82, '#27160b');
-    shelfGrad.addColorStop(1, '#1a0e07');
-    ctx.fillStyle = shelfGrad;
-    ctx.fillRect(0, counterTop, w, trayZoneH);
-
-    // Subtle wood grain horizontal lines
-    ctx.strokeStyle = 'rgba(255, 210, 150, 0.06)';
-    ctx.lineWidth = 1;
-    for (let gy = counterTop + 10; gy < counterTop + trayZoneH; gy += 12) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+    // Photorealistic Indonesian Teak Wood Gerobak Front Counter & Illuminated Glass Etalase!
+    const woodImg = sprites.get('gerobakWoodFrame');
+    if (woodImg && woodImg.width && woodImg.height) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, counterTop, w, trayZoneH); ctx.clip();
+      const tw = Math.max(180, Math.round(trayZoneH * 3.6));
+      for (let wx = 0; wx < w; wx += tw) {
+        ctx.drawImage(woodImg, wx, counterTop, tw + 1, trayZoneH);
+      }
+      ctx.fillStyle = 'rgba(18, 9, 4, 0.34)';
+      ctx.fillRect(0, counterTop, w, trayZoneH);
+      ctx.restore();
+    } else {
+      const shelfGrad = ctx.createLinearGradient(0, counterTop, 0, counterTop + trayZoneH);
+      shelfGrad.addColorStop(0, '#4c2c16');
+      shelfGrad.addColorStop(0.5, '#361f10');
+      shelfGrad.addColorStop(1, '#1a0e07');
+      ctx.fillStyle = shelfGrad;
+      ctx.fillRect(0, counterTop, w, trayZoneH);
     }
 
     // Polished golden brass counter trim bar
-    const railGrad = ctx.createLinearGradient(0, counterTop - 2, 0, counterTop + 6);
+    const railGrad = ctx.createLinearGradient(0, counterTop - 2, 0, counterTop + 5);
     railGrad.addColorStop(0, '#fef08a'); railGrad.addColorStop(0.45, '#d97706'); railGrad.addColorStop(1, '#78350f');
-    ctx.fillStyle = railGrad; ctx.fillRect(0, counterTop - 2, w, 6.5);
+    ctx.fillStyle = railGrad; ctx.fillRect(0, counterTop - 2, w, 5.5);
+
+    // AUTHENTIC ILLUMINATED GLASS ETALASE DISPLAY CASE IN CENTER (between QRIS left & Tissue/Kerupuk right!)
+    if (!trays.length && L.tissueBox) {
+      const etX = qrisStand.x + qrisStand.w + 8;
+      const etR = L.tissueBox.x - 8;
+      const etW = etR - etX;
+      const etY = counterTop + 5;
+      const etH = Math.max(30, trayZoneH - 9);
+      if (etW > 90) {
+        ctx.save();
+        // Warm illuminated recessed glass showcase cabinet
+        const cabGrad = ctx.createLinearGradient(etX, etY, etX, etY + etH);
+        cabGrad.addColorStop(0, 'rgba(58, 34, 16, 0.92)');
+        cabGrad.addColorStop(0.4, 'rgba(32, 18, 10, 0.88)');
+        cabGrad.addColorStop(1, 'rgba(18, 10, 6, 0.94)');
+        ctx.fillStyle = cabGrad;
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.roundRect(etX, etY, etW, etH, 6); ctx.fill(); ctx.stroke();
+
+        // Warm overhead etalase LED light strip glow
+        const ledGlow = ctx.createLinearGradient(etX, etY + 1, etX, etY + 14);
+        ledGlow.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
+        ledGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = ledGlow;
+        ctx.fillRect(etX + 2, etY + 1, etW - 4, 14);
+
+        // Authentic Martabak Kaki Lima glass showcase items (real sprites inside the glass case!)
+        const showcaseItems = [
+          { key: 'tray_telur', show: (state.save.stock.eggs || 0) > 0 },
+          { key: 'beefChunks', show: (state.save.stock.beef || 0) > 0 },
+          { key: 'martabakGolden', show: true },
+          { key: 'basin_daun_bawang', show: (state.save.stock.veggies || 0) > 0 },
+          { key: 'basin_acar_timun', show: (state.save.stock.veggies || 0) > 0 }
+        ];
+        const slotW = (etW - 12) / showcaseItems.length;
+        showcaseItems.forEach((it, idx) => {
+          const spr = sprites.get(it.key);
+          if (!spr || !it.show) return;
+          const sx = etX + 6 + idx * slotW + slotW / 2;
+          const sy = etY + etH * 0.54;
+          this._drawFit(ctx, spr, sx, sy, slotW * 0.92, etH * 0.84);
+        });
+
+        // Subtle diagonal glass pane reflection sheen over the etalase!
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(etX + 1, etY + 1, etW - 2, etH - 2, 5); ctx.clip();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+        ctx.beginPath();
+        ctx.moveTo(etX + etW * 0.14, etY);
+        ctx.lineTo(etX + etW * 0.30, etY);
+        ctx.lineTo(etX + etW * 0.16, etY + etH);
+        ctx.lineTo(etX + etW * 0.02, etY + etH);
+        ctx.closePath(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(etX + etW * 0.62, etY);
+        ctx.lineTo(etX + etW * 0.72, etY);
+        ctx.lineTo(etX + etW * 0.58, etY + etH);
+        ctx.lineTo(etX + etW * 0.48, etY + etH);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        // Crisp subtle brass corner rivets on glass frame
+        ctx.fillStyle = '#fde68a';
+        for (const [rx, ry] of [[etX + 4, etY + 4], [etX + etW - 4, etY + 4], [etX + 4, etY + etH - 4], [etX + etW - 4, etY + etH - 4]]) {
+          ctx.beginPath(); ctx.arc(rx, ry, 1.3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
 
     const qImg = sprites.get('qrisStand');
     if (qImg) {
@@ -1614,26 +1697,22 @@ export class GameRenderer {
       }
       ctx.restore();
     }
-    // Live Minyak Goreng mini progress bar right on the oil bottle prop!
+    // Clean 1-Tap Siram Minyak action pill (removes duplicate % already shown in bottom Minyak card!)
     const oilLeft = state.save.stock.oil ?? 0;
     const oilPctSide = Math.round(state.save.wokOilPct ?? 82);
-    const oilLow = oilLeft <= 5 || oilPctSide <= 20;
-    ctx.fillStyle = oilLow ? 'rgba(153, 27, 27, 0.94)' : 'rgba(15, 23, 42, 0.90)';
-    ctx.strokeStyle = oilLow ? '#fde047' : '#f59e0b';
-    ctx.lineWidth = oilLow ? 1.5 : 1.0;
-    ctx.beginPath(); ctx.roundRect(oilBottles.x + 1, oilBottles.y + oilBottles.h - 17, oilBottles.w - 2, 17, 4); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath(); ctx.roundRect(oilBottles.x + 3.5, oilBottles.y + oilBottles.h - 5.5, oilBottles.w - 7, 3.5, 2); ctx.fill();
-    ctx.fillStyle = oilPctSide > 35 ? '#fbbf24' : oilPctSide > 18 ? '#fb923c' : '#ef4444';
-    ctx.beginPath(); ctx.roundRect(oilBottles.x + 3.5, oilBottles.y + oilBottles.h - 5.5, Math.max(2, (oilBottles.w - 7) * (oilPctSide / 100)), 3.5, 2); ctx.fill();
+    const oilLow = oilLeft <= 5 || oilPctSide <= 22;
+    ctx.fillStyle = oilLow ? 'rgba(153, 27, 27, 0.94)' : 'rgba(42, 24, 14, 0.94)';
+    ctx.strokeStyle = oilLow ? '#fde047' : 'rgba(245, 158, 11, 0.72)';
+    ctx.lineWidth = oilLow ? 1.5 : 1.1;
+    ctx.beginPath(); ctx.roundRect(oilBottles.x + 1, oilBottles.y + oilBottles.h - 14, oilBottles.w - 2, 14, 4.5); ctx.fill(); ctx.stroke();
     ctx.fillStyle = oilLow ? '#fef08a' : '#fde68a';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    this._drawFitText(ctx, `🛢️${oilPctSide}%`, oilBottles.cx, oilBottles.y + oilBottles.h - 11.2, oilBottles.w - 5, 7.2, 5.4, 900);
+    this._drawFitText(ctx, oilLow ? 'TUANG!' : 'Siram', oilBottles.cx, oilBottles.y + oilBottles.h - 6.8, oilBottles.w - 4, 7.2, 5.4, 900);
 
-    // Dual Wallet / HP Icon
+    // Dual Wallet / HP Icon (warm espresso & gold frame)
     const phoneId = state.save.phoneId;
-    ctx.fillStyle = phoneId === 'hp_flagship' ? 'rgba(30, 27, 75, 0.92)' : 'rgba(14, 30, 52, 0.90)';
-    ctx.strokeStyle = phoneId === 'hp_flagship' ? '#fbbf24' : '#38bdf8';
+    ctx.fillStyle = phoneId === 'hp_flagship' ? 'rgba(54, 28, 14, 0.95)' : 'rgba(34, 20, 13, 0.94)';
+    ctx.strokeStyle = phoneId === 'hp_flagship' ? '#fbbf24' : 'rgba(56, 189, 248, 0.72)';
     ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.roundRect(walletBtn.x, walletBtn.y, walletBtn.w, walletBtn.h, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#38bdf8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1642,11 +1721,11 @@ export class GameRenderer {
     ctx.fillStyle = '#86efac';
     this._drawFitText(ctx, 'Tunai', walletBtn.x + walletBtn.w / 2, walletBtn.y + walletBtn.h * 0.70, walletBtn.w - 4, 7.4, 5.8, 800);
 
-    // Clean Griddle Hygiene Button
+    // Clean Griddle Hygiene Button (warm espresso & teal frame)
     const hyg = Math.round(state.save.hygiene);
     const dirty = hyg < 45;
-    ctx.fillStyle = dirty ? 'rgba(127, 29, 29, 0.92)' : 'rgba(20, 34, 38, 0.90)';
-    ctx.strokeStyle = dirty ? '#fde047' : '#5eead4';
+    ctx.fillStyle = dirty ? 'rgba(127, 29, 29, 0.94)' : 'rgba(34, 20, 13, 0.94)';
+    ctx.strokeStyle = dirty ? '#fde047' : 'rgba(94, 234, 212, 0.65)';
     ctx.lineWidth = dirty ? 1.8 : 1.1;
     ctx.beginPath(); ctx.roundRect(cleanBtn.x, cleanBtn.y, cleanBtn.w, cleanBtn.h, 7); ctx.fill(); ctx.stroke();
     ctx.fillStyle = dirty ? '#fef08a' : '#99f6e4';
@@ -1681,36 +1760,49 @@ export class GameRenderer {
     bgGrad.addColorStop(0, '#261e1c'); bgGrad.addColorStop(0.65, '#161110'); bgGrad.addColorStop(1, '#0b0807');
     ctx.fillStyle = bgGrad; ctx.fillRect(0, workTop, w, workH);
 
-    ctx.fillStyle = '#0b090a'; ctx.strokeStyle = '#474f57'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h, 7); ctx.fill(); ctx.stroke();
+    // Photorealistic Cast-Iron Kompor Gas Mawar Burner Bay (full stoveBayH height!)
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h, 8); ctx.clip();
+    ctx.fillStyle = '#090706';
+    ctx.fillRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h);
+    const burnerSpr = sprites.get('stoveBurnerGrate');
+    if (burnerSpr && burnerSpr.width && burnerSpr.height) {
+      const bSize = Math.min(burnerFlameZone.w * 0.52, burnerFlameZone.h * 1.12);
+      ctx.globalAlpha = 0.86;
+      this._drawFit(ctx, burnerSpr, burnerFlameZone.x + burnerFlameZone.w * 0.30, burnerFlameZone.y + burnerFlameZone.h * 0.54, bSize, bSize);
+      this._drawFit(ctx, burnerSpr, burnerFlameZone.x + burnerFlameZone.w * 0.70, burnerFlameZone.y + burnerFlameZone.h * 0.54, bSize, bSize);
+      ctx.globalAlpha = 1;
+    }
 
-    ctx.strokeStyle = '#1f2328'; ctx.lineWidth = 4.5;
-    ctx.beginPath(); ctx.moveTo(lpgTank.x + lpgTank.w - 4, lpgTank.y + 12); ctx.quadraticCurveTo(burnerFlameZone.x - 2, lpgTank.y + 18, burnerFlameZone.x + 10, burnerFlameZone.y + burnerFlameZone.h * 0.6); ctx.stroke();
-
-    const pipeY = burnerFlameZone.y + burnerFlameZone.h - 6;
-    ctx.fillStyle = '#383e45'; ctx.fillRect(burnerFlameZone.x + 8, pipeY, burnerFlameZone.w - 16, 4);
-
+    const pipeY = burnerFlameZone.y + burnerFlameZone.h - 10;
     const fl = state.griddle.flameLevel;
     if (fl > 0 && state.save.lpgPercent > 0) {
-      const flameCount = 11, step = (burnerFlameZone.w - 22) / (flameCount - 1), maxH = fl === 1 ? 8 : fl === 2 ? 15 : 22;
-      const glow = ctx.createRadialGradient(burnerFlameZone.x + burnerFlameZone.w / 2, pipeY, 4, burnerFlameZone.x + burnerFlameZone.w / 2, pipeY - 4, burnerFlameZone.w * 0.58);
-      glow.addColorStop(0, fl === 3 ? 'rgba(255, 120, 35, 0.52)' : 'rgba(56, 189, 248, 0.42)'); glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      const flameCount = 12, step = (burnerFlameZone.w - 20) / (flameCount - 1), maxH = fl === 1 ? 11 : fl === 2 ? 19 : 28;
+      const glow = ctx.createRadialGradient(burnerFlameZone.x + burnerFlameZone.w / 2, pipeY, 4, burnerFlameZone.x + burnerFlameZone.w / 2, pipeY - 6, burnerFlameZone.w * 0.62);
+      glow.addColorStop(0, fl === 3 ? 'rgba(255, 120, 35, 0.58)' : 'rgba(56, 189, 248, 0.48)'); glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glow; ctx.fillRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h);
       for (let i = 0; i < flameCount; i++) {
-        const fx = burnerFlameZone.x + 11 + i * step;
-        const fh = Math.max(4, maxH + Math.sin(this.time * (18 + i * 2) + i) * (1.8 + fl * 0.9));
+        const fx = burnerFlameZone.x + 10 + i * step;
+        const fh = Math.max(5, maxH + Math.sin(this.time * (18 + i * 2) + i) * (2.0 + fl * 1.0));
         if (fl >= 2) {
-          ctx.fillStyle = fl === 3 ? 'rgba(255, 132, 32, 0.85)' : 'rgba(255, 170, 50, 0.55)';
-          ctx.beginPath(); ctx.moveTo(fx - 4.5, pipeY); ctx.quadraticCurveTo(fx, pipeY - fh * 1.15, fx + 4.5, pipeY); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = fl === 3 ? 'rgba(255, 132, 32, 0.88)' : 'rgba(255, 170, 50, 0.58)';
+          ctx.beginPath(); ctx.moveTo(fx - 5, pipeY); ctx.quadraticCurveTo(fx, pipeY - fh * 1.15, fx + 5, pipeY); ctx.closePath(); ctx.fill();
         }
-        ctx.fillStyle = 'rgba(56, 195, 255, 0.94)';
-        ctx.beginPath(); ctx.moveTo(fx - 3.2, pipeY); ctx.quadraticCurveTo(fx, pipeY - fh * 0.85, fx + 3.2, pipeY); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = 'rgba(224, 247, 255, 0.96)'; ctx.beginPath(); ctx.arc(fx, pipeY - 2.2, 1.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(56, 195, 255, 0.95)';
+        ctx.beginPath(); ctx.moveTo(fx - 3.4, pipeY); ctx.quadraticCurveTo(fx, pipeY - fh * 0.88, fx + 3.4, pipeY); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(224, 247, 255, 0.98)'; ctx.beginPath(); ctx.arc(fx, pipeY - 2.4, 1.6, 0, Math.PI * 2); ctx.fill();
       }
     } else if (state.save.lpgPercent <= 0) {
-      ctx.fillStyle = '#fca5a5'; ctx.font = '800 9.5px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('LPG HABIS', burnerFlameZone.x + burnerFlameZone.w / 2, burnerFlameZone.y + burnerFlameZone.h / 2);
+      ctx.fillStyle = '#fca5a5'; ctx.font = '800 10px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⚠️ LPG HABIS', burnerFlameZone.x + burnerFlameZone.w / 2, burnerFlameZone.y + burnerFlameZone.h / 2);
+    } else {
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)'; ctx.font = '800 9px -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Kompor Mawar • MATI', burnerFlameZone.x + burnerFlameZone.w / 2, burnerFlameZone.y + burnerFlameZone.h * 0.52);
     }
+    ctx.restore();
+    ctx.strokeStyle = fl === 3 ? '#f97316' : fl > 0 ? '#38bdf8' : 'rgba(217, 169, 98, 0.35)';
+    ctx.lineWidth = fl > 0 ? 1.6 : 1.2;
+    ctx.beginPath(); ctx.roundRect(burnerFlameZone.x, burnerFlameZone.y, burnerFlameZone.w, burnerFlameZone.h, 8); ctx.stroke();
 
     const pct = Math.round(state.save.lpgPercent), isUpgraded = (state.save.upgrades.lpg_tank || 1) >= 3, isLow = pct <= 20;
     ctx.fillStyle = 'rgba(16, 20, 18, 0.92)';
@@ -1783,26 +1875,27 @@ export class GameRenderer {
 
     ctx.save();
     ctx.beginPath(); ctx.roundRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6, 9); ctx.clip();
-    const deckGrad = ctx.createLinearGradient(plate.x, plate.y, plate.x + plate.w, plate.y + plate.h);
-    deckGrad.addColorStop(0, '#4a2b17');
-    deckGrad.addColorStop(0.5, '#351e10');
-    deckGrad.addColorStop(1, '#241309');
-    ctx.fillStyle = deckGrad;
-    ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
-
-    // Subtle wood plank grain across left & right wood framing
-    ctx.strokeStyle = 'rgba(255, 224, 178, 0.06)';
-    ctx.lineWidth = 1;
-    for (let y = plate.y + 10; y < plate.y + plate.h; y += 12) {
-      ctx.beginPath(); ctx.moveTo(plate.x + 4, y); ctx.lineTo(plate.x + plate.w - 4, y); ctx.stroke();
+    // Photorealistic Oiled Indonesian Teak Wood Gerobak Counter Deck!
+    const woodDeck = sprites.get('gerobakWoodFrame');
+    if (woodDeck && woodDeck.width && woodDeck.height) {
+      ctx.drawImage(woodDeck, plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
+      ctx.fillStyle = 'rgba(20, 10, 5, 0.42)';
+      ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
+    } else {
+      const deckGrad = ctx.createLinearGradient(plate.x, plate.y, plate.x + plate.w, plate.y + plate.h);
+      deckGrad.addColorStop(0, '#4a2b17');
+      deckGrad.addColorStop(0.5, '#351e10');
+      deckGrad.addColorStop(1, '#241309');
+      ctx.fillStyle = deckGrad;
+      ctx.fillRect(plate.x + 3, plate.y + 3, plate.w - 6, plate.h - 6);
     }
 
-    // ==================== MIDDLE TALENAN SENG LEBAR ("talanan seng di tengah") ====================
+    // ==================== PHOTOREALISTIC BRUSHED STAINLESS TALENAN SENG ====================
     const zd = L.zincDeck;
     if (zd) {
       ctx.save();
       ctx.beginPath(); ctx.roundRect(zd.x, zd.y, zd.w, zd.h, 9); ctx.clip();
-      const zImg = sprites.get('zincPlate');
+      const zImg = sprites.get('gerobakStainlessDeck') || sprites.get('zincPlate');
       if (zImg) {
         ctx.drawImage(zImg, zd.x, zd.y, zd.w, zd.h);
       } else {

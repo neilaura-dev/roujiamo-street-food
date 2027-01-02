@@ -90,7 +90,9 @@ class SpriteManager {
       // WAVE 2: PHOTOREALISTIC EMPLOYEE, WALK-IN CUSTOMERS, OJOL DRIVERS & GLOBAL TOURISTS
       'employeeStand',
       'cust_indo_m1', 'cust_indo_f1', 'cust_indo_m2', 'cust_indo_f2',
-      'cust_ojol_green', 'cust_ojol_orange', 'cust_global_m1', 'cust_global_f1'
+      'cust_ojol_green', 'cust_ojol_orange', 'cust_global_m1', 'cust_global_f1',
+      // WAVE 3: PHOTOREALISTIC GEROBAK ARCHITECTURE & MATERIALS
+      'gerobakAwningRoof', 'gerobakStainlessDeck', 'gerobakWoodFrame', 'stoveBurnerGrate'
     ];
     for (const key of realFoodSprites) {
       this._loadImage(key, `./img/sprites/${key}.png`);

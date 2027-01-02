@@ -1,4 +1,4 @@
-const CACHE_NAME = 'martabak-telor-sim-v56';
+const CACHE_NAME = 'martabak-telor-sim-v57';
 const STATIC_IMAGES = [
   './icon.svg',
   './img/icon-192.png',
@@ -50,7 +50,11 @@ const STATIC_IMAGES = [
   './img/sprites/cust_ojol_green.png',
   './img/sprites/cust_ojol_orange.png',
   './img/sprites/cust_global_m1.png',
-  './img/sprites/cust_global_f1.png'
+  './img/sprites/cust_global_f1.png',
+  './img/sprites/gerobakAwningRoof.png',
+  './img/sprites/gerobakStainlessDeck.png',
+  './img/sprites/gerobakWoodFrame.png',
+  './img/sprites/stoveBurnerGrate.png'
 ];
 
 self.addEventListener('install', (event) => {
