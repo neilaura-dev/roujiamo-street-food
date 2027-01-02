@@ -38,6 +38,7 @@ import {
   INDONESIAN_BANKS,
   VALAS_CATALOG,
   SLIK_LABELS,
+  idrToLocal,
   formatMoney,
   formatMoneyShort
 } from './world_economy.js';
@@ -237,7 +238,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => state.persist(true));
 window.addEventListener('beforeunload', () => state.persist(true));
-window.addEventListener('pointerdown', () => requestScreenWakeLock(), { passive: true });
+window.addEventListener('pointerdown', () => {
+  sound.init();
+  requestScreenWakeLock();
+}, { passive: true });
 requestScreenWakeLock();
 
 const state = new GameState();
@@ -361,7 +365,8 @@ function openMobileKbdBarFor(target) {
   };
   if (mkbLabel) mkbLabel.textContent = labelMap[target.id] || target.placeholder?.slice(0, 16) || 'Ketik';
   mkbInput.type = target.type === 'number' ? 'number' : 'text';
-  mkbInput.inputMode = target.type === 'number' ? 'numeric' : 'text';
+  mkbInput.inputMode = target.type === 'number' ? 'decimal' : 'text';
+  mkbInput.step = target.type === 'number' ? 'any' : '';
   mkbInput.placeholder = target.placeholder || '';
   mkbInput.maxLength = target.maxLength > 0 ? target.maxLength : 60;
   mkbInput.value = target.value || '';
@@ -659,6 +664,12 @@ function actionSelectBatchSize(n) {
 
 // ==================== AUTHENTIC MARTABAK TELOR ACTIONS (7 REAL STAGES!) ====================
 function actionTapDoughStation() {
+  if (state.autoPrep) return;
+  // Jika Talenan Seng & Kuali kosong, langsung buka Pop-Up 📋 Menu supaya pemain tidak terjebak racik manual tanpa tombol telur!
+  if (state.doughWork.stage === 'empty' && state.wokSlots?.[0]?.stage === 'empty') {
+    toggleQuickMenuPopover();
+    return;
+  }
   const L = renderer.layout;
   const dz = L.doughZone;
   const res = state.startOrSpinDough();
@@ -912,7 +923,8 @@ if (btnQmpEdit) {
   btnQmpEdit.addEventListener('click', () => {
     closeQuickMenuPopover();
     currentShopTab = 'menu';
-    openShopModal();
+    tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === 'menu'));
+    openInShiftShop();
   });
 }
 
@@ -1081,6 +1093,12 @@ function actionTapTrayBasin(item) {
 }
 
 function actionTapCupStation() {
+  if (state.autoPrep) return;
+  const cup = state.mixingCup || {};
+  if ((cup.chickenEggs || 0) <= 0 && !cup.meatType) {
+    toggleQuickMenuPopover();
+    return;
+  }
   const L = renderer.layout;
   const cz = L.cupZone;
   const res = state.whiskMixingCup();
@@ -1873,12 +1891,16 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
       container.appendChild(card);
     });
 
-    // FORM TAMBAH MENU MARTABAK BARU (Pilih Nama, Jumlah Telur, Ukuran & Harga Jual + Live HPP Preview!)
+    // FORM TAMBAH MENU MARTABAK BARU (Pilih Nama, Jumlah Telur, Ukuran & Harga Jual dalam MATA UANG NEGARA AKTIF + Live HPP & PPN/VAT Preview!)
     const addCard = document.createElement('div');
     addCard.className = 'shop-item menu-add-card';
     const defEggs = 5;
     const defSize = 'jumbo';
-    const defFair = state.getMenuItemFairPrice({ eggs: defEggs, sizeId: defSize });
+    const defFairIdr = state.getMenuItemFairPrice({ eggs: defEggs, sizeId: defSize });
+    const isIntlCurr = !!econ.isInternational && econ.fxRateIdr > 1;
+    const defLocalVal = isIntlCurr ? idrToLocal(defFairIdr, state.save.geo) : defFairIdr;
+    const inputStep = isIntlCurr ? (econ.currencyDecimals >= 2 ? '0.5' : (econ.fxRateIdr >= 80 ? '50' : '500')) : '500';
+    const inputMin = isIntlCurr ? (econ.currencyDecimals >= 2 ? '1' : '10') : '1000';
     addCard.innerHTML = `
       <div class="shop-item-info" style="width:100%;">
         <div class="shop-item-title">➕ Tambah Menu Martabak Baru</div>
@@ -1898,7 +1920,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
           </div>
           <div class="menu-form-row">
             <label style="flex:1;">Harga Jual (${econ.currencyCode}):
-              <input type="number" class="menu-input" id="nm-menu-price" min="1000" step="500" value="${defFair}" />
+              <input type="number" class="menu-input" id="nm-menu-price" min="${inputMin}" step="${inputStep}" value="${defLocalVal}" />
             </label>
             <button type="button" class="shop-buy-btn" id="btn-create-custom-menu" style="align-self:flex-end;height:32px;">+ Simpan Menu</button>
           </div>
@@ -1912,12 +1934,17 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
     const priceIn = addCard.querySelector('#nm-menu-price');
     const prevEl = addCard.querySelector('#nm-hpp-preview');
 
+    const localInputToIdr = (val) => {
+      const n = Number(val) || 0;
+      return isIntlCurr ? Math.round(n * econ.fxRateIdr) : Math.round(n);
+    };
+
     const updatePreview = (autoPrice = false) => {
       const eg = Number(eggsSel.value) || 2;
       const szId = sizeSel.value || 'reguler';
       const fairP = state.getMenuItemFairPrice({ eggs: eg, sizeId: szId });
-      if (autoPrice) priceIn.value = fairP;
-      const jual = Number(priceIn.value) || 0;
+      if (autoPrice) priceIn.value = isIntlCurr ? idrToLocal(fairP, state.save.geo) : fairP;
+      const jual = localInputToIdr(priceIn.value);
       const saleTax = state.computeSaleTaxes(jual);
       const hpp = state.getMenuItemHpp({ eggs: eg, sizeId: szId });
       const laba = jual - hpp.total;
@@ -1938,7 +1965,7 @@ function renderShopTabInto(container, tabName, onRefresh, isPrepPhase) {
         name: nameIn.value,
         eggs: Number(eggsSel.value),
         sizeId: sizeSel.value,
-        priceIdr: Number(priceIn.value)
+        priceIdr: localInputToIdr(priceIn.value)
       });
       if (r.ok) {
         sound.playUpgrade();
@@ -2912,10 +2939,13 @@ function renderEmpireModal() {
       const lotCost = Math.round(vc.lot * rate * (1 + state.getValasSpread()));
       const card = document.createElement('div');
       card.className = 'shop-item';
+      const rateStr = rate < 500
+        ? rate.toFixed(2).replace('.', ',')
+        : Math.round(rate).toLocaleString('id-ID');
       card.innerHTML = `
         <div class="shop-item-info">
           <div class="shop-item-title">${vc.flag} ${vc.code} (${vc.name}): <strong class="gold-text">${vc.symbol}${held}</strong></div>
-          <div class="shop-item-desc">Kurs: 1 ${vc.code} ≈ Rp ${Math.round(rate).toLocaleString('id-ID')} • Lot ${vc.symbol}${vc.lot} ≈ ${fmtShort(lotCost)}</div>
+          <div class="shop-item-desc">Kurs: 1 ${vc.code} ≈ Rp ${rateStr} • Lot ${vc.symbol}${vc.lot} ≈ ${fmtShort(lotCost)}</div>
         </div>
         <div class="price-ctrl">
           <button class="price-step-btn btn-v-buy" ${totalWallet < lotCost ? 'disabled' : ''}>Beli</button>
@@ -3717,7 +3747,7 @@ if ('serviceWorker' in navigator) {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js?v=65').then((reg) => {
+    navigator.serviceWorker.register('./sw.js?v=66').then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {});
   });

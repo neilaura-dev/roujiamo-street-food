@@ -492,15 +492,10 @@ export class GameState {
   }
 
   estimateBoxHpp(box) {
-    const ci = this.getCostIndex();
     const eggs = Math.max(1, (box?.chickenEggs || 2) + (box?.duckEggs || 0));
-    const beefUnits = Math.max(1, Math.floor(eggs / 2));
-    const vegUnits = (box?.hasScallion ? beefUnits : 0) + (box?.hasFriedOnion ? beefUnits : 0) + (box?.hasChili ? beefUnits : 0) + (box?.hasAcar ? 1 : 0);
-    const spiceUnits = (box?.hasKecap ? 1 : 0) + (box?.hasSambal ? 1 : 0);
-    // Kalibrasi Harga Pangan Nasional Real-Time (Bapanas/Kemendag):
-    // Rp 1.200 kulit + Rp 1.800/telur + Rp 5.000/sapi + Rp 1.313 minyak + Rp 600/sayur + Rp 500/bumbu + Rp 700 dus + Rp 475 LPG!
-    const baseIdr = 1200 + eggs * 1800 + beefUnits * 5000 + 1313 + vegUnits * 600 + spiceUnits * 500 + 700 + 475;
-    return Math.round(baseIdr * ci);
+    const sizeId = box?.sizeId || 'reguler';
+    // 100% identik dengan Rincian HPP Tab Menu (inklusif ukuran Kecil/Reguler/Besar/Jumbo & harga Bapanas terkini!)
+    return this.getMenuItemHpp({ eggs, sizeId }).total;
   }
 
   _emptyDailyStats() {
@@ -884,6 +879,7 @@ export class GameState {
       glass: { userTarget: this.glass.userTarget, target: this.glass.target, pos: this.glass.pos },
       doughWork: clone(this.doughWork),
       selectedBatchSize: this.selectedBatchSize || 1,
+      autoPrep: clone(this.autoPrep || null),
       mixingCup: clone(this.mixingCup),
       wokSlots: clone(this.wokSlots),
       cutBoard: clone(this.cutBoard),
@@ -900,6 +896,9 @@ export class GameState {
       shiftCrossedMidnight: !!this.shiftCrossedMidnight,
       activePromo: clone(this.activePromo || null),
       vloggerBoostTimer: Number(this.vloggerBoostTimer || 0),
+      vipSurgeTimer: Number(this.vipSurgeTimer || 0),
+      craftStreak: Number(this.craftStreak || 0),
+      bestCraftStreak: Number(this.bestCraftStreak || 0),
       blackoutTimer: Number(this.blackoutTimer || 0),
       employeeDelivery: clone(this.employeeDelivery),
       shiftStats: clone(this.shiftStats || this._emptyShiftStats()),
@@ -928,6 +927,9 @@ export class GameState {
       this.shiftCrossedMidnight = !!snap.shiftCrossedMidnight;
       this.activePromo = snap.activePromo && snap.activePromo.timer > 0 ? { ...snap.activePromo } : null;
       this.vloggerBoostTimer = Math.max(0, Number(snap.vloggerBoostTimer || 0));
+      this.vipSurgeTimer = Math.max(0, Number(snap.vipSurgeTimer || 0));
+      this.craftStreak = Math.max(0, Math.floor(Number(snap.craftStreak || 0)));
+      this.bestCraftStreak = Math.max(this.craftStreak, Math.floor(Number(snap.bestCraftStreak || 0)));
       this.blackoutTimer = Math.max(0, Number(snap.blackoutTimer || 0));
       this.onlineSpawnTimer = typeof snap.onlineSpawnTimer === 'number' ? Math.max(4, snap.onlineSpawnTimer) : 28;
       this.employeeDelivery = snap.employeeDelivery ? { ...snap.employeeDelivery } : null;
@@ -935,10 +937,11 @@ export class GameState {
       this.sessionElectricCost = Number(snap.sessionElectricCost || 0);
       this.storeOpen = snap.storeOpen !== false;
       this.closingQueueMode = !!snap.closingQueueMode;
-      this.griddle = { flameLevel: 2, temp: 152, bunTemp: 145, ...(snap.griddle || {}) };
+      this.griddle = { flameLevel: 0, temp: 32, bunTemp: 30, ...(snap.griddle || {}) };
       this.glass = { userTarget: 1.0, target: 1.0, pos: 1.0, autoReturn: false, ...(snap.glass || {}) };
       this.doughWork = { ...this._emptyDoughWork(), ...(snap.doughWork || {}) };
       this.selectedBatchSize = Math.max(1, Math.min(3, snap.selectedBatchSize || 1));
+      this.autoPrep = snap.autoPrep && typeof snap.autoPrep === 'object' ? { ...snap.autoPrep } : null;
       this.mixingCup = { ...this._emptyMixingCup(), ...(snap.mixingCup || {}) };
       this.wokSlots = Array.isArray(snap.wokSlots) && snap.wokSlots.length
         ? [{ ...this._emptyWokSlot(0), ...snap.wokSlots[0] }]
@@ -2183,9 +2186,9 @@ export class GameState {
       foodcourt: 3500, ruko_sewa: 4000, ruko_milik: 5000
     };
     const locBonus = locBonusMap[locObj.id] || 0;
-    // Baseline: 2 telur Reguler ~Rp 25.000-27.000; tiap +/-1 telur +/-Rp 5.000; ukuran Kecil -3rb / Besar +5rb / Jumbo +12rb
-    const sizeDelta = sz.id === 'kecil' ? -3000 : sz.id === 'besar' ? 5000 : sz.id === 'jumbo' ? 12000 : 0;
-    const rawIdr = 25000 + (eggs - 2) * 5000 + sizeDelta + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus;
+    // Baseline selaras harga bahan pangan Bapanas terkini: 2T Reguler ~Rp 26.000; +/-1 telur +/-Rp 6.000; Kecil -3rb / Besar +6rb / Jumbo +14rb
+    const sizeDelta = sz.id === 'kecil' ? -3000 : sz.id === 'besar' ? 6000 : sz.id === 'jumbo' ? 14000 : 0;
+    const rawIdr = 26000 + (eggs - 2) * 6000 + sizeDelta + propBonus + ratingBonus + recipeBonus + (packObj.valueBonus || 0) + locBonus;
     return snapToLocalPriceIdr(Math.max(12000, rawIdr) * this.getCostIndex(), this.save.geo);
   }
 
@@ -2319,6 +2322,16 @@ export class GameState {
     if (this.doughWork.stage !== 'empty' || (this.mixingCup.chickenEggs || 0) > 0 || this.mixingCup.meatType) {
       return { ok: false, reason: 'Kosongkan dulu adonan lama (ketuk 🗑️ Buang)!' };
     }
+    // Konsisten dengan fisika minyak goreng nyata: blokir meracik ke wajan yang benar-benar kering (<8%)!
+    const curWokOil = this.save.wokOilPct ?? 82;
+    if (curWokOil < 8) {
+      return {
+        ok: false,
+        reason: (this.save.stock.oil || 0) > 0
+          ? `🛢️ Wajan kering (${Math.round(curWokOil)}%)! Ketuk 🛢️ Siram/Minyak dulu sebelum meracik!`
+          : '🛢️ Wajan kering & stok Minyak Goreng habis! Beli di Warung (🏪) dulu!'
+      };
+    }
 
     const activeMenus = this.getActiveMenus();
     if (!activeMenus.length) return { ok: false, reason: 'Menu tidak ditemukan!' };
@@ -2373,13 +2386,13 @@ export class GameState {
       return { ok: false, reason: `Daging sapi kurang untuk ${shortDisplayName} (${portions}P): butuh ${needBeef}, sisa ${this.save.stock.beef || 0}!` };
     }
 
-    // Reserve dough balls immediately as dough appears on Talenan Seng
+    // Reserve dough balls immediately as dough appears on Talenan Seng (Prep Task #1 Rendam Kulit -> -1 banting!)
     this.save.stock.buns -= needBuns;
     this.doughWork = {
       stage: 'stretching',
       batchPortions: portions,
       stretches: 0,
-      maxStretches: 4,
+      maxStretches: this.prepTasks?.veggies ? 3 : 4,
       quality: 100,
       spinAngle: 0,
       displaySpinAngle: 0,

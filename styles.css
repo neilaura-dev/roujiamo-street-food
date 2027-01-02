@@ -1520,6 +1520,8 @@ button {
   gap: 6px;
   padding: 8px;
   overflow-y: auto;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 .qmp-item-btn {
   display: flex;
@@ -2094,4 +2096,15 @@ body.force-landscape #app-shell.is-landscape #dok-bahan {
 #app-shell.is-landscape .eod-actions {
   padding: 6px 12px 8px;
   flex-shrink: 0;
+}
+#app-shell.is-landscape .world-top-wrap {
+  padding: 5px 10px 3px;
+  gap: 4px;
+}
+#app-shell.is-landscape .world-map-canvas {
+  height: 74px;
+}
+#app-shell.is-landscape .world-search-input {
+  padding: 5px 8px;
+  font-size: 11px;
 }

@@ -3048,11 +3048,19 @@ export class GameRenderer {
     ctx.fillRect(0, 0, w, h);
 
     if (state.griddle.flameLevel >= 2 && state.save.lpgPercent > 0) {
-      const flGlow = ctx.createRadialGradient(w * 0.62, L.stoveBayY + 12, 5, w * 0.62, L.stoveBayY + 12, w * 0.42);
-      flGlow.addColorStop(0, state.griddle.flameLevel === 3 ? 'rgba(255, 130, 45, 0.12)' : 'rgba(80, 195, 255, 0.08)');
+      const bz = L.burnerFlameZone;
+      const gx = bz ? (bz.x + bz.w * 0.5) : (w * 0.62);
+      const gy = bz ? (bz.y + bz.h * 0.45) : (L.stoveBayY + 12);
+      const glowColor = state.griddle.flameLevel >= 5
+        ? 'rgba(255, 118, 36, 0.16)'
+        : state.griddle.flameLevel >= 4
+          ? 'rgba(255, 152, 56, 0.12)'
+          : 'rgba(80, 195, 255, 0.09)';
+      const flGlow = ctx.createRadialGradient(gx, gy, 5, gx, gy, w * 0.36);
+      flGlow.addColorStop(0, glowColor);
       flGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = flGlow;
-      ctx.fillRect(0, L.plate.y + L.plate.h - 30, w, 120);
+      ctx.fillRect(0, L.plate.y + L.plate.h - 60, w, 140);
     }
     ctx.restore();
   }
